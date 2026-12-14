@@ -76,6 +76,7 @@ Plans in the flow:
   Then one line to each plan, `"kind":"plan"`, in the order of the long form: the plans that wait for you, then those in the flow, then those done (only with `<plan>`); then the plans that could not be read; then the refs that are not read.
   Each field is always there:
   - `number`: the plan's name, a string; `branch`: its branch, or null;
+  - `name`: the name the long form shows before the plan's hash (WB-STATUS-431), or null where it shows the hash alone, as for a plan not read (#773, format 1; example: `tests/golden/status/named.json`). A command is still built from `number`;
   - `stage`: the stage word (`planned`, `accepted`, `tested`, `built`, `reviewed`, `fixed`), or null;
   - `move`: `person` or `agent`, or null for a plan that is done;
   - `person_move`: why a person must move, or null: `question`, `needs_person`, `waits` (an answer waits for a person), `accept`, `look`;

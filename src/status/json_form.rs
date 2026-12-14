@@ -164,6 +164,8 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("format", Value::Number(FORMAT)),
         ("kind", text("plan")),
         ("number", text(number_of)),
+        // The name the long form shows before the hash (WB-STATUS-431), or null where it shows the hash alone (#773).
+        ("name", Value::text_or_null(found.name.as_deref())),
         ("branch", Value::text_or_null(found.branch.as_deref())),
         ("stage", Value::text_or_null(found.stage().map(|stage| stage.0))),
         (
@@ -384,6 +386,8 @@ fn not_read_plan(failed: &NotRead, state_known: bool) -> Value {
         ("format", Value::Number(FORMAT)),
         ("kind", text("plan")),
         ("number", text(&failed.number)),
+        // A plan not read is shown by its hash alone (#773).
+        ("name", Value::Null),
         ("branch", Value::text_or_null(failed.branch.as_deref())),
         ("stage", Value::Null),
         ("move", text("person")),

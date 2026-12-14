@@ -100,10 +100,16 @@ fn tracker_comments(folder: &Path, issue: &str, lines: &[&str]) {
 /// Makes the branch `plan-<issue>-work`, writes the plan's file on the plan's ref, accepts it when `accepted`, and
 /// goes back to the branch it was on.
 fn branch(folder: &Path, issue: &str, accepted: bool) {
+    branch_as(folder, issue, &format!("plan-{}-work", issue), accepted);
+}
+
+/// As `branch`, with the branch named `name`: the pattern `plan-{plan}` gives a plan of `wb plan -b` the branch
+/// `plan-<its name>`.
+fn branch_as(folder: &Path, issue: &str, name: &str, accepted: bool) {
     let back = git_text(folder, &["rev-parse", "--abbrev-ref", "HEAD"])
         .trim()
         .to_string();
-    let name = format!("plan-{}-work", issue);
+    let name = name.to_string();
     let exists = !git_text(folder, &["branch", "--list", &name]).trim().is_empty();
     git(
         folder,
@@ -6331,6 +6337,10 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
             let plan = two_jobs_stale(&path);
             return (folder, vec![plan], vec![]);
         }
+        "named" => {
+            let plan = ring_clear_tested(&path);
+            return (folder, vec![plan], vec![]);
+        }
         "in_the_flow" => {
             open(&path, &["183"]);
             comments(&path, "183", &["[stamp] tester round 1"]);
@@ -6479,8 +6489,9 @@ q2: Which unit?
 ";
 
 /// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
-const GOLDEN_PLANS: [&str; 16] = [
+const GOLDEN_PLANS: [&str; 17] = [
     "answer_amended",
+    "named",
     "named_by_its_job",
     "no_file",
     "stale",
@@ -6591,8 +6602,9 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
     }
     // answer_amended, in_the_flow, session_ends and running name a role to start; since #722 (WB-STATUS-396)
     // needs_person_no_question and review_findings_open name a person. Since #810 (WB-STATUS-521) named_by_its_job,
-    // no_file and stale, plans of `wb plan` with no file or a stale one, name the planner.
-    assert_eq!(started, 7);
+    // no_file and stale, plans of `wb plan` with no file or a stale one, name the planner. Since #773 named, a plan of
+    // `wb plan -b` tested, names the coder.
+    assert_eq!(started, 8);
     // needs_person_no_question (the coder asked) and review_findings_open (the reviewer asked) are checked for the order.
     assert_eq!(after_needs_person, 2);
 }
@@ -8091,4 +8103,178 @@ fn test_WB_STATUS_522_a_named_plan_of_two_jobs_with_a_stale_file_is_the_file_sta
     let folder = set_up_on_main();
     let plan = two_jobs_stale(&folder.path);
     golden_status_fixed(&folder, None, "stale", &[(plan, "<plan>")]);
+}
+
+// ---- #773: the JSON form of `wb status` gives a plan's name ----
+//
+// WB-STATUS-488: each plan's line holds `name` after `number`, the name the long form shows (WB-STATUS-431) or null.
+// WB-STATUS-489: the example file `named.json`, and `name` in every file of `tests/golden/status/`. WB-STATUS-490: the
+// short form and `--porcelain` of a named plan are as they were.
+
+/// The text of the one job of the plan `ring-clear`.
+const RING_CLEAR_JOB: &str = "Brake on a command.";
+
+/// The plan of `wb plan -b ring-clear` of one job, which its planner's round 1 read and whose tester's round 1 ended
+/// `completed`, with its branch `plan-ring-clear` and its file accepted: the coder is next. Its hash.
+fn ring_clear_tested(folder: &Path) -> String {
+    let plan = plan_named(folder, "ring-clear", RING_CLEAR_JOB);
+    rounds_ended(folder, &plan, "planner", &[Some("completed")]);
+    rounds_ended(folder, &plan, "tester", &[Some("completed")]);
+    branch_as(folder, &plan, RING_CLEAR_BRANCH, true);
+    plan
+}
+
+/// The branch of the plan `ring-clear`: the pattern `plan-{plan}` with the plan's name (`plan::branch_word`).
+const RING_CLEAR_BRANCH: &str = "plan-ring-clear";
+
+/// The line of `plan` in `wb status --format json` with `args`, which must end with 0 and say nothing on standard error.
+fn json_line_of(folder: &Path, state: Option<&Path>, args: &[&str], plan: &str) -> (Json, String) {
+    let (out, status, run) = json_of(folder, state, args);
+    assert_eq!(status, Some(0), "{:?}: {}{}", args, out, text(&run.stderr));
+    let lines = json::lines(&out);
+    (plan_line(&lines, plan).clone(), out)
+}
+
+/// The keys of a plan's line hold `name` right after `number`.
+fn name_after_number(line: &Json) -> bool {
+    let keys = line.keys();
+    let number = keys.iter().position(|key| *key == "number");
+    number.is_some_and(|at| keys.get(at + 1) == Some(&"name"))
+}
+
+#[test]
+fn test_WB_STATUS_488_a_named_plans_json_line_holds_its_name_right_after_number() {
+    let (folder, plan) = plan_54_no_file();
+    for args in [&[][..], &[plan.as_str()][..]] {
+        let (line, out) = json_line_of(&folder.path, None, args, &plan);
+        assert_eq!(
+            line.get("name").and_then(Json::as_str),
+            Some("54"),
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert!(name_after_number(&line), "{:?}: {}", args, out);
+        assert_eq!(line.at("format").as_u64(), Some(1), "{:?}: {}", args, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_488_a_plan_with_no_name_holds_name_null_right_after_number() {
+    let folder = set_up_on_main();
+    let plan = plan_with_no_name(&folder.path, JOB_54);
+    for args in [&[][..], &[plan.as_str()][..]] {
+        let (line, out) = json_line_of(&folder.path, None, args, &plan);
+        let name = line.get("name").unwrap_or_else(|| panic!("no name in {}", out));
+        assert!(name.is_null(), "{:?}: {}", args, out);
+        assert!(name_after_number(&line), "{:?}: {}", args, out);
+    }
+    // A plan of an issue, as before #521, has no name either.
+    let folder = set_up_on_main();
+    open(&folder.path, &["183"]);
+    comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    branch(&folder.path, "183", true);
+    for args in [&[][..], &["183"][..]] {
+        let (line, out) = json_line_of(&folder.path, None, args, "183");
+        assert!(line.get("name").is_some_and(Json::is_null), "{:?}: {}", args, out);
+        assert!(name_after_number(&line), "{:?}: {}", args, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_488_a_plan_whose_name_a_removed_plan_holds_too_gives_the_name_its_line_shows() {
+    // As the case of WB-STATUS-431: two plans of the name 54, the first removed. The long form's line shows the name
+    // before the 12 hex digits, and only the command it names for the plan names it by its hash. `name` is what the
+    // line shows (reading of #773): 54.
+    let (folder, first) = plan_54_no_file();
+    let full = format!("refs/watchbill/plans/{}", first);
+    git(&folder.path, &["update-ref", "refs/kept/first", &full]);
+    git(&folder.path, &["update-ref", "-d", &full]);
+    let plan = plan_named(&folder.path, "54", "The doors close before the train moves.");
+    assert_ne!(plan, first);
+    git(&folder.path, &["update-ref", &full, "refs/kept/first"]);
+    git(&folder.path, &["update-ref", "-d", "refs/kept/first"]);
+    let removed = wb(&folder.path, &["plan", "remove", &first], "");
+    assert_eq!(
+        code(&removed),
+        Some(0),
+        "{}{}",
+        text(&removed.stdout),
+        text(&removed.stderr)
+    );
+
+    let (out, line) = long_line_of(&folder.path, &plan);
+    let words: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(words[..2], ["54", &plan[..12]], "{}", out);
+    for args in [&[][..], &[plan.as_str()][..]] {
+        let (line, out) = json_line_of(&folder.path, None, args, &plan);
+        assert_eq!(
+            line.get("name").and_then(Json::as_str),
+            Some("54"),
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert!(name_after_number(&line), "{:?}: {}", args, out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_489_a_named_plan_is_the_file_named() {
+    let folder = set_up_on_main();
+    let plan = ring_clear_tested(&folder.path);
+    let state = common::folder();
+    golden_status_fixed(
+        &folder,
+        Some(&state.path),
+        "named",
+        &[(state.path.display().to_string(), "<state>"), (plan, "<plan>")],
+    );
+}
+
+#[test]
+fn test_WB_STATUS_489_every_example_file_of_status_gives_name_right_after_number_on_each_plans_line() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/status");
+    let mut cases: Vec<String> = fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect();
+    cases.sort();
+    assert!(cases.iter().any(|case| case == "named"), "{:?}", cases);
+    let mut lines = 0;
+    for case in &cases {
+        for line in golden_plan_lines(case) {
+            assert!(name_after_number(&line), "{}: {:?}", case, line.keys());
+            let name = line.at("name");
+            assert!(name.is_null() || name.as_str().is_some(), "{}: {:?}", case, name);
+            lines += 1;
+        }
+    }
+    assert!(lines >= GOLDEN_PLANS.len(), "{} lines of a plan", lines);
+}
+
+#[test]
+fn test_WB_STATUS_490_the_short_form_and_porcelain_of_a_named_plan_are_as_they_were() {
+    // The short form names a plan by the word it had before #757 and its branch, with no name of its own: the
+    // same lines for `-s` and `--porcelain`, in the list and for the one plan.
+    let folder = set_up_on_main();
+    let plan = ring_clear_tested(&folder.path);
+    let branch = RING_CLEAR_BRANCH;
+    for args in [&[][..], &[plan.as_str()][..]] {
+        let short: Vec<&str> = ["-s"].iter().copied().chain(args.iter().copied()).collect();
+        let porcelain: Vec<&str> = ["--porcelain"].iter().copied().chain(args.iter().copied()).collect();
+        let (out, status) = said(&folder.path, &short);
+        assert_eq!(status, Some(0), "{:?}: {}", args, out);
+        assert_eq!(said(&folder.path, &porcelain).0, out, "{:?}", args);
+        let line = out
+            .lines()
+            .find(|line| line.ends_with(&format!(" {}", branch)))
+            .unwrap_or_else(|| panic!("{:?}: the plan is not listed: {}", args, out));
+        let words: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(words.len(), 3, "{:?}: {}", args, line);
+        assert!(plan.starts_with(words[1]), "{:?}: {}", args, line);
+        assert!(!words.contains(&"ring-clear"), "{:?}: {}", args, line);
+    }
 }

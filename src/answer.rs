@@ -241,7 +241,8 @@ pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)> {
 
 /// The role and the question of every answer that waits (#333): each word `q<n>>role` of a first line `[answers] …`
 /// that names a role, from the lines that still count, that no `[stamp] <role>` after it has cleared. `person` has no
-/// stamp, so it always waits. In the order the answers were written.
+/// stamp, so it is always among them here: what ends its wait is `status::waits_of` (WB-STATUS-441). In the order the
+/// answers were written.
 pub fn waiting(issue: &str, lines: &[String]) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {

@@ -551,8 +551,8 @@ pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
 }
 
 /// Whether a tag of an acceptance of the plan's file of `plan` is on one of `commits` and checks against `keys`
-/// (WB-STATUS-441): signed by a key of the list with the role `accept`. Whether the file it accepts still stands is not
-/// asked here.
+/// (WB-STATUS-441): its body is an acceptance that names the tag, and it is signed by a key of the list with the role
+/// `accept`. Whether the file it accepts still stands is not asked here.
 pub fn accepted_at(root: &str, plan: &str, keys: &crate::signers::Keys, commits: &[&str]) -> bool {
     let crate::signers::Keys::List(list) = keys else {
         return false;
@@ -589,11 +589,28 @@ pub fn accepted_at(root: &str, plan: &str, keys: &crate::signers::Keys, commits:
         header("type") == Some("commit")
             && header("object").is_some_and(|commit| commits.contains(&commit))
             && header("tag") == tag.strip_prefix("refs/tags/")
+            && acceptance_in(&text, plan, tag).is_some()
             && matches!(
                 crate::signers::verify(&raw, "accept", list),
                 Ok(crate::signers::Verdict::Good(_))
             )
     })
+}
+
+/// The body of the acceptance of `plan` that the tag object `text` holds, its lines `sha256:`, `by:` and `time:`, or none
+/// where they do not give the name of the tag, `tag`: it is no acceptance that `wb accept` made.
+fn acceptance_in(text: &str, plan: &str, tag: &str) -> Option<String> {
+    let line = |key: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
+    };
+    let body = format!(
+        "sha256: {}\nby: {}\ntime: {}\n",
+        line("sha256")?,
+        line("by")?,
+        line("time")?
+    );
+    (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag).then_some(body)
 }
 
 /// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
@@ -627,20 +644,8 @@ fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<Strin
         .filter_map(|tag| {
             let raw = crate::signers::git(root, &["cat-file", "tag", tag], None).ok()?;
             let text = String::from_utf8_lossy(&raw).to_string();
-            let line = |key: &str| {
-                text.lines()
-                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
-                    .map(str::to_string)
-            };
-            let body = format!(
-                "sha256: {}\nby: {}\ntime: {}\n",
-                line("sha256")?,
-                line("by")?,
-                line("time")?
-            );
-            if crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) != tag
-                || hash.is_some_and(|hash| line("sha256").as_deref() != Some(hash))
-            {
+            let body = acceptance_in(&text, plan, tag)?;
+            if hash.is_some_and(|hash| body.lines().next() != Some(&format!("sha256: {}", hash))) {
                 return None;
             }
             // The tag's commit, from the `object` and `type` lines of its header.

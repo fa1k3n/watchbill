@@ -1738,7 +1738,12 @@ pub(crate) fn no_plan(root: &str, word: &str) -> Option<String> {
     }
     let pattern = match crate::prompt::pattern_of(root, "branch") {
         Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
-        Err(why) => return Some(format!("{}. Nothing written.", why.to_string().trim_end_matches('.'))),
+        Err(why) => {
+            return Some(format!(
+                "{}. Nothing written.",
+                crate::issue::from_root(root, &why.to_string())
+            ));
+        }
     };
     let all = crate::status::branches(root);
     if crate::status::is_plan_here(root, word, &pattern, &all) {

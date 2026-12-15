@@ -2499,6 +2499,23 @@ fn test_WB_STATUS_111_a_plan_removed_or_merged_that_the_list_leaves_out_prints_n
 }
 
 #[test]
+fn test_WB_STATUS_111_a_plan_merged_and_not_removed_that_the_list_leaves_out_prints_nothing_by_name() {
+    // A plan of `wb plan` that is done: it is still among the plans not removed, so that only its merge leaves it out.
+    let (folder, plan) = plan_54_written();
+    branch_as(&folder.path, &plan, "plan-54-work", true);
+    stamps_on_ref(&folder.path, &plan, &["[stamp] coder round 1"]);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-54-work"]);
+    let (long, _) = said(&folder.path, &[&plan]);
+    assert!(long.starts_with("Done:\n"), "{}", long);
+
+    for flag in ["-s", "--porcelain"] {
+        for args in [vec![flag], vec![flag, &plan]] {
+            assert_eq!(said(&folder.path, &args), (String::new(), Some(0)), "{:?}", args);
+        }
+    }
+}
+
+#[test]
 fn test_WB_STATUS_347_a_note_that_names_a_stamp_changes_nothing_of_what_its_session_says() {
     // Was WB-STATUS-112 (#680): the sessions are said with no line `ended:`, and a note still changes nothing.
     let (folder, _state) = stamped_3();

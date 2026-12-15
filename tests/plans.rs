@@ -1017,19 +1017,96 @@ fn test_WB_JOB_301_a_file_on_the_plan_s_branch_at_origin_alone_is_not_read() {
     );
 }
 
-#[test]
-fn test_WB_JOB_301_edit_of_a_file_on_the_ref_needs_no_pattern_branch() {
-    let (bench, plan) = planned_on_main();
+/// Rewrites the line `branch:` of `watchbill.yml` as `line`, or takes it out where that is empty, and commits it.
+fn branch_pattern(bench: &Bench, line: &str) {
     let yml = read(&config(&bench.repo.path));
-    let without: String = yml
+    let other: String = yml
         .lines()
         .filter(|line| !line.starts_with("branch:"))
         .map(|line| format!("{}\n", line))
         .collect();
-    assert_ne!(without, yml);
-    fs::write(config(&bench.repo.path), without).unwrap();
+    assert_ne!(other, yml);
+    fs::write(config(&bench.repo.path), format!("{}{}", other, line)).unwrap();
     git(&bench.repo.path, &["add", "--", ".watchbill/watchbill.yml"]);
-    git(&bench.repo.path, &["commit", "-q", "-m", "No pattern branch"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "The pattern branch"]);
+}
+
+#[test]
+fn test_WB_JOB_301_a_branch_of_another_plan_whose_name_starts_the_same_is_not_the_plan_s() {
+    // `plan-54-line` and `plan-54-line-lamps` start with `plan-54-`, and are of the plan 54-line.
+    for other in ["plan-54-line", "plan-54-line-lamps"] {
+        let (bench, plan) = legacy_on_main("plan-54");
+        bench.added(&["add", "54-line", "-m", "The line holds."]);
+        git(&bench.repo.path, &["branch", other, "plan-54"]);
+        git(&bench.repo.path, &["branch", "old", "plan-54"]);
+
+        // The file is on the other plan's branch alone: it is not read there.
+        git(&bench.repo.path, &["branch", "-q", "-D", "plan-54"]);
+        opens_nothing(
+            &bench,
+            &plan,
+            &format!(" is not on refs/watchbill/plans/{}: the planner writes it", plan),
+        );
+
+        // It is on both: the plan's own is read.
+        git(&bench.repo.path, &["branch", "plan-54", "old"]);
+        edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), other);
+    }
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_over_1_mib_on_a_branch_of_the_plan_is_named_and_no_other_is_read_for_it() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(&bench.repo.path, &["branch", "plan-54-brakes", "plan-54"]);
+    git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
+    commit_file_of(&bench, &plan, &"x".repeat(1024 * 1024));
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+
+    // With an older one on another branch of the plan, and alone.
+    let why = "on the branch plan-54 is larger than 1 MiB, and a plan's file is not";
+    opens_nothing(&bench, &plan, why);
+    git(&bench.repo.path, &["branch", "-q", "-D", "plan-54-brakes"]);
+    opens_nothing(&bench, &plan, why);
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_git_cannot_read_on_a_branch_of_the_plan_is_named_and_no_other_is_read_for_it() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(&bench.repo.path, &["branch", "plan-54-brakes", "plan-54"]);
+    git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
+    commit_file_of(&bench, &plan, "fn newer()");
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    let blob = bench.git(&["rev-parse", &format!("plan-54:.watchbill/plans/{}.yml", plan)]);
+    let (folder, rest) = blob.trim().split_at(2);
+    fs::remove_file(bench.repo.path.join(".git/objects").join(folder).join(rest)).unwrap();
+
+    opens_nothing(&bench, &plan, "on the branch plan-54 cannot be read with git");
+}
+
+#[test]
+fn test_WB_JOB_301_with_no_pattern_branch_a_file_on_a_branch_alone_is_read_by_the_pattern_wb_init_writes() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    branch_pattern(&bench, "");
+
+    edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), "with no pattern `branch`");
+}
+
+#[test]
+fn test_WB_JOB_301_a_pattern_branch_without_the_plan_s_word_is_said_where_the_ref_holds_no_file() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    branch_pattern(&bench, "branch: work\n");
+
+    opens_nothing(
+        &bench,
+        &plan,
+        "the pattern `branch` of watchbill.yml has no {plan}, so the branch of the plan is not known",
+    );
+}
+
+#[test]
+fn test_WB_JOB_301_edit_of_a_file_on_the_ref_needs_no_pattern_branch() {
+    let (bench, plan) = planned_on_main();
+    branch_pattern(&bench, "");
     let opened = file_of(&bench, &plan);
 
     edits_the_ref(&bench, &plan, &opened, "with no pattern `branch`");

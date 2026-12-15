@@ -79,7 +79,7 @@ model {
     report = component 'Status and log' {
       description 'What holds now and the history of a job, in words and as JSON forms'
       metadata {
-        paths ['src/status.rs', 'src/status/json_form.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
+        paths ['src/status.rs', 'src/status/situation.rs', 'src/status/json_form.rs', 'src/log.rs', 'src/json.rs', 'src/command/status.rs', 'src/command/log.rs']
       }
     }
 

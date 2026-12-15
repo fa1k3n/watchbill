@@ -2028,13 +2028,24 @@ const BY_HAND: &str = "push it by hand: `git push origin ";
 #[derive(Debug, PartialEq, Eq)]
 pub struct NotWritten {
     pub why: String,
-    pub by_hand: bool,
+    /// The questions commit left to be pushed by hand, where it is one.
+    pub by_hand: Option<String>,
 }
 
 impl From<String> for NotWritten {
     fn from(why: String) -> Self {
-        NotWritten { why, by_hand: false }
+        NotWritten { why, by_hand: None }
     }
+}
+
+/// The command that pushes the questions commit `commit` on the plan's ref of `job` by hand, where that push is still a
+/// fast-forward (#751): the commit is made right after the tip of the local ref. None where the ref holds the commit, or
+/// went on without it, or the commit is no longer in the repository: no push is then kept by writing nothing.
+pub fn push_by_hand(root: &str, job: &str, commit: &str) -> Option<String> {
+    let full = full(job);
+    let parent = git_line(root, &["rev-parse", "--verify", "-q", &format!("{}^1", commit)], None).ok()?;
+    let tip = tip(root, &full).ok().flatten()?;
+    (parent == tip).then(|| format!("git push origin {}:{}", commit, full))
 }
 
 /// Writes the commit of `message` on the plan's ref of `job`, as `make` makes it, pushes it, and moves the local refs
@@ -2117,7 +2128,7 @@ pub fn write_or_why(
         Pushed::Failed(said) if matches!(held, Held::Questions) => {
             return Err(NotWritten {
                 why: questions_not_pushed(&made, other, &said, false),
-                by_hand: true,
+                by_hand: Some(made.commit.clone()),
             })
         }
         Pushed::Lost(said) => {

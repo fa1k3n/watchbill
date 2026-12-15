@@ -56,8 +56,4 @@ model {
     -> wb.report 'refuses a start while its plan waits for a person, by the one rule of (#796, #799)'
   }
 
-  extend wb.sandbox {
-    -> wb.ends 'writes the end brought of the round whose work it brings in, in the same act, with (#751)'
-  }
-
 }

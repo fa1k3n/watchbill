@@ -45,7 +45,7 @@ At a terminal a person holds what the rule table leaves to people: they read wha
 | The fixer follows the reviewer | `wb start`, for every start. |
 | An open question on the plan, of any role | `wb start` refuses it, naming each question (WB-BUILD-413). |
 | A session that ended with a `needs_person` that is not `none` | `wb start` refuses it, naming the round (WB-BUILD-414). |
-| A last stamp with no record of its end, or one whose end is `failed` or `interrupted` | `wb start` refuses it, naming the round and its end (WB-BUILD-415). |
+| A last stamp with no record of its end, or one whose end is `failed` or `interrupted` | `wb start` refuses it, naming the round and its end (WB-BUILD-415). An end `brought`, of a round whose work a take-back brought into the plan, is not refused (WB-BUILD-467). |
 | A plan's file that waits for its acceptance | `wb prompt` refuses it, for every start, as at a terminal. |
 | A red CI for the reviewer | `wb start reviewer`, for every start (WB-BUILD-14). |
 | A commit that was refused, or a kept view | A guard, and `--unattended` is not taken with a guard's flag (WB-BUILD-407). |

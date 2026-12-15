@@ -144,7 +144,12 @@ No session that `wb start` starts runs as the person with the checkout writable.
   What it did is appended to the file `back` of that start's folder, after a line `take-back`, and `wb status` reads what is left from the lines after the last one.
   It ends with 0 when all of the view was taken and removed, 1 when anything was refused or left, and 2 when it is given with any other option of `start`, or with no plan.
   A reviewer or a fixer started with `--change` and no plan has no view to take back this way.
-  Where the last stamp of the plan is of that role, has no end, and its start on this machine was cut off, a view that is gone or holds nothing to take back ends the round: the take-back writes its end, `end: interrupted`, on the plan's ref, pushes it, and ends with 0 (#718).
+  Where the view is of the last stamp of the plan, that round has no end, and its session no longer runs here, the take-back that brings its work in writes the end of the round in the same act, `end: brought`, on the plan's ref, and pushes it (#751).
+  The end names the commits taken back, and the branch and its head where the view went; it has no `seconds:`, as how long the session ran is not known.
+  Where the session was cut off, a view that is gone or holds nothing to take back ends the round with `end: interrupted` (#718).
+  Where the end could not be written or pushed, the commits stay on the branch, a `limit:` says that the end is not recorded, and the status is 1; the next `--take-back` writes it, as `brought` where the lines of the start say what was taken and the branch still holds it.
+  Where the branch holds only some of what was taken, the end names those commits, and no branch and no head.
+  No end is written over a questions commit that is left to be pushed by hand, so that its push still goes through: the limit names the push, and the next `--take-back` writes the end after it.
   A round with no start on this machine may still run on another, and is never ended from here.
 - **A plan held by a session** (#718).
   While the last stamp on the plan's ref has no end, every `wb start` of the plan, of any role, ends with 1 before anything is posted or written.
@@ -283,7 +288,8 @@ wb clean <view>           # removes that view with its work
 - **What it brings in** (#657): a view of this repository whose session ended and does not run, that git could read, that holds a commit not taken back, and whose plan is not done.
   A fixer's view is kept, and not brought in: its answers went with its session, and `wb start fixer <plan> --take-back` checks its fixups against every finding.
   Its work comes back as the end of a session brings it in: the take-back onto the branch of its stamp, by its stamp's `view:`, through the checks of the end of a session; then, on standard error, what the end of a session says since #658: `git push origin <branch>`, and after the coder the command that opens the change as a draft (`draft_change`, filled) and the description the session wrote (S25).
-  `wb clean` runs neither: it pushes no branch and opens no change, whatever `watchbill.yml` holds; a person does.
+  Where the round of the view has no end, as where its end could not be pushed, `wb clean` writes it in the same act, `end: brought`, and pushes it, as `wb start --take-back` does (#751).
+  `wb clean` runs neither command: it pushes no branch and opens no change, whatever `watchbill.yml` holds; a person does.
   Where a start keeps its view, it keeps the session's description beside it, as the file `description` of the start's folder, read with the checks of `/run/watchbill/description`, as the session's folder at `/run/watchbill` is removed; with none kept, `wb clean` says so and names the file of the start's folder where it looked.
   The view goes once all of it came back, as after a session, and is kept where a path is left uncommitted or a commit is refused; then `wb clean` ends with 1.
   Where one view cannot be brought in, it is kept, the others are still cleaned, and `wb clean` ends with 1.
@@ -299,7 +305,7 @@ wb clean <view>           # removes that view with its work
 - **What it says first:** on standard output, one to a line, `Bringing in <folder>: <what it holds>`, `Removing <folder>` or `Keeping <folder>: <why>`, each before it is done, and `Brought in <k> commits from <folder> onto <branch>` after a bring-in.
   `<what it holds>` is `1 commit not taken, 2 paths uncommitted`, or `not read: <why>`.
   The words of a removal are those of `git clean`.
-  `--dry-run` (`-n`) says `Would bring in`, `Would remove` and `Keeping`, one to a line and nothing else, and changes nothing; it does not run the checks of a bring-in.
+  `--dry-run` (`-n`) says `Would bring in`, `Would remove` and `Keeping`, and after a `Would bring in` that would also end its round, `Would write the end of <role> round <n>: brought` (#751), one to a line and nothing else, and changes nothing; it does not run the checks of a bring-in.
   `-q` leaves out `Keeping` and `Brought in`, and keeps what is said before a write.
 - **A view with work left** that is not brought in is kept unless it is named: `wb clean <view>`, with the name of its folder or its whole path as `wb clean -n` prints it, removes it with its work, and says first each commit (its short name and subject) and each path it loses, 20 of each at most and then `and <k> more commits` or `and <k> more paths`.
   Naming it is the waiver; there is no `--force`.

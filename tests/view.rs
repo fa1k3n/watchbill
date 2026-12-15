@@ -16157,6 +16157,38 @@ fn test_WB_BUILD_467_commits_taken_that_the_branch_no_longer_holds_are_not_named
 }
 
 #[test]
+fn test_WB_BUILD_467_where_the_branch_lost_one_of_the_commits_taken_the_end_names_the_others_and_no_branch() {
+    // The tester's commits are then not known, and a coder is refused (WB-VIEW-246). A subject that ends with the words
+    // of the line `take-back` is a subject.
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    commit_in(
+        &view,
+        "tests/test_brake.c",
+        "int first;\n",
+        "First test of the take-back",
+    );
+    commit_in(&view, "src/new.c", "int second;\n", "Second test");
+    refuse_ends_at_origin(&bench);
+    let run = take_back(&bench, &[]);
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let_origin_take(&bench);
+    git(&bench.repo.path, &["reset", "-q", "--hard", "HEAD~1"]);
+
+    let run = take_back(&bench, &[]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    let message = ended_brought(&bench, &stamp, &err);
+    assert_eq!(values_of(&message, "taken back"), [bench.head()], "{}", message);
+    assert!(
+        values_of(&message, "branch").is_empty() && values_of(&message, "head").is_empty(),
+        "{}",
+        message
+    );
+}
+
+#[test]
 fn test_WB_BUILD_466_no_end_goes_over_a_questions_commit_left_to_push_by_hand_until_it_is_pushed() {
     if !sandbox("test_WB_BUILD_466") {
         return;

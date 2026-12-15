@@ -47,7 +47,13 @@ impl Back {
         self.refused.is_some() || self.failed.is_some()
     }
 
-    /// The file `back` of the session's folder, with the last line `view: removed` or `view: kept <folder>`.
+    /// Whether the planner's file came onto the plan's ref: a commit of it passed, and nothing failed, its write neither.
+    pub fn file_taken(&self) -> bool {
+        self.file.is_some() && self.failed.is_none()
+    }
+
+    /// The file `back` of the session's folder, with the last line `view: removed` or `view: kept <folder>`. The line
+    /// `file: taken` says that the planner's file came onto the plan's ref (#751): no commit of it goes on the branch.
     pub fn text(&self, kept: Option<&Path>) -> String {
         let mut text = String::new();
         for (at, (commit, subject)) in self.taken.iter().enumerate() {
@@ -55,6 +61,9 @@ impl Back {
             if let Some(from) = self.from.get(at) {
                 text.push_str(&format!("took: {} {}\n", from, commit));
             }
+        }
+        if self.file_taken() {
+            text.push_str("file: taken\n");
         }
         if let Some((commit, subject, why)) = &self.refused {
             text.push_str(&format!("refused: {} {}: {}\n", commit, subject, why));

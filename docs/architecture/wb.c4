@@ -84,9 +84,9 @@ model {
     }
 
     ends = component 'Ends of sessions' {
-      description 'The line end: of the signed record [end] of a session (#415): completed, failed, cancelled or interrupted; unknown worked out from a stamp with no end, never written'
+      description 'The line end: of the signed record [end] of a session (#415): completed, failed, cancelled, interrupted or, for a round whose work a take-back brought into the plan, brought (#751); unknown worked out from a stamp with no end, never written'
       metadata {
-        issues ['#415']
+        issues ['#415', '#751']
         paths ['src/ends.rs']
       }
     }
@@ -141,6 +141,7 @@ model {
   wb.report -> wb.setup 'uses'
   wb.report -> wb.work 'uses'
   wb.sandbox -> wb.cli 'uses'
+  wb.sandbox -> wb.ends 'writes the end brought of the round whose work it brings in, in the same act, with (#751)'
   wb.sandbox -> wb.prompts 'uses'
   wb.sandbox -> wb.records 'uses'
   wb.sandbox -> wb.report 'uses'

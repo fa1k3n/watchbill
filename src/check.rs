@@ -188,7 +188,7 @@ pub(crate) struct Pin {
 /// where the versions cannot be compared, as `wb upgrade` refuses there.
 pub(crate) fn pin_alone(root: &str, version: &str, package: &Path, said: &[u8]) -> Option<Pin> {
     let said = String::from_utf8_lossy(said);
-    let document = load(&Path::new(root).join(CONFIG_FOLDER).join(CONFIG_FILE)).ok()?;
+    let document = load(Path::new(root).join(CONFIG_FOLDER).join(CONFIG_FILE)).ok()?;
     let pinned = document.text(&[Part::from("watchbill")]).ok()?;
     let line = document.text(&[Part::from("revision")]).ok()?;
     let installed = manifest::revision_hash(package).ok()?.to_string();

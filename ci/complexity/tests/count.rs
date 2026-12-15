@@ -105,6 +105,17 @@ fn test_WB_STATUS_523_each_lazy_and_and_or_counts_1() {
 }
 
 #[test]
+fn test_WB_STATUS_523_an_or_and_an_and_after_a_number_that_ends_with_its_dot_count() {
+    // f 1 + || 1 + && 1 = 3; g 1 + for 1, the dots of the range and of the method 0, + || 1 = 3. 3 + 3 = 6.
+    assert_count(
+        r#"fn f(a: f64, b: bool) -> bool { a == 1. || a == 2. && b }
+fn g(a: (u8, bool)) { for _ in 0..1.max(2) { let _ = a.1 || a.0 == 1; } }
+"#,
+        6,
+    );
+}
+
+#[test]
 fn test_WB_STATUS_523_the_bitwise_operators_count_nothing() {
     // f 1 + & 0 + | 0 + ^ 0 + |= 0 + &= 0 = 1.
     assert_count("fn f(mut a: u8, b: u8) -> u8 { a |= b; a &= b; a & b | a ^ b }\n", 1);
@@ -499,6 +510,24 @@ impl S {
 }
 "#,
         3,
+    );
+}
+
+#[test]
+fn test_WB_STATUS_523_an_arm_under_cfg_test_does_not_end_with_the_braces_of_its_pattern() {
+    // f 1 + 2 arms that are counted, so 1, + the arm under #[cfg(test)] and its && 0 = 2.
+    assert_count(
+        r#"enum E { A { b: bool }, B, C }
+fn f(a: E) -> bool {
+    match a {
+        #[cfg(test)]
+        E::A { b } => b && true,
+        E::B => true,
+        _ => false,
+    }
+}
+"#,
+        2,
     );
 }
 

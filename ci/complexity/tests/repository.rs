@@ -313,6 +313,24 @@ fn test_WB_STATUS_523_ci_measures_the_targets_on_every_push_to_main_and_prints_t
 }
 
 #[test]
+fn test_WB_STATUS_523_ci_prints_the_number_before_it_builds_and_tests_wb() {
+    // A step that fails ends the job, so a number after the tests is not printed where one of them fails.
+    let (job, steps, at) = measured_by_ci();
+    assert!(job.under("needs").is_none(), "the job waits for another");
+    for step in &steps[..at] {
+        let script = step.script().unwrap_or_default();
+        for command in ["cargo build", "cargo test", "cargo clippy", "cargo fmt", "cargo doc"] {
+            let builds_the_tool = command == "cargo build" && script.contains("ci/complexity");
+            assert!(
+                !script.contains(command) || builds_the_tool,
+                "no number where this fails: {}",
+                script
+            );
+        }
+    }
+}
+
+#[test]
 fn test_WB_STATUS_523_a_tool_that_fails_fails_the_run_of_ci() {
     let (job, steps, at) = measured_by_ci();
     assert!(

@@ -2342,29 +2342,72 @@ pub fn accept(
     }
 }
 
-/// The plan's file of `plan` on each local branch of the plan, by the pattern `branch`, that holds one within 1 MiB: the
-/// branch's name and the bytes. A plan begun before #404 has it there alone. A branch only at `origin` is not read, as a
-/// planner round does not read it. None where `watchbill.yml` has no pattern `branch` with `{plan}`.
+/// The plan's file of `plan` on each local branch of the plan, by the pattern `branch` (the one `wb init` writes where
+/// `watchbill.yml` has none), that holds one: the branch's name and the bytes. A plan begun before #404 has it there
+/// alone. A branch that a longer word of another plan, not removed, fits is that plan's. A branch only at `origin` is
+/// not read, as a planner round does not read it. `Err` where a file on one of them is larger than 1 MiB or cannot be
+/// read: it is never passed over for an older one.
 fn file_on_branches(root: &str, plan: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let pattern =
-        crate::prompt::pattern_of(root, "branch").map_err(|why| crate::issue::from_root(root, &why.to_string()))?;
-    let Some(pattern) = pattern else {
-        return Ok(Vec::new());
-    };
+    let pattern = crate::prompt::pattern_of(root, "branch")
+        .map_err(|why| crate::issue::from_root(root, &why.to_string()))?
+        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
+    let full = crate::stamps::full(plan);
+    if !pattern.contains(crate::issue::PLAN_WORD) {
+        return Err(format!(
+            "the plan's file of {} is not on {}, and the pattern `branch` of watchbill.yml has no {}, so the branch of the plan is not known",
+            shown(plan),
+            full,
+            crate::issue::PLAN_WORD
+        ));
+    }
     let word = branch_word(root, plan);
+    let longer: Vec<String> = live_plans(root)?
+        .iter()
+        .map(|(other, _)| branch_word(root, other))
+        .filter(|other| other.len() > word.len())
+        .collect();
     let (file, _) = files_of(plan);
-    let branches = crate::prompt::local_branches(root).map_err(|why| why.to_string())?;
-    Ok(branches
-        .into_iter()
-        .filter(|branch| crate::status::is_of(&pattern, &word, branch))
-        .filter_map(|branch| {
-            // The size is checked before the file is read (the review of #548): one larger than 1 MiB is not read.
-            let bytes = crate::issue::blob_within(root, &format!("refs/heads/{}:{}", branch, file))
-                .ok()
-                .flatten()?;
-            Some((branch, bytes))
-        })
-        .collect())
+    let mut held = Vec::new();
+    for branch in crate::prompt::local_branches(root).map_err(|why| why.to_string())? {
+        if !crate::status::is_of(&pattern, &word, &branch)
+            || longer
+                .iter()
+                .any(|other| crate::status::is_of(&pattern, other, &branch))
+        {
+            continue;
+        }
+        let fault = |why: &str| {
+            format!(
+                "the plan's file of {} is not on {}, and the one on the branch {} {}: the planner writes it on the ref, with wb start planner {}",
+                shown(plan),
+                full,
+                crate::issue::shown(&branch),
+                why,
+                shown(plan)
+            )
+        };
+        let unread = || fault("cannot be read with git");
+        // The entry of the tree tells a branch that holds no file from one whose file git cannot read.
+        let commit = format!("refs/heads/{}", branch);
+        let entry = crate::signers::git(root, &["ls-tree", "-z", "--full-tree", &commit, "--", &file], None)
+            .map_err(|_| unread())?;
+        let entry = String::from_utf8_lossy(&entry);
+        let Some(blob) = entry
+            .split_once('\t')
+            .and_then(|(what, _)| what.split_once(" blob "))
+            .map(|(_, blob)| blob)
+        else {
+            continue;
+        };
+        // The size is checked before the file is read (the review of #548): one larger than 1 MiB is not read.
+        let bytes = match crate::issue::blob_within(root, blob) {
+            Ok(Some(bytes)) => bytes,
+            Err(crate::issue::Within::Larger) => return Err(fault("is larger than 1 MiB, and a plan's file is not")),
+            Ok(None) | Err(crate::issue::Within::Failed(_)) => return Err(unread()),
+        };
+        held.push((branch, bytes));
+    }
+    Ok(held)
 }
 
 /// `wb plan edit <name>`: opens the plan's file in the editor git would use, and commits the edit alone, on the plan's

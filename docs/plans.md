@@ -158,6 +158,8 @@ A person may check it out, to look at or change the work; only then are its loca
 - **`wb plan edit <plan>`** opens a copy of the plan's file of the plan's ref in the editor git would use (`GIT_EDITOR`, `core.editor`, `VISUAL`, `EDITOR`), and writes the edit on the plan's ref as one commit `[edit] <plan>`, signed by the person with the role `accept` (#404).
   Any branch may be checked out, or none: it never switches the branch, and leaves `HEAD`, every branch and the working tree as they were (#797).
   Where the ref holds no file, as of a plan begun before #404, it reads the file once from the plan's own local branch, by the pattern `branch`, and names that branch; where more than one of them holds the file, it names them, opens nothing and ends with 1.
+  A branch that the longer name of another plan fits is that plan's: `plan-54-line` is of the plan `54-line`, not of `54`.
+  A file on the plan's branch that is larger than 1 MiB, or that git cannot read, is refused by the branch's name, and no other is read for it.
   Where nothing changed, it commits nothing.
   Where the editor fails, or the file no longer holds its form or names another plan, it commits nothing, keeps the edited copy and says where.
   Where the file was accepted, it says that the acceptance holds no longer.

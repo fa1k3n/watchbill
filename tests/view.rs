@@ -11235,6 +11235,7 @@ fn test_WB_REVERT_192_where_the_take_back_keeps_the_view_the_end_names_no_branch
     // Changed by #415 (reading 2): where the take-back keeps the view, the end is written all the same, for how the
     // session ended, but with no branch and no head. Before, no end was written at all. Changed by #658: `wb checkout`,
     // which could not go back to it, is cut, and the line no longer names it.
+    // Changed by #733: the line is said only with -v (WB-CMD-405), and the line that names the view kept stays by default.
     if !sandbox("test_WB_REVERT_192") {
         return;
     }
@@ -11243,7 +11244,7 @@ fn test_WB_REVERT_192_where_the_take_back_keeps_the_view_the_end_names_no_branch
         "echo 'the third secret' > src/secret.c && git add src/secret.c && git commit -q -m 'Out of the view'\n",
     );
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert!(

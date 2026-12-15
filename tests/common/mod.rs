@@ -274,6 +274,31 @@ pub fn issues_ready(folder: &Path, issues: &[&str]) {
     }
 }
 
+/// Gives the issue `issue` a ref `refs/watchbill/plans/<issue>` with nothing of a session on it: since #766 `wb start`
+/// refuses a word that names no plan, and a test of what comes after that needs the ref. It is one commit of `wb plan`
+/// with an empty tree, signed with the key git signs with, so that the ref is as `wb` writes it and holds no job, no
+/// round and no plan's file.
+pub fn issue_ref(folder: &Path, issue: &str) {
+    let run = |args: &[&str], input: &[u8]| -> Option<String> {
+        let run = git_with(folder, args, &[], input);
+        run.status
+            .success()
+            .then(|| String::from_utf8_lossy(&run.stdout).trim_end().to_string())
+    };
+    issue_ref_by(&run, issue);
+}
+
+/// As `issue_ref`, with git run by `run`, as `plan_named_by` takes it.
+pub fn issue_ref_by(run: &dyn Fn(&[&str], &[u8]) -> Option<String>, issue: &str) {
+    let must =
+        |args: &[&str], input: &[u8]| -> String { run(args, input).unwrap_or_else(|| panic!("git {:?} failed", args)) };
+    let tree = must(&["mktree"], b"");
+    let message = format!("plan add {}\n", issue);
+    let commit = must(&["commit-tree", "-S", "-F", "-", tree.trim()], message.as_bytes());
+    let full = format!("refs/watchbill/plans/{}", issue);
+    must(&["update-ref", &full, commit.trim()], b"");
+}
+
 /// The names of the tags of the acceptances of the plan's file of `plan` (#404), one to a line: empty where there is none.
 pub fn acceptance_tags(folder: &Path, plan: &str) -> String {
     git_text(

@@ -568,7 +568,7 @@ fn test_WB_JOB_14_it_says_the_blob_the_commit_and_the_ref_before_it_writes_them(
     let bench = bench();
     let file = bench.file();
 
-    let ran = bench.plan("97", &["-F", &file]);
+    let ran = bench.plan("97", &["-F", &file, "-v"]);
 
     ok(&ran);
     let hash = bench.hash_of(TEXT);

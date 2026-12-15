@@ -240,9 +240,11 @@ impl Bench {
     }
 
     /// `wb plan -b <plan>` with the words given after the name, which must end with 0; the hash of the job, as the
-    /// message of the intake it says it writes names it.
+    /// message of the intake it says it writes names it with `-v` (#766).
     fn add(&self, plan: &str, words: &[&str]) -> String {
-        let said = self.take(plan, words);
+        let mut words = words.to_vec();
+        words.push("-v");
+        let said = self.take(plan, &words);
         ok(&said);
         said.out
             .lines()
@@ -614,8 +616,8 @@ fn bench() -> Bench {
 fn test_WB_JOB_65_plan_b_makes_the_plan_of_the_jobs_locally_on_a_signed_commit_and_starts_and_pushes_nothing() {
     let bench = bench();
 
-    let first = bench.take("fixes", &["-m", ONE]);
-    let second = bench.take("fixes", &["-m", TWO]);
+    let first = bench.take("fixes", &["-m", ONE, "-v"]);
+    let second = bench.take("fixes", &["-m", TWO, "-v"]);
 
     ok(&first);
     ok(&second);
@@ -638,12 +640,12 @@ fn test_WB_JOB_65_plan_b_makes_the_plan_of_the_jobs_locally_on_a_signed_commit_a
     assert!(bench.signed_by_ada(&bench.tip("fixes")));
     // It says first the plan's name and its job, then writes.
     for (said, job) in [(&first, &one), (&second, &two)] {
-        let named = said
-            .out
-            .find("fixes")
-            .or_else(|| said.out.find(&bench.h("fixes")[..12]))
-            .unwrap_or_else(|| panic!("{}", said.out));
+        // The line `Wrote` names the plan too since #766: what is said first is looked for before it.
         let wrote = said.out.find("Wrote ").unwrap_or_else(|| panic!("{}", said.out));
+        let named = said.out[..wrote]
+            .find("fixes")
+            .or_else(|| said.out[..wrote].find(&bench.h("fixes")[..12]))
+            .unwrap_or_else(|| panic!("{}", said.out));
         assert!(named < wrote, "{}", said.out);
         assert!(said.out[..wrote].contains(&job[..12]), "{}", said.out);
     }
@@ -661,7 +663,7 @@ fn test_WB_JOB_65_plan_b_of_a_plan_that_is_there_adds_the_jobs_to_it_in_order() 
     let one = bench.job("fixes", ONE);
     let first = bench.tip("fixes");
 
-    let said = bench.child("plan", &["--name", "fixes", "-m", TWO]);
+    let said = bench.child("plan", &["--name", "fixes", "-m", TWO, "-v"]);
 
     ok(&said);
     let two = said

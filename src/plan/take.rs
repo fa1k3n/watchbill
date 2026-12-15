@@ -115,18 +115,20 @@ pub(crate) struct Taken {
     pub organisation: crate::confidentiality::Organisation,
 }
 
-/// What a text is taken in from: the text, `--source`, `--level` and `--hash-only`, as `wb plan -b` read them.
+/// What a text is taken in from: the text, `--source`, `--level`, `--hash-only` and `-v`, as `wb plan -b` read them.
 pub(crate) struct Given<'a> {
     pub text: &'a Text,
     pub source: Option<&'a str>,
     pub level: Option<&'a str>,
     pub hash_only: bool,
+    /// Whether the hash of the text is said (`-v`, #766).
+    pub verbose: bool,
 }
 
 /// Reads a text as `wb plan -b` takes it in, said as `command`, in the repository at `root`, with a relative `-F` read
 /// from `folder` and the organisation's file at `organisation`: `--from` runs the pattern
 /// `issue_text`, and the level is the organisation's, no higher than the repository's. `fault` is asked before any text
-/// is read, so that a refusal of the caller's comes before a pattern runs. It writes nothing, and says the hash. `Err` is the status it ends with, said on `err`.
+/// is read, so that a refusal of the caller's comes before a pattern runs. It writes nothing, and says the size of the text, and with `-v` its hash (#766). `Err` is the status it ends with, said on `err`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn take(
     command: &str,
@@ -296,14 +298,14 @@ pub(crate) fn take(
         Ok(hash) => hash,
         Err(why) => return limit(err, &why),
     };
+    let hash_said = if given.verbose {
+        format!(", and its hash is {}", hash)
+    } else {
+        String::new()
+    };
     crate::refusal::inform(
         out,
-        format_args!(
-            "{}: the text is {} bytes, and its hash is {}.",
-            command,
-            bytes.len(),
-            hash
-        ),
+        format_args!("{}: the text is {} bytes{}.", command, bytes.len(), hash_said),
     );
     let from = match given.text {
         Text::From(adapter, number) => Some(format!("{} {}", adapter, number)),

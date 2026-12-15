@@ -112,7 +112,8 @@ pub const USAGE: &str = "usage:
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
   wb upgrade [--dry-run | -n] [-q | --quiet]
   wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>)
-            [--source <address>] [--level <level>] [-q | --quiet]
+            [--source <address>] [--level <level>]
+            [-v | --verbose] [-q | --quiet]
             -F is --file and -m is --message
             or list [-q | --quiet]
             or show <plan> [-q | --quiet]
@@ -215,9 +216,10 @@ pub const USAGE: &str = "usage:
             point 15). A job is taken in only into a plan: wb plan -b <name>
             takes a text into the plan by an intake, the text given by exactly
             one of -F <file>, -m <text>... and --from <adapter> <number>, with
-            --source <address> and --level <level>; -n, -F -, -a and a job
-            named are used wrongly beside it, as is a text with no -b, and
-            wb plan with no text is used wrongly. -b <name> (--name) names the
+            --source <address> and --level <level>; -v (--verbose) prints the
+            hash of the job too; -n, -F -, -a and a job named are used wrongly
+            beside it, as is a text with no -b, and wb plan with no text is
+            used wrongly. -b <name> (--name) names the
             plan, as its branch is made from it: the name is written once, as
             the trailer Name: of the plan's first commit, and a later -b <name>
             takes the text into the one plan whose first commit names it, after
@@ -330,7 +332,10 @@ pub const USAGE: &str = "usage:
   start     start a session of one role, planner, tester, coder, reviewer or
             fixer: the role is the word after start. The plan is needed by
             all but the reviewer and the fixer, which may be given --change
-            and no plan. A role named as it was until 0.13.0 (build, review,
+            and no plan. A plan is made only by wb plan -b: a word that names
+            no plan, the number of an issue too, is refused with 1 before
+            anything is said or written, and where it is the hash of a job its
+            plan is named. A role named as it was until 0.13.0 (build, review,
             fix) is used wrongly, and the new name is said. It checks what
             prompt checks, that the fixer follows the reviewer, that no
             classed code is in its way (classed: of

@@ -985,19 +985,17 @@ fn live_plans(root: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
         .collect())
 }
 
-/// The job of a plan, not removed, whose hash `given` is (#573, #655): whole, or a prefix of `SHORTEST` hex digits or
-/// more that one job alone has, as git takes an abbreviated hash. A job is named by its hash alone. `Ok(None)` where no
-/// job of a plan has it; `Err` where a prefix fits two jobs or more, each named by its first `SHOWN` hex digits. With
-/// the job, the plan that holds it and its text.
-pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, String, Vec<u8>)>, String> {
+/// Each job of a plan, not removed, whose hash `given` is, whole or a prefix of `SHORTEST` hex digits or more, with the
+/// plan that holds it: none where `given` is no such word.
+fn jobs_fitting(root: &str, given: &str) -> Result<Vec<(PlanJob, String)>, String> {
+    let mut fitting: Vec<(PlanJob, String)> = Vec::new();
     if given.len() < SHORTEST
         || !given
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
     {
-        return Ok(None);
+        return Ok(fitting);
     }
-    let mut fitting: Vec<(PlanJob, String)> = Vec::new();
     for (plan, jobs) in live_plans(root)? {
         for job in jobs {
             if job.hash.starts_with(given) && !fitting.iter().any(|(other, _)| other.hash == job.hash) {
@@ -1005,6 +1003,15 @@ pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, St
             }
         }
     }
+    Ok(fitting)
+}
+
+/// The job of a plan, not removed, whose hash `given` is (#573, #655): whole, or a prefix of `SHORTEST` hex digits or
+/// more that one job alone has, as git takes an abbreviated hash. A job is named by its hash alone. `Ok(None)` where no
+/// job of a plan has it; `Err` where a prefix fits two jobs or more, each named by its first `SHOWN` hex digits. With
+/// the job, the plan that holds it and its text.
+pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, String, Vec<u8>)>, String> {
+    let mut fitting = jobs_fitting(root, given)?;
     match fitting.len() {
         0 => Ok(None),
         1 => {
@@ -1394,6 +1401,8 @@ pub struct Intake {
     pub level: Option<String>,
     /// `--hash-only`, refused by name.
     pub hash_only: bool,
+    /// `-v`: the hash of the job taken in is said (WB-JOB-304). `-q` leaves it out again, as `wb doctor -v -q` does its lines.
+    pub verbose: bool,
 }
 
 /// The first line of the message of a commit of `wb plan` that adds to a plan, and of an intake.
@@ -1439,7 +1448,9 @@ fn intake_message(plan: Option<&str>, name: Option<&str>, hash: &str, took: &Too
 /// trailer `Name:`, and the plan's ref is named by its hash. The same text again, from another source or at another
 /// level, is a second intake of the same job: the plan's jobs stay, and the job's level is the most restrictive of its
 /// intakes; from the same source at the same level it writes nothing. It says first what it writes, and starts and pushes
-/// nothing. 0 when it is taken in or nothing changes, 1 when it is refused, 2 where `--from` has no adapter.
+/// nothing. The hash of the job taken in is said only with `-v`; the line of what was written names the plan (#766).
+/// Where nothing is taken in, as the job is there already or is one of another plan, the line that says so names the job
+/// by its hash. 0 when it is taken in or nothing changes, 1 when it is refused, 2 where `--from` has no adapter.
 pub fn intake(
     root: &str,
     folder: &Path,
@@ -1457,11 +1468,13 @@ pub fn intake(
         )
     };
     let name = &given.name;
+    let verbose = given.verbose && !crate::refusal::quiet();
     let reading = take::Given {
         text: &given.text,
         source: given.source.as_deref(),
         level: given.level.as_deref(),
         hash_only: given.hash_only,
+        verbose,
     };
     let fault = || name_fault(root, name);
     let taken = match take::take(COMMAND, root, folder, organisation, &reading, &fault, out, err) {
@@ -1556,9 +1569,13 @@ pub fn intake(
         Some((job, level)) => {
             let _ = writeln!(
                 out,
-                "{}: the text is the job {} of the plan {} already: a second intake of it, from {} at the level {}. The plan's jobs stay as they are; the job's level is {}, the most restrictive of its intakes.",
+                "{}: the text is {} of the plan {} already: a second intake of it, from {} at the level {}. The plan's jobs stay as they are; the job's level is {}, the most restrictive of its intakes.",
                 COMMAND,
-                job,
+                if verbose {
+                    format!("the job {}", job)
+                } else {
+                    "a job".to_string()
+                },
                 plan_said,
                 from,
                 crate::issue::shown(&took.level),
@@ -1575,12 +1592,26 @@ pub fn intake(
                     None => format!("makes a plan of the name {}", crate::issue::shown(name)),
                 }
             );
-            let _ = writeln!(out, "  {}  -  from {}", shown_hash, from);
+            let _ = if verbose {
+                writeln!(out, "  {}  -  from {}", shown_hash, from)
+            } else {
+                writeln!(out, "  a text of {} bytes  -  from {}", taken.bytes.len(), from)
+            };
         }
     }
-    let message = intake_message(this, Some(name), &hash, &took);
+    // The job's hash is no word for a plan, so it is said only where it is asked for (WB-JOB-304).
+    let hash_said = if verbose {
+        hash.as_str()
+    } else {
+        "<the hash of the text>"
+    };
+    let message = intake_message(this, Some(name), hash_said, &took);
     let _ = writeln!(out, "It writes:");
-    let _ = writeln!(out, "  the blob {} of the text", hash);
+    if verbose {
+        let _ = writeln!(out, "  the blob {} of the text", hash);
+    } else {
+        let _ = writeln!(out, "  the blob of the text");
+    }
     let _ = writeln!(out, "  a tree of the text of each job of the plan, under {}/", JOBS);
     match &plan {
         Some((_, plan)) => {
@@ -1649,10 +1680,12 @@ pub fn intake(
     };
     let full = format!("{}{}", PREFIX, made);
     let wrote = format!(
-        "Wrote {}: {} commit {}.",
+        "Wrote {}: {} commit {}, of the plan {} ({}).",
         full,
         if tip.is_some() { "moved to" } else { "made at" },
-        last
+        last,
+        crate::issue::shown(name),
+        shown(&made)
     );
     push_plan(
         COMMAND,
@@ -1704,6 +1737,37 @@ pub(crate) fn work_started(root: &str, name: &str, state: Option<&Path>) -> Resu
 
 // ---- `wb plan list`, `show`, `edit` and `remove` (#290) ----
 
+/// What is said of a word that names no plan, `word` as it is shown, with `of`, what the word is to a plan, where it is
+/// something: `a job` (#766) or `the branch` (#818), and the plan.
+fn no_plan_said(word: &str, of: Option<(&str, &str)>) -> String {
+    format!(
+        "there is no plan {}{}. wb plan list lists the plans",
+        word,
+        of.map(|(what, plan)| format!("; it is {} of plan {}", what, plan))
+            .unwrap_or_default()
+    )
+}
+
+/// Why `wb start` refuses `word`, as `resolve` gave it back, as no plan (WB-BUILD-464): no ref under `PREFIX` is named
+/// by it. Where it is the hash of one job of a plan not removed, whole or a prefix of `SHORTEST` hex digits or more, the
+/// plan is named as `wb plan list` prints it (WB-BUILD-465). `Ok(None)` where the ref is there, of a removed plan and of
+/// an issue too; `Err`, with what git said, where git fails to list the refs. A loose ref that git passes over as broken
+/// is not listed, so it reads as a plan that is not there, as it does for `wb plan show`; the start is refused either
+/// way. A branch with no ref makes no plan here, as it does for `no_plan`.
+pub(crate) fn no_plan_to_start(root: &str, word: &str) -> Result<Option<String>, String> {
+    if listing(root)?.refs.iter().any(|name| name == word) {
+        return Ok(None);
+    }
+    let holder = match jobs_fitting(root, word)?.as_slice() {
+        [(_, plan)] => Some(shown(&word_for(root, plan))),
+        _ => None,
+    };
+    Ok(Some(no_plan_said(
+        &shown(word),
+        holder.as_deref().map(|plan| ("a job", plan)),
+    )))
+}
+
 /// The plan of `name` that is there and not removed, or the refusal that names `wb plan list`.
 fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Result<Plan, i32> {
     match plan_of(root, name) {
@@ -1720,10 +1784,7 @@ fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Resu
         None => Err(crate::refusal::limit(
             err,
             command,
-            format_args!(
-                "there is no plan {}. wb plan list lists the plans. Nothing written.",
-                shown(name)
-            ),
+            format_args!("{}. Nothing written.", no_plan_said(&shown(name), None)),
         )),
     }
 }
@@ -1749,14 +1810,13 @@ pub(crate) fn no_plan(root: &str, word: &str) -> Option<String> {
     if crate::status::is_plan_here(root, word, &pattern, &all) {
         return None;
     }
-    let of = match plan_of_branch(root, word, &pattern, &all) {
-        Some(plan) => format!("; it is the branch of plan {}", shown(&word_for(root, &plan))),
-        None => String::new(),
-    };
+    let of = plan_of_branch(root, word, &pattern, &all).map(|plan| shown(&word_for(root, &plan)));
     Some(format!(
-        "there is no plan {}{}. wb plan list lists the plans. Nothing written.",
-        crate::issue::shown(word),
-        of
+        "{}. Nothing written.",
+        no_plan_said(
+            &crate::issue::shown(word),
+            of.as_deref().map(|plan| ("the branch", plan))
+        )
     ))
 }
 

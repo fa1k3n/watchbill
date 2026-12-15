@@ -38,6 +38,29 @@ pub(crate) fn whole_plan(values: &mut [(&'static str, String)], folder: Option<&
     }
 }
 
+/// Why the word `plan`, as `whole_plan` left it, names no plan, as a limit says it (WB-BUILD-464, WB-BUILD-465), or why
+/// git failed. `None` where git lists the plan's ref (one it passes over as broken is not listed), and where a check
+/// after this one ends with 2: outside a repository Watchbill is set up in, and for a word that is no plain name.
+pub(crate) fn no_plan_of(plan: Option<&str>, folder: Option<&Path>) -> Option<String> {
+    let plan = plan.filter(|plan| crate::prompt::is_plain_name(plan))?;
+    let root = match folder {
+        Some(folder) => init::repository_root_of(folder),
+        None => init::repository_root(None),
+    };
+    let root = root.ok().flatten()?;
+    if !Path::new(&root)
+        .join(init::CONFIG_FOLDER)
+        .join(init::CONFIG_FILE)
+        .is_file()
+    {
+        return None;
+    }
+    match plan::no_plan_to_start(&root, plan) {
+        Ok(None) => None,
+        Ok(Some(why)) | Err(why) => Some(format!("{}. Nothing written.", why.trim_end_matches('.'))),
+    }
+}
+
 /// The plan that `given` names in the repository at `root`, a prefix of its hash made whole (#365), or the 1 that `name`
 /// ends with where the prefix names more than one plan.
 pub(crate) fn whole_plan_of(root: &str, given: &str, name: &str, err: &mut dyn Write) -> Result<String, i32> {

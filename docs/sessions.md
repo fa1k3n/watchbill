@@ -9,11 +9,11 @@ One command checks what `wb prompt` checks, posts the stamp, and starts the sess
 A person writes no stamp, no shell and no model name.
 
 ```sh
-wb start planner 54
-wb start tester 54
-wb start coder 54
-wb start reviewer 54
-wb start fixer 54
+wb start planner fixes
+wb start tester fixes
+wb start coder fixes
+wb start reviewer fixes
+wb start fixer fixes
 wb start reviewer --change 174        # a change with no plan
 ```
 
@@ -40,6 +40,15 @@ wb start coder: limit: fixed-round waits for you: tester q1 asks to change the p
 
 `-n` lists it as `blocked: limit: …`, with the check `waits`.
 `--take-back`, `--prompt`, `--stamp` and `--parts` start no session and go on as before.
+
+A plan is made only by `wb plan -b`: `wb start` of every role, in every form, on a word that names no plan, the number of an issue included, is refused with 1 before it says a round, runs a pattern or writes anything (#766):
+
+```text
+wb start coder: limit: there is no plan 11-keys. wb plan list lists the plans. Nothing written.
+```
+
+Where the word is the hash of a job of a plan, or a prefix of 7 hex digits or more of one, the plan is named too: `there is no plan 179f74aab48a; it is a job of plan edf57dd3fb0c.`
+`-n` lists it as `blocked: limit: …`, with the check `prompt`.
 
 `wb start <role> <plan> -n` (`--dry-run`; `<plan>` is `--change <change>` for a reviewer or a fixer of a change with no plan) says every reason the start is refused, in one run, and writes nothing.
 Each check is made in the order of a start, and none ends the run.
@@ -565,17 +574,18 @@ Where a `start` leaves out `{model}` or `{effort}`, the stamp's model or effort 
 With `classed` written, and the patterns of `watchbill.yml` in place:
 
 ```sh
-wb start planner 54     # writes the plan's file on refs/watchbill/plans/54, and pushes it
-wb accept 54   # the person accepts it with a signed tag
-wb start tester 54        # the tests, red
-wb answer 54        # the person answers what a session asked, any time it asked
-wb start coder 54         # the code, committed; wb says how to push it and open the change
-wb start reviewer 54        # round 1
-wb start fixer 54           # answers round 1
-wb start reviewer 54        # round 2
+wb plan -b fixes --from github 54   # a new plan of the name "fixes", with its first job
+wb start planner fixes      # writes the plan's file on the plan's ref, and pushes it
+wb accept fixes             # the person accepts it with a signed tag
+wb start tester fixes       # the tests, red
+wb answer fixes             # the person answers what a session asked, any time it asked
+wb start coder fixes        # the code, committed; wb says how to push it and open the change
+wb start reviewer fixes     # round 1
+wb start fixer fixes        # answers round 1
+wb start reviewer fixes     # round 2
 ```
 
-Each command posts its stamp and starts its session.
+Each `wb start` posts its stamp and starts its session.
 After a session whose commits came back, `wb` says the command that pushes the branch, and the person runs it (#658).
 The person answers the questions with `wb answer`, and merges.
 

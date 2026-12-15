@@ -213,6 +213,8 @@ impl Bench {
     /// plan, named by the hash of its first commit, and the bench works on that plan from then on; git runs with the
     /// bench's environment.
     fn plan(&self, text: &str) {
+        // The plan of the name 54 takes the place of the issue's ref: one word names one plan.
+        self.git(&["update-ref", "-d", "refs/watchbill/plans/54"]);
         let hash = plan_named(self, "54", text);
         let _ = self.plan.set(hash);
     }
@@ -273,7 +275,7 @@ impl Bench {
     }
 
     /// The commits of the plan's ref, newest first, but the end of each session, which `wb start` writes after it
-    /// since #366 and the tests of WB-REVERT-16 read.
+    /// since #366 and the tests of WB-REVERT-16 read, and the commit of the bench that makes the ref of 54 (#766).
     fn on_ref(&self) -> Vec<String> {
         let run = self.run_in(
             "git",
@@ -285,7 +287,7 @@ impl Bench {
             .filter(|line| {
                 !line
                     .split_once(' ')
-                    .is_some_and(|(_, subject)| subject.starts_with("[end] "))
+                    .is_some_and(|(_, subject)| subject.starts_with("[end] ") || subject == "plan add 54")
             })
             .map(|line| line.split(' ').next().unwrap_or_default().to_string())
             .collect()
@@ -343,13 +345,25 @@ impl Bench {
         self.git(&["config", "user.signingkey", key.to_str().unwrap()]);
     }
 
+    /// The line of the key that signs the first commit of the bench's ref of 54 (#766), so that the ref stays as `wb`
+    /// writes it whatever roles a test gives the person who starts.
+    fn bench_line(&self) -> String {
+        format!("bench@example.org roles=\"accept\" {}\n", self.public("bench"))
+    }
+
     /// Commits `.watchbill/signers` on `main` with the line of `name` and `roles`, and comes back to `plan-54`.
     fn signers(&self, name: &str, roles: &str) {
         self.git(&["checkout", "-q", "main"]);
         put(
             &self.repo.path,
             SIGNERS,
-            &format!("{}@example.org roles=\"{}\" {}\n", name, roles, self.public(name)),
+            &format!(
+                "{}@example.org roles=\"{}\" {}\n{}",
+                name,
+                roles,
+                self.public(name),
+                self.bench_line()
+            ),
         );
         self.git(&["add", "--", SIGNERS]);
         self.git(&["commit", "-q", "-m", "The project's keys"]);
@@ -484,7 +498,11 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
         put(
             &bench.repo.path,
             SIGNERS,
-            &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")),
+            &format!(
+                "ada@example.org roles=\"accept,start\" {}\n{}",
+                bench.public("ada"),
+                bench.bench_line()
+            ),
         );
     }
     bench.sign_with("ada");
@@ -498,11 +516,21 @@ fn bench_listed(tracker: bool, remote: bool, listed: bool) -> Bench {
         put(
             &bench.repo.path,
             SIGNERS,
-            &format!("ada@example.org roles=\"accept,start\" {}\n", bench.public("ada")),
+            &format!(
+                "ada@example.org roles=\"accept,start\" {}\n{}",
+                bench.public("ada"),
+                bench.bench_line()
+            ),
         );
         bench.git(&["add", "--", SIGNERS]);
         bench.git(&["commit", "-q", "-m", "The project's keys, on the branch alone"]);
     }
+    // A start needs the plan's ref (#766).
+    let vars = env_in(&bench.home.path);
+    let run = |words: &[&str], input: &[u8]| git_in_env(&bench.repo.path, &vars, words, input);
+    bench.sign_with("bench");
+    issue_ref_by(&run, "54");
+    bench.sign_with("ada");
     if !remote {
         return bench;
     }
@@ -650,6 +678,10 @@ fn test_WB_BUILD_45_a_second_start_from_a_clone_that_did_not_fetch_the_first_is_
     ] {
         bench.git_in(&clone, &["config", key, value]);
     }
+
+    // The clone has the plan's ref, which a start needs (#766), as it was before the first start.
+    let spec = format!("{0}:{0}", bench.full());
+    bench.git_in(&clone, &["fetch", "-q", bench.repo.path.to_str().unwrap(), &spec]);
 
     let first = bench.child_in(&clone, "start", &["tester", bench.id()]);
     ok(&first);
@@ -1947,7 +1979,7 @@ fn test_WB_BUILD_388_a_start_with_no_commit_at_head_is_refused_with_1_before_any
     assert_eq!(said.code, 1, "{}", said.err);
     assert!(said.err.contains("HEAD"), "{}", said.err);
     assert_eq!(bench.git(&["for-each-ref"]), before);
-    assert!(tip_of(&bench).is_empty());
+    assert!(bench.on_ref().is_empty(), "{:?}", bench.on_ref());
     assert_eq!(bench.sessions(), 0, "{:?}", bench.calls());
 }
 
@@ -2148,7 +2180,15 @@ fn test_WB_BUILD_389_an_unsigned_commit_on_top_of_signed_stamps_counts_for_nothi
 #[test]
 fn test_WB_BUILD_389_an_unsigned_tip_that_sets_the_plan_lets_no_stamp_count() {
     let bench = bench(false, false);
-    ok(&bench.start(&["tester", bench.id()]));
+    // The ref of 54 begins with a stamp, and no commit of `wb plan` is on it but the one below (#766).
+    bench.git(&["update-ref", "-d", &bench.full()]);
+    raw_stamp(
+        &bench,
+        &format!(
+            "[stamp] tester round 1\nrole: tester\nissue: 54\njob: none\nbase: {}\n",
+            bench.head()
+        ),
+    );
     // The tree of a plan with this text, from a plan of another name.
     let other = plan_named(&bench, "other", "The brakes hold.");
     let job = blob(&bench, "The brakes hold.\n");

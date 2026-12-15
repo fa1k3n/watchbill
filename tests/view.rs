@@ -209,8 +209,9 @@ fn bench_for(issue_54: &str) -> Bench {
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323). Ada also holds
     // the role `answer`, for the tests of `wb answer` after a start (#238).
     signing_as(&repo.path, "accept,start,answer");
-    // Issue 99 has no file: its branch is there for a role started alone.
+    // Issue 99 has no file: its branch is there for a role started alone, and its ref, which a start needs (#766).
     git(&repo.path, &["branch", "plan-99"]);
+    issue_ref(&repo.path, "99");
     git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
     // The plan's file is on the plan's ref, accepted there; nothing is committed on the branch (#404).
     file_on_ref(&repo.path, "54", issue_54);
@@ -8251,9 +8252,10 @@ fn test_WB_BUILD_146_the_questions_are_read_from_the_commit_taken_back_not_the_w
 
 // ---- #296: a take-back goes onto the stamp's branch, never onto the branch checked out ----
 
-/// The bench with `main` checked out, where no branch of issue 7 is.
+/// The bench with `main` checked out, where no branch of issue 7 is; its ref is there, which a start needs (#766).
 fn on_main() -> Bench {
     let bench = bench();
+    issue_ref(&bench.repo.path, "7");
     git(&bench.repo.path, &["checkout", "-q", "main"]);
     bench
 }
@@ -8570,6 +8572,8 @@ fn test_WB_BUILD_187_a_checkout_on_another_branch_stops_nothing_and_the_commit_s
         ("main", ["start", "planner", "7"]),
     ] {
         let bench = self::bench();
+        // The planner of 7 comes to the checks after that of its plan (#766).
+        issue_ref(&bench.repo.path, "7");
         git(&bench.repo.path, &["checkout", "-q", branch]);
         let run = start_unsandboxed(&bench, &words);
         let err = text_of(&run.stderr);

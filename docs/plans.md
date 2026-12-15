@@ -82,19 +82,22 @@ A person may check it out, to look at or change the work; only then are its loca
 - **The hash** names the plan (#521): its ref is `refs/watchbill/plans/<hash>`, the hash of its first commit, which has no parent, as `git rev-list --first-parent` ends there.
   `wb plan show`, `wb plan edit`, `wb plan remove`, `wb status`, `wb log`, `wb answer`, `wb accept`, `wb start` and `wb prompt` take its whole hash, or a prefix of 7 hex digits or more that one ref under `refs/watchbill/plans/` alone has; `wb view` takes the whole hash alone.
   A prefix of 7 hex digits or more that two refs share ends with 1 and names each.
-  A shorter prefix is not read as a prefix, and no plan is named for it: `wb plan show`, `edit` and `remove`, `wb answer`, `wb accept` and `wb status` end with 1 and say that there is no such plan, and `wb log` ends with 1 and says that its ref holds nothing; `wb start` and `wb prompt` read it as a plan that has no ref.
+  A shorter prefix is not read as a prefix, and no plan is named for it: `wb plan show`, `edit` and `remove`, `wb answer`, `wb accept`, `wb start` and `wb status` end with 1 and say that there is no such plan, and `wb log` ends with 1 and says that its ref holds nothing; `wb prompt` reads it as a plan that has no ref.
   A plan's stamps, trailers and paths hold its hash: `plan: <hash>`, `.watchbill/plans/<hash>.yml`.
 - **The name** is `-b <name>` (`--name`, from `git checkout -b`, as the plan's branch is made from it).
   It is written once, as the trailer `Name: <name>` of the plan's first commit, and names the plan: each command that takes a prefix of its hash takes its name too (#757).
   `wb answer` and `wb accept` refuse a word that is no plan with 1 and write nothing: `there is no plan <word>. wb plan list lists the plans.` Where the word is the branch of a plan, as `plan-<name>`, the refusal names the plan (#818).
+  `wb start` refuses in the same words a word that has no ref, whether a branch of it is there or not; where the word is the hash of a job, the refusal names the job's plan (#766).
   The plan's branch is made from it once, through the pattern `branch` (`plan-<name>`); a plan with no name has its branch from its whole hash.
   A later `wb plan -b <name>` takes the text into the one plan whose first commit names it, after its own; where the first commits of two plans name it, it ends with 1 and names each by its hash.
   There is no ref of the name and no rename.
   A name is letters, digits, `.`, `_` and `-`; a plan is not named `list`, `show`, `edit` or `remove`, nor by 7 or more hex digits and nothing else (1).
   A name that begins with `-` is refused with 2 and the usage, as `wb plan -b --from github 707` is, and so is the adapter of `--from` (#754).
-- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`** takes a text into the plan by an intake (#520), pushes the plan's ref to `origin`, and starts nothing.
+- **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>] [-v]`** takes a text into the plan by an intake (#520), pushes the plan's ref to `origin`, and starts nothing.
   It is the only way a job is taken in (#655).
-  It says first the plan and the job, then what it writes.
+  It says first the plan and the job, then what it writes; the line `Wrote …` names the plan by its name and its first 12 hex digits, either of which a person copies to `wb start` (#766).
+  The hash of the job taken in is printed only with `-v` (`--verbose`): it names no plan.
+  Where nothing is taken in, the line that says why names the job by its hash with or without `-v`: the same text again from the same source at the same level, and a text that is a job of another plan.
   The text, its source and its level are read as [Taking a job in](#taking-a-job-in) says; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2), and so are a text with no `-b` and `wb plan` with no text.
   An intake is one signed commit on the plan's ref, whose tree holds what the tip held and the text at `jobs/<hash>`, whose message holds the line `job <hash>`, and ends with the trailers `Source:` (the `--source` address, or `none`), `Level:` and, for `--from`, `From: <adapter> <number>`.
   Its first line is `plan add <hash>`, the plan's whole hash.

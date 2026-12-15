@@ -2420,6 +2420,84 @@ fn test_WB_STATUS_111_short_and_porcelain_of_one_issue_and_of_a_stage_print_the_
     assert_eq!(text(&run.stderr), "wb status: no plan 999\n");
 }
 
+/// Checks that `wb status -s <plan>` and `--porcelain <plan>` print the one line that the list prints for `plan`, which
+/// has no branch: `letters`, and the 12 hex digits of its hash (#671).
+fn by_name_as_in_the_list(folder: &Path, plan: &str, letters: &str) {
+    let want = format!("{} {}\n", letters, &plan[..12]);
+    for flag in ["-s", "--porcelain"] {
+        let (list, _) = said(folder, &[flag]);
+        assert_eq!(
+            format!("{}\n", short_of(&list, &plan[..12])),
+            want,
+            "{}: {:?}",
+            flag,
+            list
+        );
+        assert_eq!(
+            said(folder, &[flag, plan]),
+            (want.clone(), Some(0)),
+            "{} {}",
+            flag,
+            plan
+        );
+    }
+}
+
+#[test]
+fn test_WB_STATUS_111_a_plan_written_and_not_accepted_with_no_branch_prints_by_name_the_line_of_the_list() {
+    let (folder, plan) = plan_54_written();
+    // A second plan in the list: by name, the line of the plan asked for alone.
+    plan_named(&folder.path, "55", "The doors close before the train moves.");
+
+    by_name_as_in_the_list(&folder.path, &plan, "PP");
+}
+
+#[test]
+fn test_WB_STATUS_111_a_plan_with_no_file_stale_or_accepted_with_no_branch_prints_by_name_the_line_of_the_list() {
+    // 54 is accepted, `brakes` is stale and 55 has no file.
+    let (folder, accepted) = plan_54_no_file();
+    // The round is before the acceptance, whatever the clock says: else the plan is planned again after it.
+    let round = "[stamp] planner round 1\ntime: 2000-01-01T00:00:00Z\n";
+    stamps_on_ref(&folder.path, &accepted, &[round]);
+    file_on_ref(&folder.path, &accepted, &BARE_ISSUE.replace("{issue}", &accepted));
+    let run = wb(&folder.path, &["accept", "--no-commit", "--", &accepted], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    let stale = two_jobs_stale(&folder.path);
+    let no_file = plan_named(&folder.path, "55", "The doors close before the train moves.");
+
+    by_name_as_in_the_list(&folder.path, &no_file, " L");
+    by_name_as_in_the_list(&folder.path, &stale, "PL");
+    by_name_as_in_the_list(&folder.path, &accepted, "A ");
+}
+
+#[test]
+fn test_WB_STATUS_111_a_plan_removed_or_merged_that_the_list_leaves_out_prints_nothing_by_name() {
+    // Each has a stage still, from its file or its stamps, and no branch is left to say that it is in the flow.
+    let (folder, removed) = plan_54_written();
+    let run = wb(&folder.path, &["plan", "remove", &removed], "");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // 9 is merged and its branches deleted, as a git server deletes the branch on merge.
+    comments(&folder.path, "9", &["[stamp] coder round 1"]);
+    branch(&folder.path, "9", true);
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-9-work"]);
+    for gone in ["refs/heads/plan-9-work", "refs/remotes/origin/plan-9-work"] {
+        git(&folder.path, &["update-ref", "-d", gone]);
+    }
+
+    for flag in ["-s", "--porcelain"] {
+        assert_eq!(said(&folder.path, &[flag]), (String::new(), Some(0)), "{}", flag);
+        for plan in [removed.as_str(), "9"] {
+            assert_eq!(
+                said(&folder.path, &[flag, plan]),
+                (String::new(), Some(0)),
+                "{} {}",
+                flag,
+                plan
+            );
+        }
+    }
+}
+
 #[test]
 fn test_WB_STATUS_347_a_note_that_names_a_stamp_changes_nothing_of_what_its_session_says() {
     // Was WB-STATUS-112 (#680): the sessions are said with no line `ended:`, and a note still changes nothing.

@@ -1,6 +1,6 @@
 //! `wb plan`: its command line, not the module `crate::plan`.
 
-use super::shared::used;
+use super::shared::{a_name, used};
 use super::sources::{set_up_root, Sources};
 use crate::init;
 use crate::plan::{self};
@@ -44,7 +44,7 @@ const PLAN_SUBCOMMANDS: &str = "list, show, edit, remove";
 
 /// How a job is taken into a plan (#520, #655).
 const FORM: &str =
-    "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]";
+    "wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>] [-v]";
 
 /// `wb plan list`, `show`, `edit` and `remove` (#290): the words after the subcommand, a name for all but `list`.
 fn run_plan_of(
@@ -166,6 +166,8 @@ pub(crate) fn run_plan(
     let mut all = false;
     let mut dry_run = false;
     let mut plan_name: Option<String> = None;
+    // `-v` or `--verbose`, as it was typed (#766): the hash of the job is said.
+    let mut verbose: Option<&'static str> = None;
     let mut jobs: Vec<String> = Vec::new();
     // A text taken in by `-b <plan>` (#520), with the words of `wb add` that give it.
     let mut sources = Sources::default();
@@ -207,6 +209,19 @@ pub(crate) fn run_plan(
                 )
             }
         };
+        let form = match &word_found {
+            Word::Short('v') => Some("-v"),
+            Word::Long(option) if option == "verbose" => Some("--verbose"),
+            _ => None,
+        };
+        if let Some(form) = form {
+            match verbose {
+                Some(first) if first == form => return used(err, NAME, &format!("'{}' is given twice", form)),
+                Some(_) => return used(err, NAME, "'-v' and '--verbose' are both given"),
+                None => verbose = Some(form),
+            }
+            continue;
+        }
         match word_found {
             Word::Short('a') if !all => all = true,
             Word::Long(option) if option == "all" && !all => all = true,
@@ -217,11 +232,17 @@ pub(crate) fn run_plan(
                 return used(err, NAME, "the name of the plan is given twice")
             }
             Word::Short('b') => match parser.value() {
-                Ok(value) => plan_name = Some(word(value.as_bytes())),
+                Ok(value) => match a_name(word(value.as_bytes()), "-b") {
+                    Ok(name) => plan_name = Some(name),
+                    Err(why) => return used(err, NAME, &why),
+                },
                 Err(_) => return used(err, NAME, "-b needs the name of the plan"),
             },
             Word::Long(option) if option == "name" => match parser.value() {
-                Ok(value) => plan_name = Some(word(value.as_bytes())),
+                Ok(value) => match a_name(word(value.as_bytes()), "--name") {
+                    Ok(name) => plan_name = Some(name),
+                    Err(why) => return used(err, NAME, &why),
+                },
                 Err(_) => return used(err, NAME, "--name needs the name of the plan"),
             },
             Word::Value(value) => jobs.push(word(value.as_bytes())),
@@ -239,10 +260,33 @@ pub(crate) fn run_plan(
             }
         }
     }
-    intake(sources, all, dry_run, plan_name, &jobs, folder, organisation, out, err)
+    // `-v` is a flag of `-b` alone.
+    if let (Some(form), None) = (verbose, &plan_name) {
+        return used(
+            err,
+            NAME,
+            &format!(
+                "'{}' is not known: wb plan takes -b with -F, -m or --from, or a subcommand: {}",
+                form, PLAN_SUBCOMMANDS
+            ),
+        );
+    }
+    let verbose = verbose.is_some();
+    intake(
+        sources,
+        all,
+        dry_run,
+        verbose,
+        plan_name,
+        &jobs,
+        folder,
+        organisation,
+        out,
+        err,
+    )
 }
 
-/// `wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>]`
+/// `wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>] [-v]`
 /// (#520): a text taken into the plan, and nothing beside it: no `-a`, no job named, no `-n` and no `-F -`, as `wb plan`
 /// reads no standard input.
 #[allow(clippy::too_many_arguments)]
@@ -250,6 +294,7 @@ fn intake(
     mut sources: Sources,
     all: bool,
     dry_run: bool,
+    verbose: bool,
     plan_name: Option<String>,
     jobs: &[String],
     folder: Option<&Path>,
@@ -311,6 +356,7 @@ fn intake(
         source: sources.source,
         level: sources.level,
         hash_only: sources.hash_only,
+        verbose,
     };
     plan::intake(&root, &base, organisation, &given, out, err)
 }

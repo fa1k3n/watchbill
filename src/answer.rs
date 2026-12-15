@@ -866,6 +866,9 @@ pub fn answer(
     if let Err(why) = starter::held(root) {
         return crate::refusal::limit(err, "wb answer", format_args!("{}.", why));
     }
+    if let Some(why) = crate::plan::no_plan(root, value) {
+        return crate::refusal::limit(err, "wb answer", format_args!("{}", why));
+    }
     // The questions and answers of a plan are the commits of its ref (#238, #333), and the tracker is never read for them
     // (#659): the answers are written as commits, signed by the person, and nothing is posted. A plan whose ref holds no
     // stamp and no questions commit has no open question.

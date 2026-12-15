@@ -8,7 +8,7 @@ use super::list::run_list;
 use super::prepared::{prepare_view, reach_list, Prepared};
 use super::prompt::print;
 use super::shared::{home_folder, old_form, renamed_role, STARTED};
-use super::shared::{used, value_of, whole_plan};
+use super::shared::{no_plan_of, used, value_of, whole_plan};
 use super::take_back::{fix_held_back, fixer_round, fixer_vet, freeze_of, name_beyond, run_take_back};
 use super::words::{file_first, read_words};
 use crate::brought;
@@ -535,6 +535,12 @@ pub(crate) fn run_start(
     if let Err(why) = whole_plan(&mut words.values, folder) {
         return refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
+    // A word that names no plan starts nothing, in any form of the command (#766): refused before a round is said, a
+    // pattern is run or a line of this start is kept. A dry run says it among its checks.
+    let no_plan = no_plan_of(words.get("plan"), folder);
+    if let (Some(why), false) = (&no_plan, words.dry_run) {
+        return refusal::limit(err, name, why);
+    }
     if words.take_back {
         return run_take_back(name, role, &words, folder, state, err);
     }
@@ -630,6 +636,7 @@ pub(crate) fn run_start(
             machine,
             post,
             on: &on,
+            no_plan: no_plan.as_deref(),
         };
         return super::dry::dry_start(&dry, out, err);
     }

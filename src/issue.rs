@@ -1183,12 +1183,19 @@ fn questions_refused(name: &str, root: &str, issue: &str, held: usize, verbose: 
     code
 }
 
+/// The fault `why` of a file under `root` as a refusal says it: each path from the root, and no full stop at the end.
+pub(crate) fn from_root(root: &str, why: &str) -> String {
+    why.replace(&format!("{}/", root.trim_end_matches('/')), "")
+        .trim_end_matches('.')
+        .to_string()
+}
+
 /// The acceptance of the plan's file of `<plan>` (`wb accept`, #365) in the repository at `root`, with every line said
 /// under the command `name`: 0 it is accepted,
 /// 1 it is refused, 2 Watchbill is not set up here. The plan's file is read from the plan's ref, and the acceptance is a
 /// signed tag on the commit of the ref that holds it (#404), said before it is made; nothing is written in the working
-/// tree or committed. With `commit` the `[accepted]` notice is posted; without it (`--no-commit`) it is not. With
-/// `verbose` (`-v`) a refusal of a file with questions is followed by the names of the questions it counts (#725).
+/// tree or committed. A word that is no plan is refused first (`plan::no_plan`, #818). With `commit`
+/// the `[accepted]` notice is posted; without it (`--no-commit`) it is not. With `verbose` (`-v`) a refusal of a file with questions is followed by the names of the questions it counts (#725).
 pub(crate) fn accept_as(
     name: &str,
     root: &str,
@@ -1216,6 +1223,17 @@ pub(crate) fn accept_as(
     if let Some(why) = old_place(base, issue) {
         return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
+    // A word that is no plan is refused before anything is said to be accepted (#818).
+    if let Some(why) = crate::plan::no_plan(root, issue) {
+        return crate::refusal::limit(err, name, format_args!("{}", why));
+    }
+    let _ = writeln!(
+        out,
+        "{}: accepting the plan's file of {}.",
+        name,
+        crate::plan::shown(issue)
+    );
+    let _ = out.flush();
     // The plan's file lives on the plan's ref (#404): it is read there, whichever branch is checked out.
     let shown = shown_on_ref(issue);
     let (tip, bytes) = match on_ref(root, issue) {
@@ -1254,22 +1272,17 @@ pub(crate) fn accept_as(
         return questions_refused(name, root, issue, read.questions.len(), verbose, err);
     }
     // `watchbill.yml`, through the one loader, for the files of the build and the pattern `needs` (#125).
-    let from_root = |why: String| {
-        why.replace(&format!("{}/", root.trim_end_matches('/')), "")
-            .trim_end_matches('.')
-            .to_string()
-    };
     let settings = match crate::starter::settings(root) {
         Ok(document) => document,
         Err(why) => {
-            return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(why)));
+            return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(root, &why)));
         }
     };
     let (build_files, needs) =
         match build_files_of(&settings).and_then(|files| needs_of(&settings).map(|needs| (files, needs))) {
             Ok(both) => both,
             Err(why) => {
-                return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(why)));
+                return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", from_root(root, &why)));
             }
         };
     if let Some(build_files) = &build_files {
@@ -1565,48 +1578,6 @@ pub(crate) fn current_branch(root: &str) -> Option<String> {
     let name = String::from_utf8(run.stdout).ok()?;
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_string())
-}
-
-/// What must hold before the acceptance is written, when it is to be committed (#157): the checkout is on
-/// the branch of the plan, by the pattern `branch`, and the plan's file is committed in `HEAD` and the
-/// same in the working tree.
-pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
-    let pattern = crate::prompt::pattern_of(root, "branch")
-        .map_err(|why| NotReady::Fault(why.to_string().replace(&format!("{}/", root.trim_end_matches('/')), "")))?
-        .filter(|pattern| pattern.contains(PLAN_WORD))
-        .ok_or_else(|| {
-            NotReady::Fault(
-                "watchbill.yml has no pattern `branch` with {plan}, so the branch of the plan is not known."
-                    .to_string(),
-            )
-        })?;
-    let word = crate::plan::branch_word(root, issue);
-    let expected = pattern.replace(PLAN_WORD, &word);
-    match current_branch(root) {
-        Some(branch) if crate::status::is_of(&pattern, &word, &branch) => {}
-        Some(branch) => {
-            return Err(NotReady::Guard(format!(
-                "the checkout is on the branch {}, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
-                shown(&branch),
-                expected,
-                pattern
-            )))
-        }
-        None => {
-            return Err(NotReady::Guard(format!(
-                "the checkout is on no branch, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
-                expected, pattern
-            )))
-        }
-    }
-    Ok(())
-}
-
-/// Why `wb accept` of the work or `wb plan edit` cannot go on in this checkout: a fault, where it cannot be done here at
-/// all, or a guard, where the checkout is not on the plan's branch. Both are refused as a limit since #404.
-pub(crate) enum NotReady {
-    Fault(String),
-    Guard(String),
 }
 
 /// Refuses the key `breakdown` of `watchbill.yml` by name (#116). Until revision 0.0.8, `breakdown: none`

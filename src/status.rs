@@ -496,9 +496,9 @@ struct Closed {
 }
 
 /// A branch or a remote branch: how it is read with `git show`, and the name it has.
-struct Branch {
+pub(crate) struct Branch {
     full: String,
-    name: String,
+    pub(crate) name: String,
 }
 
 /// Runs git in `root`, with no replace ref: the files, the acceptances and the commits an acceptance's tag is matched
@@ -512,8 +512,8 @@ pub(crate) fn git(root: &str, args: &[&str]) -> Option<Vec<u8>> {
 }
 
 /// The local branches and those of `origin`, local first.
-fn branches(root: &str) -> Vec<Branch> {
-    let Some(listed) = git(
+pub(crate) fn branches(root: &str) -> Vec<Branch> {
+    let Ok(listed) = crate::plan::git(
         root,
         &[
             "for-each-ref",
@@ -521,6 +521,7 @@ fn branches(root: &str) -> Vec<Branch> {
             "refs/heads",
             "refs/remotes/origin",
         ],
+        None,
     ) else {
         return Vec::new();
     };
@@ -2412,11 +2413,11 @@ pub(crate) fn read_only_as(name: &str, root: &str, err: &mut dyn Write) -> Resul
 
 /// Whether `name` is a plan here (#573): its ref is there (removed or not), or a branch of it by the pattern `branch`,
 /// here or at `origin`. An issue that the tracker knows and that has neither is no plan here, as git says of a branch
-/// it does not hold.
-fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
+/// it does not hold. `wb answer` and `wb accept` ask the same (`plan::no_plan`, #818).
+pub(crate) fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
     let full = crate::stamps::full(name);
-    git(root, &["for-each-ref", "--format=%(refname)", &full])
-        .is_some_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
+    crate::plan::git(root, &["for-each-ref", "--format=%(refname)", &full], None)
+        .is_ok_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
         || all
             .iter()
             .any(|branch| is_of(pattern, &crate::plan::branch_word(root, name), &branch.name))
@@ -2580,18 +2581,32 @@ pub fn status(
             return 2;
         }
     };
-    let mut issues: Vec<String> = match only {
-        Some(one) => vec![one.to_string()],
-        None => flow
-            .iter()
+    // The plans the list reads: those of the branches in the flow, and `live`, the plans of `wb plan` not removed.
+    let names_of_the_list = |live: Vec<String>| -> Vec<String> {
+        flow.iter()
             .filter_map(|full| {
                 full.strip_prefix("refs/heads/")
                     .or_else(|| full.strip_prefix("refs/remotes/origin/"))
             })
             .filter_map(|name| issue_of(&patterns.branch, name))
-            // Every plan of `wb plan` that is not removed, by its name, whatever its name (#365).
-            .chain(crate::plan::live_names(root))
-            .collect(),
+            .chain(live)
+            .collect()
+    };
+    // The short forms of one plan print its line where the list has it, branch or none (#671).
+    let read_by_the_list = match only {
+        Some(one) if matches!(look.form, Form::Short | Form::Porcelain) => match crate::plan::live_name(root, one) {
+            Ok(live) => names_of_the_list(live).iter().any(|name| name == one),
+            Err(why) => {
+                let _ = writeln!(err, "wb status: {}", issue::shown(&why));
+                return 2;
+            }
+        },
+        _ => true,
+    };
+    let mut issues: Vec<String> = match only {
+        Some(one) => vec![one.to_string()],
+        // Every plan of `wb plan` that is not removed, by its name, whatever its name (#365).
+        None => names_of_the_list(crate::plan::live_names(root)),
     };
     issues.sort_by_key(|number| order(number));
     issues.dedup();
@@ -2630,13 +2645,8 @@ pub fn status(
     }
     let shown_in_stream = |found: &Found| match look.form {
         Form::Json => in_list(found),
-        // One plan has its line where it has a branch, where it waits for the planner to fold in its answers (#661), or
-        // where a session of it runs, so that the short forms say it is no person's move (#704).
-        _ => {
-            in_list(found)
-                && (only.is_none()
-                    || (found.listed() && (found.branch.is_some() || found.unfolded || !found.running.is_empty())))
-        }
+        // One plan has its line where the list has one for it (#671).
+        _ => in_list(found) && found.listed() && read_by_the_list,
     };
     // The list asks the tracker and the git server before it reads the plans (#569), and reads each plan of this
     // repository while they answer (#570); one plan is read as before.

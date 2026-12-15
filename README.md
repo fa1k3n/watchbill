@@ -77,15 +77,21 @@ wb plan show 3f2a9c8                # a person reads it
 wb accept 3f2a9c8                   # and accepts it, signed with their key
 wb start tester 3f2a9c8             # the tests, written first, on the branch plan-fixes
 wb start coder 3f2a9c8              # the code, until the tests pass
-git push -u origin plan-fixes       # a person pushes the branch and opens the change, as the coder's last lines say
-gh pr create --head plan-fixes      #   (wb pushes no branch and opens nothing)
+                                    # its last lines print the two commands a person runs next:
+git push origin plan-fixes          # this pushes the branch, and the next opens the change as a draft
+gh pr create --repo example/brake-controller --head plan-fixes --draft --fill --body-file -
 wb start reviewer 3f2a9c8           # a fresh session reviews the change
 wb start fixer 3f2a9c8              # and another answers the review
+git push origin plan-fixes          # a person pushes its fixes, as its last lines say
 wb status                           # where each plan stands, and what waits for a person
 wb accept 3f2a9c8                   # a person accepts the work
 ```
 
-Then a person merges the branch through the git server, as for any change.
+`wb` pushes no branch and opens no change: a person runs the two commands `wb start coder` prints, and the push again after the fixer.
+The command that opens the change reads its description on standard input: paste the text the coder's session wrote, which `wb` prints after the commands, and end it with Ctrl-D on a line of its own.
+It is shown here for a repository on GitHub: `wb` takes it from `draft_change` in `.watchbill/watchbill.yml`, which `wb init` writes for GitHub and GitLab, and you add for another git server ([The patterns](docs/sessions.md#the-patterns)).
+
+Then a person marks the change ready and merges the branch through the git server, as for any change.
 Each `wb start` checks the plan, posts a signed stamp of what the session is told, and starts the session in its view at the person's terminal.
 A session that has a question stops, and a person answers it with `wb answer`.
 

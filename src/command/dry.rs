@@ -36,6 +36,8 @@ pub(crate) struct Dry<'a> {
     /// The pattern and the value that post the stamp, as `run_start` worked them out.
     pub(crate) post: &'a str,
     pub(crate) on: &'a str,
+    /// Why the word given names no plan (#766), where it names none: the refusal of a start that is no dry run.
+    pub(crate) no_plan: Option<&'a str>,
 }
 
 /// The words of the officer's line of `wb start <plan> -n --format json` (#381, gap 14i of #721): the officer is in the
@@ -134,6 +136,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         machine,
         post,
         on,
+        no_plan,
     } = *dry;
     let (organisation, terminal, state) = (machine.organisation, machine.terminal, machine.state);
     let mut report = Report::default();
@@ -185,7 +188,11 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     // 1. Everything `wb prompt` checks. What is said of it other than the refusal is not said here.
     let mut said = Vec::new();
-    let handed = hand_out_in(name, words, folder, organisation, true, true, &mut said);
+    // A start on a word that names no plan (#766) comes to none of it: its refusal stands in the place of theirs.
+    let handed = match no_plan {
+        Some(why) => Err(refusal::limit(&mut said, name, why)),
+        None => hand_out_in(name, words, folder, organisation, true, true, &mut said),
+    };
     let (handed, root) = match handed {
         Ok(handed) => {
             let root = handed.root.clone();
@@ -357,8 +364,8 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
         }
     }
     // The round the start would take: the one given or worked out, else what the stamps on the plan's ref give the
-    // role, as a start would work it out; none where it is a stand-in, or cannot be told.
-    let round: Option<u64> = if report.skipped("round") {
+    // role, as a start would work it out; none where it is a stand-in, cannot be told, or the word names no plan.
+    let round: Option<u64> = if report.skipped("round") || no_plan.is_some() {
         None
     } else {
         match &handed {

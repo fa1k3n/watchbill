@@ -690,6 +690,102 @@ fn test_WB_CMD_350_the_readme_is_short_and_links_each_part_of_the_manual() {
     }
 }
 
+// ---- WB-PUSH-201: the README's flow opens the change with the commands the coder's last lines print (#781) ----
+
+/// The commands `wb` prints after the coder for the branch `plan-fixes`: the push, and the `draft_change` that
+/// `wb init` writes for the repository on GitHub the manual takes as its example.
+fn printed_after_the_coder() -> Vec<String> {
+    let folder = repository(Some("https://github.com/example/brake-controller.git"));
+    assert_eq!(code(&wb(&folder.path, &["init", "--yes"], "")), Some(0));
+    commit_config_alone(&folder.path);
+    let mut said = Vec::new();
+    watchbill::push::say_commands(
+        "wb start",
+        "coder",
+        folder.path.to_str().unwrap(),
+        "plan-fixes",
+        &mut said,
+    );
+    let said = text(&said);
+    let commands: Vec<String> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("  "))
+        .map(String::from)
+        .collect();
+    assert_eq!(commands.len(), 2, "the push and draft_change: {}", said);
+    commands
+}
+
+/// What is wrong with how a flow opens the change. Each command that is not of `wb` is one of `printed`. Between the
+/// coder and the reviewer stand all of `printed`, in order, or no command and words that say the step.
+fn faults_of_the_change_step(flow: &str, printed: &[String]) -> Vec<String> {
+    let command = |line: &str| line.split(" #").next().unwrap().trim().to_string();
+    let is_other = |line: &str| !line.is_empty() && !line.starts_with('#') && !line.starts_with("wb ");
+    let mut faults: Vec<String> = flow
+        .lines()
+        .map(command)
+        .filter(|line| is_other(line) && !printed.contains(line))
+        .map(|line| format!("wb does not print: {}", line))
+        .collect();
+    let rest = printed
+        .iter()
+        .fold(flow.to_string(), |rest, line| rest.replace(line, ""));
+    if rest.contains("gh pr create") {
+        faults.push("a bare gh pr create".to_string());
+    }
+    let coder = flow.find("wb start coder").expect("the flow has no coder");
+    let reviewer = flow.find("wb start reviewer").expect("the flow has no reviewer");
+    let step = &flow[coder..reviewer];
+    let shown: Vec<String> = step.lines().map(command).filter(|line| is_other(line)).collect();
+    if shown.is_empty() {
+        if !step.contains("opens the change") {
+            faults.push("nothing says that a person opens the change".to_string());
+        }
+    } else if shown != printed {
+        faults.push(format!("the step shows {:?}, and wb prints {:?}", shown, printed));
+    }
+    faults
+}
+
+#[test]
+fn test_WB_PUSH_201_the_flow_of_the_readme_opens_the_change_with_the_commands_wb_prints() {
+    let readme = readme();
+    let piece = &readme[readme.find("## One piece of work").unwrap()..];
+    let flow = piece.split("```").nth(1).expect("no flow under One piece of work");
+    let flow = flow.strip_prefix("sh\n").expect("the flow is not a block of sh");
+
+    let faults = faults_of_the_change_step(flow, &printed_after_the_coder());
+
+    assert!(faults.is_empty(), "the flow of the README:\n{}", faults.join("\n"));
+}
+
+#[test]
+fn test_WB_PUSH_201_a_bare_command_is_seen_and_the_printed_ones_or_words_hold() {
+    let printed = printed_after_the_coder();
+    let faults = |step: &str| {
+        let flow = format!(
+            "wb start coder 3f2a9c8   # the code\n{}\nwb start reviewer 3f2a9c8\n",
+            step
+        );
+        faults_of_the_change_step(&flow, &printed)
+    };
+
+    assert_eq!(faults(&printed.join("   # a person runs it\n")), Vec::<String>::new());
+    assert_eq!(
+        faults("# a person pushes the branch and opens the change"),
+        Vec::<String>::new()
+    );
+    // The lines the README had before #781, a command of another git server, a bare one in words, and no step.
+    for step in [
+        "git push -u origin plan-fixes\ngh pr create --head plan-fixes   # opens the change",
+        "glab mr create --source-branch plan-fixes   # opens the change",
+        "# a person opens the change with gh pr create",
+        "",
+    ] {
+        assert!(!faults(step).is_empty(), "{:?}", step);
+    }
+}
+
 // ---- WB-CMD-351: no link of a Markdown file points at a file or a heading that is not there (#777) ----
 
 /// The anchors GitHub makes of the headings of a Markdown text, outside fenced blocks.

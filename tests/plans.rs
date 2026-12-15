@@ -636,29 +636,7 @@ fn test_WB_JOB_33_an_edit_that_changes_nothing_commits_nothing_and_ends_with_0()
     assert!(text(&run.stdout).contains("nothing changed"), "{}", text(&run.stdout));
 }
 
-// ---- WB-JOB-34: an edit is refused before the editor where it cannot be committed, and after it where it fails ----
-
-#[test]
-fn test_WB_JOB_34_edit_off_the_issue_s_branch_or_of_a_file_not_as_head_has_it_is_refused_before_the_editor() {
-    let bench = bench();
-    bench.added(&["add", "54", "-m", "The brakes hold."]);
-    let plan = bench.p("54");
-    bench.planned();
-    let a = editor(&bench, "a");
-
-    // A file in the working tree is not read (#404): a checkout on no branch, or on another, is refused.
-    git(&bench.repo.path, &["checkout", "-q", "--detach"]);
-    let run = wb_editing(&bench.repo.path, &["plan", "edit", &plan], &[("EDITOR", &a)]);
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).starts_with("wb plan edit: "), "{}", text(&run.stderr));
-
-    git(&bench.repo.path, &["checkout", "-q", "main"]);
-    let run = wb_editing(&bench.repo.path, &["plan", "edit", &plan], &[("EDITOR", &a)]);
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
-    assert!(text(&run.stderr).contains("plan-54"), "{}", text(&run.stderr));
-
-    assert!(!bench.at("editors").exists());
-}
+// ---- WB-JOB-34: an edit that fails after the editor commits nothing ----
 
 #[test]
 fn test_WB_JOB_34_an_editor_that_fails_or_a_file_that_no_longer_holds_its_form_commits_nothing_and_ends_with_1() {
@@ -720,6 +698,496 @@ fn test_WB_JOB_34_an_edit_whose_issue_no_longer_names_the_plan_commits_nothing_a
     );
     assert_eq!((bench.count(), bench.on_ref()), before);
     assert!(kept_edit(&text(&run.stderr)).starts_with("issue: '55'\n"));
+}
+
+// ---- WB-JOB-301: wb plan edit edits the file of the plan's ref whatever branch is checked out, or none ----
+
+/// A bench with the plan 54, its file on its ref and its branch `plan-54`, and the plan's hash. `main` is checked out,
+/// and holds `src/lamp.rs`.
+fn planned_on_main() -> (Bench, String) {
+    let bench = bench();
+    put(&bench.repo.path, "src/lamp.rs", "fn lamp() {}\n");
+    git(&bench.repo.path, &["add", "--", "src/lamp.rs"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "A lamp"]);
+    bench.added(&["add", "54", "-m", "The brakes hold."]);
+    let plan = bench.p("54");
+    bench.planned();
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    (bench, plan)
+}
+
+/// A bench with a plan begun before #404: its file is committed on `branch`, a branch of the plan, with the interface
+/// `fn old()`, and the plan's ref holds none. `main` is checked out, and has at the same path a file that is not the
+/// plan's, with the interface `fn decoy()`. The plan's hash too.
+fn legacy_on_main(branch: &str) -> (Bench, String) {
+    let bench = bench();
+    bench.added(&["add", "54", "-m", "The brakes hold."]);
+    let plan = bench.p("54");
+    planner_read(&bench.repo.path, &plan);
+    git(&bench.repo.path, &["checkout", "-q", "-b", branch, "main"]);
+    commit_file_of(&bench, &plan, "fn old()");
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    commit_file_of(&bench, &plan, "fn decoy()");
+    (bench, plan)
+}
+
+/// The plan's file of `plan` with the interface given.
+fn file_text(plan: &str, interface: &str) -> String {
+    BARE_ISSUE
+        .replace("{issue}", plan)
+        .replace("\n  none\n", &format!("\n  {}\n", interface))
+}
+
+/// Commits the plan's file of `plan`, with the interface given, on the branch checked out.
+fn commit_file_of(bench: &Bench, plan: &str, interface: &str) {
+    let path = format!(".watchbill/plans/{}.yml", plan);
+    put(&bench.repo.path, &path, &file_text(plan, interface));
+    git(&bench.repo.path, &["add", "-f", "--", &path]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "A plan's file"]);
+}
+
+/// The text of the file on the ref of `plan`, or nothing where the ref holds none.
+fn file_of(bench: &Bench, plan: &str) -> String {
+    bench.git(&["show", &format!("refs/watchbill/plans/{}:file.yml", plan)])
+}
+
+/// An editor that keeps what it is given as `opened` of the log folder, then adds the line `# edited`.
+fn keeping_editor(bench: &Bench) -> String {
+    let path = bench.at("keeping.sh");
+    script(
+        &path,
+        &format!(
+            "cat \"$1\" > {}/opened\necho '# edited' >> \"$1\"\n",
+            bench.log.path.display()
+        ),
+    );
+    path.display().to_string()
+}
+
+/// What `wb plan edit` leaves as it was: `HEAD`, by its branch and its commit; its reflog, so that a switch of the
+/// branch and back is seen; the tip of every branch; the index; what differs from it; and each untracked file.
+fn checkout_of(bench: &Bench) -> Vec<String> {
+    [
+        &["symbolic-ref", "-q", "HEAD"][..],
+        &["rev-parse", "HEAD"],
+        &["reflog", "show", "--format=%H %gs", "HEAD"],
+        &[
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            "refs/heads/",
+            "refs/remotes/",
+        ],
+        &["ls-files", "--stage"],
+        &["diff"],
+        &["status", "--porcelain", "--untracked-files=all"],
+    ]
+    .iter()
+    .map(|args| bench.git(args))
+    .collect()
+}
+
+/// `wb plan edit` with the editor of `keeping_editor` ends with 0: it opened `opened`, the plan's ref has one commit more,
+/// `[edit] <plan>` with the edit in `file.yml`, and the checkout is as it was. What it printed.
+fn edits_the_ref(bench: &Bench, plan: &str, opened: &str, place: &str) -> Output {
+    let (checkout, tip) = (checkout_of(bench), bench.commit_of("54"));
+
+    let run = wb_editing(
+        &bench.repo.path,
+        &["plan", "edit", plan],
+        &[("EDITOR", &keeping_editor(bench))],
+    );
+
+    assert_eq!(
+        code(&run),
+        Some(0),
+        "{}: {}{}",
+        place,
+        text(&run.stdout),
+        text(&run.stderr)
+    );
+    assert_eq!(read(&bench.at("opened")), opened, "{}", place);
+    let full = format!("refs/watchbill/plans/{}", plan);
+    assert_eq!(
+        bench.git(&["rev-parse", &format!("{}^", full)]).trim(),
+        tip,
+        "{}: not one commit on the ref",
+        place
+    );
+    assert!(
+        bench
+            .git(&["log", "-1", "--format=%B", &full])
+            .starts_with(&format!("[edit] {}\n", plan)),
+        "{}",
+        place
+    );
+    assert_eq!(file_of(bench, plan), format!("{}# edited\n", opened), "{}", place);
+    assert_eq!(checkout_of(bench), checkout, "{}", place);
+    run
+}
+
+#[test]
+fn test_WB_JOB_301_edit_off_the_plan_s_branch_opens_the_file_and_commits_the_edit_on_the_ref() {
+    // Was test_WB_JOB_34_edit_off_the_issue_s_branch_or_of_a_file_not_as_head_has_it_is_refused_before_the_editor: the
+    // checkout on no branch and on another, refused until #797, are now edited as on the plan's branch.
+    let bench = bench();
+    bench.added(&["add", "54", "-m", "The brakes hold."]);
+    let plan = bench.p("54");
+    bench.planned();
+    let (a, on_ref) = (editor(&bench, "a"), bench.on_ref());
+
+    git(&bench.repo.path, &["checkout", "-q", "--detach"]);
+    let run = wb_editing(&bench.repo.path, &["plan", "edit", &plan], &[("EDITOR", &a)]);
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(read(&bench.at("editors")), "a\n");
+    assert_eq!(bench.on_ref(), on_ref + 1);
+    assert!(file_of(&bench, &plan).contains("  fn brake()\n"));
+
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    let run = wb_editing(
+        &bench.repo.path,
+        &["plan", "edit", &plan],
+        &[("EDITOR", &keeping_editor(&bench))],
+    );
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(read(&bench.at("opened")).contains("  fn brake()\n"));
+    assert_eq!(bench.on_ref(), on_ref + 2);
+    assert!(file_of(&bench, &plan).ends_with("# edited\n"));
+}
+
+#[test]
+fn test_WB_JOB_301_edit_on_main_on_another_branch_or_on_none_writes_the_ref_and_leaves_the_checkout_as_it_was() {
+    let (bench, plan) = planned_on_main();
+    // What a person has under way: a file staged, a change not staged, and a file git does not track.
+    git(&bench.repo.path, &["branch", "lamps", "main"]);
+    put(&bench.repo.path, "staged.txt", "staged\n");
+    git(&bench.repo.path, &["add", "--", "staged.txt"]);
+    put(&bench.repo.path, "src/lamp.rs", "fn lamp() { on() }\n");
+    put(&bench.repo.path, "untracked.txt", "untracked\n");
+
+    for (place, switch) in [
+        ("on main", &["checkout", "-q", "main"][..]),
+        ("on another branch", &["checkout", "-q", "lamps"]),
+        ("on no branch", &["checkout", "-q", "--detach", "main"]),
+    ] {
+        git(&bench.repo.path, switch);
+        let opened = file_of(&bench, &plan);
+
+        edits_the_ref(&bench, &plan, &opened, place);
+
+        assert_eq!(read(&bench.repo.path.join("staged.txt")), "staged\n", "{}", place);
+        assert_eq!(
+            read(&bench.repo.path.join("src/lamp.rs")),
+            "fn lamp() { on() }\n",
+            "{}",
+            place
+        );
+        assert_eq!(read(&bench.repo.path.join("untracked.txt")), "untracked\n", "{}", place);
+    }
+}
+
+#[test]
+fn test_WB_JOB_301_edit_of_a_plan_that_has_no_branch_writes_the_ref_and_makes_no_branch() {
+    let (bench, plan) = planned_on_main();
+    git(&bench.repo.path, &["branch", "-q", "-D", "plan-54"]);
+    git(&bench.repo.path, &["update-ref", "-d", "refs/remotes/origin/plan-54"]);
+    let opened = file_of(&bench, &plan);
+
+    edits_the_ref(&bench, &plan, &opened, "with no branch of the plan");
+
+    assert_eq!(bench.git(&["branch", "--all", "--list", "*plan-54*"]), "");
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_on_the_plan_s_branch_alone_is_read_from_that_branch_never_from_the_one_checked_out() {
+    // A branch of the plan by the pattern `branch`: `plan-54`, or `plan-54-` and words after it.
+    for (branch, detached) in [("plan-54", false), ("plan-54-brakes", false), ("plan-54", true)] {
+        let (bench, plan) = legacy_on_main(branch);
+        if detached {
+            git(&bench.repo.path, &["checkout", "-q", "--detach"]);
+        }
+        let place = format!("the file on {}, HEAD detached: {}", branch, detached);
+
+        let run = edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), &place);
+
+        // The branch it was read from is the one that is named.
+        assert!(
+            text(&run.stderr).contains(&format!(
+                ".watchbill/plans/{}.yml on {} is no longer read",
+                plan, branch
+            )),
+            "{}: {}",
+            place,
+            text(&run.stderr)
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_at_the_plan_s_path_on_a_branch_that_is_not_the_plan_s_is_not_the_plan_s_file() {
+    // The plan's branch holds no file, or is not there: `main`, checked out, holds one at its path.
+    for there in [true, false] {
+        let bench = bench();
+        bench.added(&["add", "54", "-m", "The brakes hold."]);
+        let plan = bench.p("54");
+        planner_read(&bench.repo.path, &plan);
+        if there {
+            git(&bench.repo.path, &["branch", "plan-54", "main"]);
+        }
+        commit_file_of(&bench, &plan, "fn decoy()");
+        let (checkout, tip) = (checkout_of(&bench), bench.commit_of("54"));
+
+        let run = wb_editing(
+            &bench.repo.path,
+            &["plan", "edit", &plan],
+            &[("EDITOR", &keeping_editor(&bench))],
+        );
+
+        assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+        assert!(
+            text(&run.stderr).contains(&format!(
+                " is not on refs/watchbill/plans/{}: the planner writes it",
+                plan
+            )),
+            "{}",
+            text(&run.stderr)
+        );
+        assert!(!bench.at("opened").exists());
+        assert_eq!((checkout_of(&bench), bench.commit_of("54")), (checkout, tip));
+    }
+}
+
+/// `wb plan edit` ends with 1 for `why`, names no branch to switch to, opens nothing, and leaves the plan's ref and the
+/// checkout as they were.
+fn opens_nothing(bench: &Bench, plan: &str, why: &str) {
+    let (checkout, tip) = (checkout_of(bench), bench.commit_of("54"));
+
+    let run = wb_editing(
+        &bench.repo.path,
+        &["plan", "edit", plan],
+        &[("EDITOR", &keeping_editor(bench))],
+    );
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), err);
+    assert!(err.contains(why), "not refused for {:?}: {}", why, err);
+    assert!(!err.contains("witch to"), "{}", err);
+    assert!(!bench.at("opened").exists());
+    assert_eq!((checkout_of(bench), bench.commit_of("54")), (checkout, tip));
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_on_two_local_branches_of_the_plan_is_not_chosen_and_both_are_named() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(&bench.repo.path, &["branch", "plan-54-brakes", "plan-54"]);
+
+    // Not where one of the two is checked out either: the checkout plays no part.
+    for branch in ["main", "plan-54-brakes"] {
+        git(&bench.repo.path, &["checkout", "-q", branch]);
+        opens_nothing(
+            &bench,
+            &plan,
+            "more than one local branch of the plan holds it: plan-54, plan-54-brakes.",
+        );
+    }
+
+    // A second branch of the plan that holds no file is not in the way.
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    git(&bench.repo.path, &["branch", "-f", "plan-54-brakes", "main~1"]);
+    let run = edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), "one of two holds it");
+    assert!(
+        text(&run.stdout).contains(" from the branch plan-54 in "),
+        "{}",
+        text(&run.stdout)
+    );
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_on_the_plan_s_branch_at_origin_alone_is_not_read() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(
+        &bench.repo.path,
+        &["update-ref", "refs/remotes/origin/plan-54", "refs/heads/plan-54"],
+    );
+    git(&bench.repo.path, &["branch", "-q", "-D", "plan-54"]);
+
+    opens_nothing(
+        &bench,
+        &plan,
+        &format!(" is not on refs/watchbill/plans/{}: the planner writes it", plan),
+    );
+}
+
+/// Rewrites the line `branch:` of `watchbill.yml` as `line`, or takes it out where that is empty, and commits it.
+fn branch_pattern(bench: &Bench, line: &str) {
+    let yml = read(&config(&bench.repo.path));
+    let other: String = yml
+        .lines()
+        .filter(|line| !line.starts_with("branch:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    assert_ne!(other, yml);
+    fs::write(config(&bench.repo.path), format!("{}{}", other, line)).unwrap();
+    git(&bench.repo.path, &["add", "--", ".watchbill/watchbill.yml"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "The pattern branch"]);
+}
+
+#[test]
+fn test_WB_JOB_301_a_branch_of_another_plan_whose_name_starts_the_same_is_not_the_plan_s() {
+    // `plan-54-line` and `plan-54-line-lamps` start with `plan-54-`, and are of the plan 54-line.
+    for other in ["plan-54-line", "plan-54-line-lamps"] {
+        let (bench, plan) = legacy_on_main("plan-54");
+        bench.added(&["add", "54-line", "-m", "The line holds."]);
+        git(&bench.repo.path, &["branch", other, "plan-54"]);
+        git(&bench.repo.path, &["branch", "old", "plan-54"]);
+
+        // The file is on the other plan's branch alone: it is not read there.
+        git(&bench.repo.path, &["branch", "-q", "-D", "plan-54"]);
+        opens_nothing(
+            &bench,
+            &plan,
+            &format!(" is not on refs/watchbill/plans/{}: the planner writes it", plan),
+        );
+
+        // It is on both: the plan's own is read.
+        git(&bench.repo.path, &["branch", "plan-54", "old"]);
+        edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), other);
+    }
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_over_1_mib_on_a_branch_of_the_plan_is_named_and_no_other_is_read_for_it() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(&bench.repo.path, &["branch", "plan-54-brakes", "plan-54"]);
+    git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
+    commit_file_of(&bench, &plan, &"x".repeat(1024 * 1024));
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+
+    // With an older one on another branch of the plan, and alone.
+    let why = "on the branch plan-54 is larger than 1 MiB, and a plan's file is not";
+    opens_nothing(&bench, &plan, why);
+    git(&bench.repo.path, &["branch", "-q", "-D", "plan-54-brakes"]);
+    opens_nothing(&bench, &plan, why);
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_git_cannot_read_on_a_branch_of_the_plan_is_named_and_no_other_is_read_for_it() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(&bench.repo.path, &["branch", "plan-54-brakes", "plan-54"]);
+    git(&bench.repo.path, &["checkout", "-q", "plan-54"]);
+    commit_file_of(&bench, &plan, "fn newer()");
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    let blob = bench.git(&["rev-parse", &format!("plan-54:.watchbill/plans/{}.yml", plan)]);
+    let (folder, rest) = blob.trim().split_at(2);
+    fs::remove_file(bench.repo.path.join(".git/objects").join(folder).join(rest)).unwrap();
+
+    opens_nothing(&bench, &plan, "on the branch plan-54 cannot be read with git");
+}
+
+#[test]
+fn test_WB_JOB_301_with_no_pattern_branch_a_file_on_a_branch_alone_is_read_by_the_pattern_wb_init_writes() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    branch_pattern(&bench, "");
+
+    edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), "with no pattern `branch`");
+}
+
+#[test]
+fn test_WB_JOB_301_a_pattern_branch_without_the_plan_s_word_is_said_where_the_ref_holds_no_file() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    branch_pattern(&bench, "branch: work\n");
+
+    opens_nothing(
+        &bench,
+        &plan,
+        "the pattern `branch` of watchbill.yml has no {plan}, so the branch of the plan is not known",
+    );
+}
+
+#[test]
+fn test_WB_JOB_301_edit_of_a_file_on_the_ref_needs_no_pattern_branch() {
+    let (bench, plan) = planned_on_main();
+    branch_pattern(&bench, "");
+    let opened = file_of(&bench, &plan);
+
+    edits_the_ref(&bench, &plan, &opened, "with no pattern `branch`");
+}
+
+// ---- WB-JOB-302: off the plan's branch too, an edit that does not hold commits nothing and is kept ----
+
+/// `wb plan edit` on `main` with an editor of the body given ends with 1, says `why`, and leaves the plan's ref, the
+/// branches and the checkout as they were. What the copy it kept and named holds.
+fn refused_on_main(body: &str, why: &str) -> String {
+    let (bench, plan) = planned_on_main();
+    let path = bench.at("refused.sh");
+    script(&path, &body.replace("{plan}", &plan));
+    let (checkout, tip) = (checkout_of(&bench), bench.commit_of("54"));
+
+    let run = wb_editing(
+        &bench.repo.path,
+        &["plan", "edit", &plan],
+        &[("EDITOR", path.to_str().unwrap())],
+    );
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), err);
+    let why = why.replace("{plan}", &plan);
+    assert!(err.contains(&why), "not refused for {:?}: {}", why, err);
+    assert_eq!((checkout_of(&bench), bench.commit_of("54")), (checkout, tip));
+    kept_edit(&err)
+}
+
+#[test]
+fn test_WB_JOB_302_on_main_an_editor_that_ends_with_other_than_0_commits_nothing_and_the_copy_is_kept_and_named() {
+    let kept = refused_on_main("echo '# touched' >> \"$1\"\nexit 3\n", "the editor ended with 3");
+
+    assert!(kept.ends_with("# touched\n"), "{}", kept);
+}
+
+#[test]
+fn test_WB_JOB_302_on_main_a_file_that_no_longer_holds_its_form_commits_nothing_and_the_copy_is_kept_and_named() {
+    let kept = refused_on_main(
+        "echo 'nonsense: [' >> \"$1\"\n",
+        ".watchbill/plans/{plan}.yml no longer holds its form: ",
+    );
+
+    assert!(kept.ends_with("nonsense: [\n"), "{}", kept);
+}
+
+#[test]
+fn test_WB_JOB_302_on_main_an_issue_that_is_not_the_plan_s_name_commits_nothing_and_the_copy_is_kept_and_named() {
+    let kept = refused_on_main(
+        "sed -i \"s/^issue: .*/issue: '55'/\" \"$1\"\n",
+        ", not {plan}. Nothing committed.",
+    );
+
+    assert!(kept.starts_with("issue: '55'\n"), "{}", kept);
+}
+
+#[test]
+fn test_WB_JOB_302_on_main_an_acceptance_holds_no_longer_is_said_only_where_one_was_there() {
+    for accepted in [false, true] {
+        let (bench, plan) = planned_on_main();
+        if accepted {
+            bench.accept();
+        }
+
+        let run = wb_editing(
+            &bench.repo.path,
+            &["plan", "edit", &plan],
+            &[("EDITOR", &keeping_editor(&bench))],
+        );
+
+        assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        let out = text(&run.stdout);
+        assert!(out.contains("committed the edit of "), "{}", out);
+        assert_eq!(
+            out.contains("An acceptance of the file before holds no longer."),
+            accepted,
+            "{}",
+            out
+        );
+        assert_eq!(out.contains("acceptance"), accepted, "{}", out);
+    }
 }
 
 // ---- WB-JOB-35: an edit voids the acceptance ----

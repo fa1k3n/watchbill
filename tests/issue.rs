@@ -148,6 +148,8 @@ fn test_WB_TASK_1_a_good_file_is_accepted_and_the_acceptance_is_written() {
 #[test]
 fn test_WB_TASK_1_an_issue_that_has_no_file_ends_with_1() {
     let folder = set_up();
+    // A branch makes 54 a plan: a word with neither a branch nor a ref is refused as no plan (#818, WB-TASK-351).
+    git(&folder.path, &["branch", "plan-54"]);
 
     let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 

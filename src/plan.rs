@@ -973,7 +973,12 @@ pub fn resolve(root: &str, given: &str) -> Result<String, String> {
 
 /// Every plan that is there and not removed, by its hash, each with its jobs.
 fn live_plans(root: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
-    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None)?;
+    live_plans_at(root, PREFIX)
+}
+
+/// The plans of `live_plans` among the refs `at` names: `PREFIX` for every plan, or the ref of one.
+fn live_plans_at(root: &str, at: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
+    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", at], None)?;
     Ok(listed
         .lines()
         .filter_map(|full| full.strip_prefix(PREFIX))
@@ -985,19 +990,17 @@ fn live_plans(root: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
         .collect())
 }
 
-/// The job of a plan, not removed, whose hash `given` is (#573, #655): whole, or a prefix of `SHORTEST` hex digits or
-/// more that one job alone has, as git takes an abbreviated hash. A job is named by its hash alone. `Ok(None)` where no
-/// job of a plan has it; `Err` where a prefix fits two jobs or more, each named by its first `SHOWN` hex digits. With
-/// the job, the plan that holds it and its text.
-pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, String, Vec<u8>)>, String> {
+/// Each job of a plan, not removed, whose hash `given` is, whole or a prefix of `SHORTEST` hex digits or more, with the
+/// plan that holds it: none where `given` is no such word.
+fn jobs_fitting(root: &str, given: &str) -> Result<Vec<(PlanJob, String)>, String> {
+    let mut fitting: Vec<(PlanJob, String)> = Vec::new();
     if given.len() < SHORTEST
         || !given
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
     {
-        return Ok(None);
+        return Ok(fitting);
     }
-    let mut fitting: Vec<(PlanJob, String)> = Vec::new();
     for (plan, jobs) in live_plans(root)? {
         for job in jobs {
             if job.hash.starts_with(given) && !fitting.iter().any(|(other, _)| other.hash == job.hash) {
@@ -1005,6 +1008,15 @@ pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, St
             }
         }
     }
+    Ok(fitting)
+}
+
+/// The job of a plan, not removed, whose hash `given` is (#573, #655): whole, or a prefix of `SHORTEST` hex digits or
+/// more that one job alone has, as git takes an abbreviated hash. A job is named by its hash alone. `Ok(None)` where no
+/// job of a plan has it; `Err` where a prefix fits two jobs or more, each named by its first `SHOWN` hex digits. With
+/// the job, the plan that holds it and its text.
+pub(crate) fn job_by_hash(root: &str, given: &str) -> Result<Option<(PlanJob, String, Vec<u8>)>, String> {
+    let mut fitting = jobs_fitting(root, given)?;
     match fitting.len() {
         0 => Ok(None),
         1 => {
@@ -1394,6 +1406,8 @@ pub struct Intake {
     pub level: Option<String>,
     /// `--hash-only`, refused by name.
     pub hash_only: bool,
+    /// `-v`: the hash of the job taken in is said (WB-JOB-304). `-q` leaves it out again, as `wb doctor -v -q` does its lines.
+    pub verbose: bool,
 }
 
 /// The first line of the message of a commit of `wb plan` that adds to a plan, and of an intake.
@@ -1439,7 +1453,9 @@ fn intake_message(plan: Option<&str>, name: Option<&str>, hash: &str, took: &Too
 /// trailer `Name:`, and the plan's ref is named by its hash. The same text again, from another source or at another
 /// level, is a second intake of the same job: the plan's jobs stay, and the job's level is the most restrictive of its
 /// intakes; from the same source at the same level it writes nothing. It says first what it writes, and starts and pushes
-/// nothing. 0 when it is taken in or nothing changes, 1 when it is refused, 2 where `--from` has no adapter.
+/// nothing. The hash of the job taken in is said only with `-v`; the line of what was written names the plan (#766).
+/// Where nothing is taken in, as the job is there already or is one of another plan, the line that says so names the job
+/// by its hash. 0 when it is taken in or nothing changes, 1 when it is refused, 2 where `--from` has no adapter.
 pub fn intake(
     root: &str,
     folder: &Path,
@@ -1457,11 +1473,13 @@ pub fn intake(
         )
     };
     let name = &given.name;
+    let verbose = given.verbose && !crate::refusal::quiet();
     let reading = take::Given {
         text: &given.text,
         source: given.source.as_deref(),
         level: given.level.as_deref(),
         hash_only: given.hash_only,
+        verbose,
     };
     let fault = || name_fault(root, name);
     let taken = match take::take(COMMAND, root, folder, organisation, &reading, &fault, out, err) {
@@ -1556,9 +1574,13 @@ pub fn intake(
         Some((job, level)) => {
             let _ = writeln!(
                 out,
-                "{}: the text is the job {} of the plan {} already: a second intake of it, from {} at the level {}. The plan's jobs stay as they are; the job's level is {}, the most restrictive of its intakes.",
+                "{}: the text is {} of the plan {} already: a second intake of it, from {} at the level {}. The plan's jobs stay as they are; the job's level is {}, the most restrictive of its intakes.",
                 COMMAND,
-                job,
+                if verbose {
+                    format!("the job {}", job)
+                } else {
+                    "a job".to_string()
+                },
                 plan_said,
                 from,
                 crate::issue::shown(&took.level),
@@ -1575,12 +1597,26 @@ pub fn intake(
                     None => format!("makes a plan of the name {}", crate::issue::shown(name)),
                 }
             );
-            let _ = writeln!(out, "  {}  -  from {}", shown_hash, from);
+            let _ = if verbose {
+                writeln!(out, "  {}  -  from {}", shown_hash, from)
+            } else {
+                writeln!(out, "  a text of {} bytes  -  from {}", taken.bytes.len(), from)
+            };
         }
     }
-    let message = intake_message(this, Some(name), &hash, &took);
+    // The job's hash is no word for a plan, so it is said only where it is asked for (WB-JOB-304).
+    let hash_said = if verbose {
+        hash.as_str()
+    } else {
+        "<the hash of the text>"
+    };
+    let message = intake_message(this, Some(name), hash_said, &took);
     let _ = writeln!(out, "It writes:");
-    let _ = writeln!(out, "  the blob {} of the text", hash);
+    if verbose {
+        let _ = writeln!(out, "  the blob {} of the text", hash);
+    } else {
+        let _ = writeln!(out, "  the blob of the text");
+    }
     let _ = writeln!(out, "  a tree of the text of each job of the plan, under {}/", JOBS);
     match &plan {
         Some((_, plan)) => {
@@ -1649,10 +1685,12 @@ pub fn intake(
     };
     let full = format!("{}{}", PREFIX, made);
     let wrote = format!(
-        "Wrote {}: {} commit {}.",
+        "Wrote {}: {} commit {}, of the plan {} ({}).",
         full,
         if tip.is_some() { "moved to" } else { "made at" },
-        last
+        last,
+        crate::issue::shown(name),
+        shown(&made)
     );
     push_plan(
         COMMAND,
@@ -1704,6 +1742,37 @@ pub(crate) fn work_started(root: &str, name: &str, state: Option<&Path>) -> Resu
 
 // ---- `wb plan list`, `show`, `edit` and `remove` (#290) ----
 
+/// What is said of a word that names no plan, `word` as it is shown, with `of`, what the word is to a plan, where it is
+/// something: `a job` (#766) or `the branch` (#818), and the plan.
+fn no_plan_said(word: &str, of: Option<(&str, &str)>) -> String {
+    format!(
+        "there is no plan {}{}. wb plan list lists the plans",
+        word,
+        of.map(|(what, plan)| format!("; it is {} of plan {}", what, plan))
+            .unwrap_or_default()
+    )
+}
+
+/// Why `wb start` refuses `word`, as `resolve` gave it back, as no plan (WB-BUILD-464): no ref under `PREFIX` is named
+/// by it. Where it is the hash of one job of a plan not removed, whole or a prefix of `SHORTEST` hex digits or more, the
+/// plan is named as `wb plan list` prints it (WB-BUILD-465). `Ok(None)` where the ref is there, of a removed plan and of
+/// an issue too; `Err`, with what git said, where git fails to list the refs. A loose ref that git passes over as broken
+/// is not listed, so it reads as a plan that is not there, as it does for `wb plan show`; the start is refused either
+/// way. A branch with no ref makes no plan here, as it does for `no_plan`.
+pub(crate) fn no_plan_to_start(root: &str, word: &str) -> Result<Option<String>, String> {
+    if listing(root)?.refs.iter().any(|name| name == word) {
+        return Ok(None);
+    }
+    let holder = match jobs_fitting(root, word)?.as_slice() {
+        [(_, plan)] => Some(shown(&word_for(root, plan))),
+        _ => None,
+    };
+    Ok(Some(no_plan_said(
+        &shown(word),
+        holder.as_deref().map(|plan| ("a job", plan)),
+    )))
+}
+
 /// The plan of `name` that is there and not removed, or the refusal that names `wb plan list`.
 fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Result<Plan, i32> {
     match plan_of(root, name) {
@@ -1720,11 +1789,55 @@ fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Resu
         None => Err(crate::refusal::limit(
             err,
             command,
-            format_args!(
-                "there is no plan {}. wb plan list lists the plans. Nothing written.",
-                shown(name)
-            ),
+            format_args!("{}. Nothing written.", no_plan_said(&shown(name), None)),
         )),
+    }
+}
+
+/// Why `word`, as `resolve` gives it back, is refused by `wb answer` and `wb accept` where it is no plan (#818): it has
+/// neither a ref nor a branch (`status::is_plan_here`). Where it is the branch of a plan, the plan is named. `None`
+/// where it is a plan.
+pub(crate) fn no_plan(root: &str, word: &str) -> Option<String> {
+    // Its ref alone first: a plan with one needs no pattern to be told.
+    if crate::status::is_plan_here(root, word, "", &[]) {
+        return None;
+    }
+    let pattern = match crate::prompt::pattern_of(root, "branch") {
+        Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
+        Err(why) => {
+            return Some(format!(
+                "{}. Nothing written.",
+                crate::issue::from_root(root, &why.to_string())
+            ));
+        }
+    };
+    let all = crate::status::branches(root);
+    if crate::status::is_plan_here(root, word, &pattern, &all) {
+        return None;
+    }
+    let of = plan_of_branch(root, word, &pattern, &all).map(|plan| shown(&word_for(root, &plan)));
+    Some(format!(
+        "{}. Nothing written.",
+        no_plan_said(
+            &crate::issue::shown(word),
+            of.as_deref().map(|plan| ("the branch", plan))
+        )
+    ))
+}
+
+/// The plan, not removed, whose branch `name` is by `pattern` (#818): the pattern filled with its word, there or not,
+/// before a longer branch, which must be one of `all`. `None` where more than one plan is left: `wb` does not choose.
+fn plan_of_branch(root: &str, name: &str, pattern: &str, all: &[crate::status::Branch]) -> Option<String> {
+    let there = all.iter().any(|branch| branch.name == name);
+    let (exact, longer): (Vec<_>, Vec<_>) = live_names(root)
+        .into_iter()
+        .map(|plan| (branch_word(root, &plan), plan))
+        .filter(|(word, _)| crate::status::is_of(pattern, word, name))
+        .partition(|(word, _)| pattern.replace(crate::issue::PLAN_WORD, word) == name);
+    let found = if exact.is_empty() && there { longer } else { exact };
+    match found.as_slice() {
+        [(_, plan)] => Some(plan.clone()),
+        _ => None,
     }
 }
 
@@ -1972,6 +2085,13 @@ pub(crate) fn live_names(root: &str) -> Vec<String> {
         .collect()
 }
 
+/// `live_names` for the plan `name` alone, which reads no other plan (#671): its name, or nothing where it is no plan or
+/// is removed. `Err` where git could not list its ref.
+pub(crate) fn live_name(root: &str, name: &str) -> Result<Vec<String>, String> {
+    let live = live_plans_at(root, &format!("{}{}", PREFIX, name))?;
+    Ok(live.into_iter().map(|(name, _)| name).collect())
+}
+
 /// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it: `None` where there is no
 /// plan of the name, it is removed, or its state cannot be read.
 pub(crate) fn state_for(root: &str, name: &str) -> Option<State> {
@@ -2206,16 +2326,11 @@ pub fn accept(
     if let Some(why) = word_shared(root, name) {
         return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why));
     }
-    let file_said = |out: &mut dyn Write| {
-        let _ = writeln!(out, "{}: accepting the plan's file of {}.", COMMAND, shown(name));
-        let _ = out.flush();
-    };
     let Some(plan) = plan_of(root, name) else {
         // A plan's file written by hand, with no plan (#282).
         if crate::issue::is_accepted(Path::new(root), name) {
             return crate::finished::accept(root, name, commit, state, out, err);
         }
-        file_said(out);
         return crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err);
     };
     if plan.removed {
@@ -2278,7 +2393,6 @@ pub fn accept(
             ),
         ),
         State::Written | State::Void(_) => {
-            file_said(out);
             crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err)
         }
         State::Accepted(..) => {
@@ -2300,7 +2414,77 @@ pub fn accept(
     }
 }
 
-/// `wb plan edit <name>`: opens the plan's plan's file in the editor git would use, and commits the edit alone.
+/// The plan's file of `plan` on each local branch of the plan, by the pattern `branch` (the one `wb init` writes where
+/// `watchbill.yml` has none), that holds one: the branch's name and the bytes. A plan begun before #404 has it there
+/// alone. A branch that a longer word of another plan, not removed, fits is that plan's. A branch only at `origin` is
+/// not read, as a planner round does not read it. `Err` where a file on one of them is larger than 1 MiB or cannot be
+/// read: it is never passed over for an older one.
+fn file_on_branches(root: &str, plan: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let pattern = crate::prompt::pattern_of(root, "branch")
+        .map_err(|why| crate::issue::from_root(root, &why.to_string()))?
+        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
+    let full = crate::stamps::full(plan);
+    if !pattern.contains(crate::issue::PLAN_WORD) {
+        return Err(format!(
+            "the plan's file of {} is not on {}, and the pattern `branch` of watchbill.yml has no {}, so the branch of the plan is not known",
+            shown(plan),
+            full,
+            crate::issue::PLAN_WORD
+        ));
+    }
+    let word = branch_word(root, plan);
+    let longer: Vec<String> = live_plans(root)?
+        .iter()
+        .map(|(other, _)| branch_word(root, other))
+        .filter(|other| other.len() > word.len())
+        .collect();
+    let (file, _) = files_of(plan);
+    let mut held = Vec::new();
+    for branch in crate::prompt::local_branches(root).map_err(|why| why.to_string())? {
+        if !crate::status::is_of(&pattern, &word, &branch)
+            || longer
+                .iter()
+                .any(|other| crate::status::is_of(&pattern, other, &branch))
+        {
+            continue;
+        }
+        let fault = |why: &str| {
+            format!(
+                "the plan's file of {} is not on {}, and the one on the branch {} {}: the planner writes it on the ref, with wb start planner {}",
+                shown(plan),
+                full,
+                crate::issue::shown(&branch),
+                why,
+                shown(plan)
+            )
+        };
+        let unread = || fault("cannot be read with git");
+        // The entry of the tree tells a branch that holds no file from one whose file git cannot read.
+        let commit = format!("refs/heads/{}", branch);
+        let entry = crate::signers::git(root, &["ls-tree", "-z", "--full-tree", &commit, "--", &file], None)
+            .map_err(|_| unread())?;
+        let entry = String::from_utf8_lossy(&entry);
+        let Some(blob) = entry
+            .split_once('\t')
+            .and_then(|(what, _)| what.split_once(" blob "))
+            .map(|(_, blob)| blob)
+        else {
+            continue;
+        };
+        // The size is checked before the file is read (the review of #548): one larger than 1 MiB is not read.
+        let bytes = match crate::issue::blob_within(root, blob) {
+            Ok(Some(bytes)) => bytes,
+            Err(crate::issue::Within::Larger) => return Err(fault("is larger than 1 MiB, and a plan's file is not")),
+            Ok(None) | Err(crate::issue::Within::Failed(_)) => return Err(unread()),
+        };
+        held.push((branch, bytes));
+    }
+    Ok(held)
+}
+
+/// `wb plan edit <name>`: opens the plan's file in the editor git would use, and commits the edit alone, on the plan's
+/// ref. Any branch may be checked out, or none: `HEAD`, the branches, the index and the working tree are left as they
+/// are (#797).
 pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan edit";
     let limit = |err: &mut dyn Write, why: String| crate::refusal::limit(err, COMMAND, why);
@@ -2316,38 +2500,49 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         return limit(err, format!("{}. Nothing opened, nothing written.", why));
     }
     let (file, _) = files_of(name);
-    // The plan's file lives on the plan's ref (#404). A plan begun before has it on its branch alone: it is read from
-    // there once, and the edit goes on the ref.
+    // The plan's file lives on the plan's ref (#404), and is read there whatever branch is checked out (#797). A plan
+    // begun before has it on its branch alone: it is read from there once, and the edit goes on the ref.
     let full = crate::stamps::full(name);
     let on_ref = match crate::issue::on_ref(root, name) {
         Ok(found) => found.map(|(_, bytes)| bytes),
         Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
-    let branch = crate::issue::current_branch(root).unwrap_or_default();
-    let from_branch = match &on_ref {
-        Some(_) => None,
-        // The size is checked before the branch's file is read (the review of #548): one larger than 1 MiB is not read.
-        None => crate::issue::blob_within(root, &format!("refs/heads/{}:{}", branch, file))
-            .ok()
-            .flatten(),
+    let (before, from_branch) = match on_ref {
+        Some(bytes) => (bytes, None),
+        None => {
+            let mut held = match file_on_branches(root, name) {
+                Ok(held) => held,
+                Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
+            };
+            if held.len() > 1 {
+                let names: Vec<String> = held.iter().map(|(branch, _)| crate::issue::shown(branch)).collect();
+                return limit(
+                    err,
+                    format!(
+                        "the plan's file of {} is not on {}, and more than one local branch of the plan holds it: {}. wb does not choose one: the planner writes it on the ref, with wb start planner {}. Nothing opened.",
+                        shown(name),
+                        full,
+                        names.join(", "),
+                        shown(name)
+                    ),
+                );
+            }
+            match held.pop() {
+                Some((branch, bytes)) => (bytes, Some(crate::issue::shown(&branch))),
+                None => {
+                    return limit(
+                        err,
+                        format!(
+                            "the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.",
+                            shown(name),
+                            full,
+                            shown(name)
+                        ),
+                    )
+                }
+            }
+        }
     };
-    let Some(before) = on_ref.clone().or_else(|| from_branch.clone()) else {
-        return limit(
-            err,
-            format!(
-                "the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.",
-                shown(name),
-                full,
-                shown(name)
-            ),
-        );
-    };
-    // It is edited with the plan's branch checked out, as `wb accept` was before #404.
-    if let Err(crate::issue::NotReady::Fault(why) | crate::issue::NotReady::Guard(why)) =
-        crate::issue::ready_to_commit(root, name)
-    {
-        return limit(err, format!("{} Nothing opened, nothing written.", why.trim_end()));
-    }
     if let Some(why) = not_as_written(root, name) {
         return limit(err, format!("{}. Nothing opened, nothing written.", why));
     }
@@ -2373,7 +2568,9 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         "{}: opens the plan's file of {} from {} in {}.",
         COMMAND,
         shown(name),
-        full,
+        from_branch
+            .as_ref()
+            .map_or_else(|| full.clone(), |branch| format!("the branch {}", branch)),
         crate::issue::shown(&editor)
     );
     let _ = out.flush();
@@ -2449,7 +2646,7 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         Ok((commit, _)) => commit,
         Err(why) => return limit(err, format!("{}. Nothing committed.", why)),
     };
-    if from_branch.is_some() {
+    if let Some(branch) = &from_branch {
         let _ = writeln!(
             err,
             "{}: the plan's file of {} is now on {}; {} on {} is no longer read, and may be removed",

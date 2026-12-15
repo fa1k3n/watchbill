@@ -209,8 +209,9 @@ fn bench_for(issue_54: &str) -> Bench {
     // Nothing that needs a signature counts without `.watchbill/signers` on the default branch (#323). Ada also holds
     // the role `answer`, for the tests of `wb answer` after a start (#238).
     signing_as(&repo.path, "accept,start,answer");
-    // Issue 99 has no file: its branch is there for a role started alone.
+    // Issue 99 has no file: its branch is there for a role started alone, and its ref, which a start needs (#766).
     git(&repo.path, &["branch", "plan-99"]);
+    issue_ref(&repo.path, "99");
     git(&repo.path, &["checkout", "-q", "-b", "plan-54"]);
     // The plan's file is on the plan's ref, accepted there; nothing is committed on the branch (#404).
     file_on_ref(&repo.path, "54", issue_54);
@@ -8251,9 +8252,10 @@ fn test_WB_BUILD_146_the_questions_are_read_from_the_commit_taken_back_not_the_w
 
 // ---- #296: a take-back goes onto the stamp's branch, never onto the branch checked out ----
 
-/// The bench with `main` checked out, where no branch of issue 7 is.
+/// The bench with `main` checked out, where no branch of issue 7 is; its ref is there, which a start needs (#766).
 fn on_main() -> Bench {
     let bench = bench();
+    issue_ref(&bench.repo.path, "7");
     git(&bench.repo.path, &["checkout", "-q", "main"]);
     bench
 }
@@ -8570,6 +8572,8 @@ fn test_WB_BUILD_187_a_checkout_on_another_branch_stops_nothing_and_the_commit_s
         ("main", ["start", "planner", "7"]),
     ] {
         let bench = self::bench();
+        // The planner of 7 comes to the checks after that of its plan (#766).
+        issue_ref(&bench.repo.path, "7");
         git(&bench.repo.path, &["checkout", "-q", branch]);
         let run = start_unsandboxed(&bench, &words);
         let err = text_of(&run.stderr);
@@ -9699,11 +9703,25 @@ fn test_WB_ANSWER_244_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_t
     );
     // Since #659 no comment of it is posted (WB-ANSWER-244).
     assert!(!bench.posted().contains("[needs_person]"), "{}", bench.posted());
-    // `wb status` says it from the ref, and the next start of any role ends it.
+    // `wb status` says it from the ref, and the next stamp of any role ends it (WB-STATUS-122).
     let out = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
-    // With no question open it is the next round's move (#557): the round with its command, the reason still printed.
-    assert!(out.contains("coder round 2 (wb start coder 54)"), "{}", out);
-    assert!(!out.contains("waits for: person"), "{}", out);
+    // With no question open the plan still waits for a person (#722, WB-STATUS-394): its line names the round that asked
+    // and no next round, and the hint names the role whose step follows the build (WB-STATUS-395).
+    assert!(
+        out.starts_with("Plans waiting for you:\n\t54  built, needs a person (coder round 1: wb status 54)  "),
+        "{}",
+        out
+    );
+    assert!(!out.contains("next: "), "{}", out);
+    assert!(!out.contains("coder round 2"), "{}", out);
+    assert!(
+        out.contains(&format!(
+            "\nwaits for: person ({})\n  (use \"wb start reviewer 54\" to go on once a person has acted)\n",
+            PERSON_NEEDED.trim_end()
+        )),
+        "{}",
+        out
+    );
     assert!(
         out.contains(&format!("\nNeeds a person:\n  {}\n", PERSON_NEEDED.trim_end())),
         "{}",
@@ -9711,9 +9729,16 @@ fn test_WB_ANSWER_244_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_t
     );
     stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1"]);
     let out = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
+    assert!(
+        out.starts_with("Plans in the flow:\n\t54  reviewed, next: fixer round 1 (wb start fixer 54)  "),
+        "{}",
+        out
+    );
+    assert!(!out.contains("needs a person"), "{}", out);
     assert!(!out.contains("waits for: person"), "{}", out);
+    assert!(!out.contains("once a person has acted"), "{}", out);
     assert!(!out.contains("Needs a person:"), "{}", out);
-    assert!(!out.contains("coder round 2 (wb start coder 54)"), "{}", out);
+    assert!(!out.contains("coder round 2"), "{}", out);
 }
 
 #[test]
@@ -10677,11 +10702,12 @@ fn test_WB_ANSWER_49_a_project_with_no_issue_comments_or_issue_comment_bodies_ru
             "[stamp] coder round 1"
         ]
     );
-    // `wb status` reads the job from its ref: the stage the real starts put it at, and no word of a tracker.
+    // `wb status` reads the job from its ref: the stage the real starts put it at, and no word of a tracker. The plan's
+    // name comes before its 12 hex digits (#757, WB-STATUS-431).
     let run = wb(&bench.repo.path, &["status", &plan], "");
     assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
     assert!(
-        text_of(&run.stdout).starts_with(&format!("Plans in the flow:\n\t{}  ", &plan[..12]))
+        text_of(&run.stdout).starts_with(&format!("Plans in the flow:\n\t54  {}  ", &plan[..12]))
             && text_of(&run.stdout).contains("  built"),
         "{}",
         text_of(&run.stdout)

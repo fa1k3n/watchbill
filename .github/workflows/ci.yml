@@ -37,6 +37,13 @@ jobs:
             prepare: dnf install -y dnf-plugins-core && dnf config-manager --set-enabled crb && dnf install -y epel-release && dnf install -y git-core tar gzip findutils util-linux
     container:
       image: ${{ matrix.image }}
+      # The tests run sessions in bubblewrap, which makes a user namespace: Docker's default seccomp and AppArmor refuse
+      # it in a container, so the container is privileged, as in stories.yml (the owner, 2026-12-09, gap 13 of #721).
+      # --init: the tests leave orphans, and nothing else here reaps them (#828).
+      options: --privileged --init
+    env:
+      # A sandbox that cannot be made is a failure, not a test left out (#828).
+      WB_TEST_REQUIRE_SANDBOX: 1
     steps:
       - name: Tools that the checkout needs
         run: ${{ matrix.prepare }}
@@ -45,8 +52,8 @@ jobs:
           persist-credentials: false
       - name: The container runs as root, so git is told the folder is safe
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Rust and the crates, from the distribution's packages
-        run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: Rust, the crates, and bubblewrap, which the tests run sessions in, from the distribution's packages
+        run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel bubblewrap
       - name: The tests make commits, so git is told who makes them
         run: git config --global user.name ci && git config --global user.email ci@invalid
       - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
@@ -116,6 +123,10 @@ jobs:
     timeout-minutes: 30
     container:
       image: registry.fedoraproject.org/fedora:45
+      # As in the job test: bubblewrap makes a sandbox, orphans are reaped, and no sandbox is a failure (#828).
+      options: --privileged --init
+    env:
+      WB_TEST_REQUIRE_SANDBOX: 1
     steps:
       - name: Tools that the checkout needs
         run: dnf install -y git-core tar gzip findutils
@@ -140,9 +151,9 @@ jobs:
             echo "build=no" >> "$GITHUB_OUTPUT"
             echo "packaging/ is not changed: no RPM is built"
           fi
-      - name: The needs of the build, as the top of packaging/rpm.sh lists them
+      - name: The needs of the build, as the top of packaging/rpm.sh lists them, and bubblewrap, which the tests run sessions in
         if: steps.changed.outputs.build == 'yes'
-        run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+        run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel bubblewrap
       - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
         if: steps.changed.outputs.build == 'yes'
         run: install -D -m 0644 tests/machine/organisation.yml /etc/watchbill/organisation.yml

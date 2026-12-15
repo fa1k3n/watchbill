@@ -11,7 +11,7 @@ The functions named are the main ones, not all.
 
 - **The command line and the usage:** `src/lib.rs` holds `USAGE`, `usage_of` (the usage of one command alone, which an error prints; a word that is no command prints `wb --help`), `run` (the dispatch) and the reading of words (`next`, `named`, `quiet_of`); each command's own words are in `src/command/`.
 - **The commands, built and planned:** `src/layout.rs`, the one list that the help, the usage and the dispatch are made from.
-- **The exit statuses:** `run` in `src/lib.rs` returns them, and `src/main.rs` ends with them; `used` in `src/command/shared.rs` gives 2 for a command used wrongly.
+- **The exit statuses:** `run` in `src/lib.rs` returns them, and `src/main.rs` ends with them; `used` in `src/command/shared.rs` gives 2 for a command used wrongly, and `a_name` beside it says why a name given to a flag is refused: it begins with `-` (#754).
 - **The refusals, limit or guard:** `src/refusal.rs` (`limit`, `guard`, `say`).
 - **The help of each role:** `help_on` in `src/command/help.rs`, with `detail` in `src/purpose.rs`.
 - **The loader of YAML:** `load` in `src/yamlfile.rs`, the only reader of YAML.

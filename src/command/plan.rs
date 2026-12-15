@@ -1,6 +1,6 @@
 //! `wb plan`: its command line, not the module `crate::plan`.
 
-use super::shared::used;
+use super::shared::{a_name, used};
 use super::sources::{set_up_root, Sources};
 use crate::init;
 use crate::plan::{self};
@@ -217,11 +217,17 @@ pub(crate) fn run_plan(
                 return used(err, NAME, "the name of the plan is given twice")
             }
             Word::Short('b') => match parser.value() {
-                Ok(value) => plan_name = Some(word(value.as_bytes())),
+                Ok(value) => match a_name(word(value.as_bytes()), "-b") {
+                    Ok(name) => plan_name = Some(name),
+                    Err(why) => return used(err, NAME, &why),
+                },
                 Err(_) => return used(err, NAME, "-b needs the name of the plan"),
             },
             Word::Long(option) if option == "name" => match parser.value() {
-                Ok(value) => plan_name = Some(word(value.as_bytes())),
+                Ok(value) => match a_name(word(value.as_bytes()), "--name") {
+                    Ok(name) => plan_name = Some(name),
+                    Err(why) => return used(err, NAME, &why),
+                },
                 Err(_) => return used(err, NAME, "--name needs the name of the plan"),
             },
             Word::Value(value) => jobs.push(word(value.as_bytes())),

@@ -1692,10 +1692,7 @@ fn test_WB_STATUS_53_an_answer_for_a_person_says_person() {
     comments(
         &folder.path,
         "54",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 54.coder q3",
-        ],
+        &["[stamp] coder round 1", "[questions] 54.coder q3"],
     );
     branch(&folder.path, "54", true);
     // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
@@ -3186,10 +3183,7 @@ fn test_WB_STATUS_136_the_open_change_the_needs_person_the_unpushed_and_the_answ
     comments(
         &folder.path,
         "56",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 56.coder q3",
-        ],
+        &["[stamp] coder round 1", "[questions] 56.coder q3"],
     );
     put(&folder.path, ".tracker/plan-54-work.change", "178\n");
     put(&folder.path, ".tracker/plan-55-work.change", "");
@@ -3533,10 +3527,7 @@ fn test_WB_STATUS_136_waits_for_says_what_the_long_form_says_of_each_plan() {
     comments(
         &folder.path,
         "55",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 55.coder q3",
-        ],
+        &["[stamp] coder round 1", "[questions] 55.coder q3"],
     );
     comments(
         &folder.path,
@@ -6409,14 +6400,7 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
         }
         "waits" => {
             open(&path, &["56"]);
-            comments(
-                &path,
-                "56",
-                &[
-                    "[stamp] coder round 1",
-                    "[questions] 56.coder q3",
-                ],
-            );
+            comments(&path, "56", &["[stamp] coder round 1", "[questions] 56.coder q3"]);
             branch(&path, "56", true);
             // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
             stamps_on_ref(&path, "56", &["[answers] 56.coder q3>person"]);
@@ -7062,10 +7046,7 @@ fn test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_fo
     comments(
         &folder.path,
         "56",
-        &[
-            "[stamp] coder round 1",
-            "[questions] 56.coder q3",
-        ],
+        &["[stamp] coder round 1", "[questions] 56.coder q3"],
     );
     branch(&folder.path, "56", true);
     // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).

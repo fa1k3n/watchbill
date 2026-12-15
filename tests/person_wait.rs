@@ -100,14 +100,7 @@ fn bench() -> Bench {
     put(&repo.path, "tests/brake_test.c", "int test_brake(void) { return 0; }\n");
     git(
         &repo.path,
-        &[
-            "add",
-            "--",
-            ".gitignore",
-            ".watchbill",
-            "brake.c",
-            "tests/brake_test.c",
-        ],
+        &["add", "--", ".gitignore", ".watchbill", "brake.c", "tests/brake_test.c"],
     );
     git(&repo.path, &["commit", "-q", "-m", "Watchbill"]);
     git(&repo.path, &["branch", "-M", "main"]);
@@ -488,7 +481,9 @@ fn test_WB_BUILD_461_a_needs_person_is_not_refused_as_a_wait_and_keeps_its_hint_
     let line = json::parse(out.trim_end()).unwrap_or_else(|e| panic!("{:?}: {}", e, out));
     let entries = line.at("blocked").as_array().unwrap();
     assert!(
-        entries.iter().any(|entry| entry.at("gate").as_str() == Some("needs_person")),
+        entries
+            .iter()
+            .any(|entry| entry.at("gate").as_str() == Some("needs_person")),
         "{}",
         out
     );
@@ -591,7 +586,10 @@ fn test_WB_BUILD_463_after_the_person_s_edit_and_the_new_acceptance_the_role_tha
         err
     );
     assert!(
-        bench.log_of(&plan).lines().any(|line| line.starts_with("[stamp] coder round 1")),
+        bench
+            .log_of(&plan)
+            .lines()
+            .any(|line| line.starts_with("[stamp] coder round 1")),
         "{}",
         bench.log_of(&plan)
     );
@@ -625,11 +623,7 @@ fn assert_waits(bench: &Bench, plan: &str, question: &str) {
     let name = format!("{}.{}", plan, question);
     assert!(line.contains(&format!("waits for person ({})", name)), "{}", line);
     let long = bench.status(&[plan]);
-    assert!(
-        long.contains(&format!("\nwaits for: person ({})\n", name)),
-        "{}",
-        long
-    );
+    assert!(long.contains(&format!("\nwaits for: person ({})\n", name)), "{}", long);
     let json = bench.json(plan);
     assert_eq!(json.at("person_move").as_str(), Some("waits"), "{:?}", json);
     assert_eq!(json.at("waits_for").at("role").as_str(), Some("person"), "{:?}", json);

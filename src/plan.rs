@@ -1728,6 +1728,54 @@ fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Resu
     }
 }
 
+/// Why `word`, as `resolve` gives it back, is refused by `wb answer` and `wb accept` where it is no plan (#818): it has
+/// neither a ref nor a branch (`status::is_plan_here`). Where it is the branch of a plan, the plan is named. `None`
+/// where it is a plan.
+pub(crate) fn no_plan(root: &str, word: &str) -> Option<String> {
+    // Its ref alone first: a plan with one needs no pattern to be told.
+    if crate::status::is_plan_here(root, word, "", &[]) {
+        return None;
+    }
+    let pattern = match crate::prompt::pattern_of(root, "branch") {
+        Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
+        Err(why) => {
+            return Some(format!(
+                "{}. Nothing written.",
+                crate::issue::from_root(root, &why.to_string())
+            ));
+        }
+    };
+    let all = crate::status::branches(root);
+    if crate::status::is_plan_here(root, word, &pattern, &all) {
+        return None;
+    }
+    let of = match plan_of_branch(root, word, &pattern, &all) {
+        Some(plan) => format!("; it is the branch of plan {}", shown(&word_for(root, &plan))),
+        None => String::new(),
+    };
+    Some(format!(
+        "there is no plan {}{}. wb plan list lists the plans. Nothing written.",
+        crate::issue::shown(word),
+        of
+    ))
+}
+
+/// The plan, not removed, whose branch `name` is by `pattern` (#818): the pattern filled with its word, there or not,
+/// before a longer branch, which must be one of `all`. `None` where more than one plan is left: `wb` does not choose.
+fn plan_of_branch(root: &str, name: &str, pattern: &str, all: &[crate::status::Branch]) -> Option<String> {
+    let there = all.iter().any(|branch| branch.name == name);
+    let (exact, longer): (Vec<_>, Vec<_>) = live_names(root)
+        .into_iter()
+        .map(|plan| (branch_word(root, &plan), plan))
+        .filter(|(word, _)| crate::status::is_of(pattern, word, name))
+        .partition(|(word, _)| pattern.replace(crate::issue::PLAN_WORD, word) == name);
+    let found = if exact.is_empty() && there { longer } else { exact };
+    match found.as_slice() {
+        [(_, plan)] => Some(plan.clone()),
+        _ => None,
+    }
+}
+
 /// Whether a text is a time as `wb` writes it: `2026-11-24T10:00:00Z`, which sorts as the time does.
 fn is_time(time: &str) -> bool {
     let bytes = time.as_bytes();
@@ -2206,16 +2254,11 @@ pub fn accept(
     if let Some(why) = word_shared(root, name) {
         return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why));
     }
-    let file_said = |out: &mut dyn Write| {
-        let _ = writeln!(out, "{}: accepting the plan's file of {}.", COMMAND, shown(name));
-        let _ = out.flush();
-    };
     let Some(plan) = plan_of(root, name) else {
         // A plan's file written by hand, with no plan (#282).
         if crate::issue::is_accepted(Path::new(root), name) {
             return crate::finished::accept(root, name, commit, state, out, err);
         }
-        file_said(out);
         return crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err);
     };
     if plan.removed {
@@ -2278,7 +2321,6 @@ pub fn accept(
             ),
         ),
         State::Written | State::Void(_) => {
-            file_said(out);
             crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err)
         }
         State::Accepted(..) => {
@@ -2303,9 +2345,9 @@ pub fn accept(
 /// The plan's file of `plan` on each local branch of the plan, by the pattern `branch`, that holds one within 1 MiB: the
 /// branch's name and the bytes. A plan begun before #404 has it there alone. A branch only at `origin` is not read, as a
 /// planner round does not read it. None where `watchbill.yml` has no pattern `branch` with `{plan}`.
-fn on_branches(root: &str, plan: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let pattern = crate::prompt::pattern_of(root, "branch")
-        .map_err(|why| why.to_string().replace(&format!("{}/", root.trim_end_matches('/')), ""))?;
+fn file_on_branches(root: &str, plan: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let pattern =
+        crate::prompt::pattern_of(root, "branch").map_err(|why| crate::issue::from_root(root, &why.to_string()))?;
     let Some(pattern) = pattern else {
         return Ok(Vec::new());
     };
@@ -2353,9 +2395,9 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
     let (before, from_branch) = match on_ref {
         Some(bytes) => (bytes, None),
         None => {
-            let mut held = match on_branches(root, name) {
+            let mut held = match file_on_branches(root, name) {
                 Ok(held) => held,
-                Err(why) => return limit(err, format!("{}. Nothing opened.", why.trim_end_matches('.'))),
+                Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
             };
             if held.len() > 1 {
                 let names: Vec<String> = held.iter().map(|(branch, _)| crate::issue::shown(branch)).collect();

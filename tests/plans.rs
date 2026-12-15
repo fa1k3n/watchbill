@@ -956,6 +956,85 @@ fn test_WB_JOB_301_a_file_at_the_plan_s_path_on_a_branch_that_is_not_the_plan_s_
     }
 }
 
+/// `wb plan edit` ends with 1 for `why`, names no branch to switch to, opens nothing, and leaves the plan's ref and the
+/// checkout as they were.
+fn opens_nothing(bench: &Bench, plan: &str, why: &str) {
+    let (checkout, tip) = (checkout_of(bench), bench.commit_of("54"));
+
+    let run = wb_editing(
+        &bench.repo.path,
+        &["plan", "edit", plan],
+        &[("EDITOR", &keeping_editor(bench))],
+    );
+
+    let err = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), err);
+    assert!(err.contains(why), "not refused for {:?}: {}", why, err);
+    assert!(!err.contains("witch to"), "{}", err);
+    assert!(!bench.at("opened").exists());
+    assert_eq!((checkout_of(bench), bench.commit_of("54")), (checkout, tip));
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_on_two_local_branches_of_the_plan_is_not_chosen_and_both_are_named() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(&bench.repo.path, &["branch", "plan-54-brakes", "plan-54"]);
+
+    // Not where one of the two is checked out either: the checkout plays no part.
+    for branch in ["main", "plan-54-brakes"] {
+        git(&bench.repo.path, &["checkout", "-q", branch]);
+        opens_nothing(
+            &bench,
+            &plan,
+            "more than one local branch of the plan holds it: plan-54, plan-54-brakes.",
+        );
+    }
+
+    // A second branch of the plan that holds no file is not in the way.
+    git(&bench.repo.path, &["checkout", "-q", "main"]);
+    git(&bench.repo.path, &["branch", "-f", "plan-54-brakes", "main~1"]);
+    let run = edits_the_ref(&bench, &plan, &file_text(&plan, "fn old()"), "one of two holds it");
+    assert!(
+        text(&run.stdout).contains(" from the branch plan-54 in "),
+        "{}",
+        text(&run.stdout)
+    );
+}
+
+#[test]
+fn test_WB_JOB_301_a_file_on_the_plan_s_branch_at_origin_alone_is_not_read() {
+    let (bench, plan) = legacy_on_main("plan-54");
+    git(
+        &bench.repo.path,
+        &["update-ref", "refs/remotes/origin/plan-54", "refs/heads/plan-54"],
+    );
+    git(&bench.repo.path, &["branch", "-q", "-D", "plan-54"]);
+
+    opens_nothing(
+        &bench,
+        &plan,
+        &format!(" is not on refs/watchbill/plans/{}: the planner writes it", plan),
+    );
+}
+
+#[test]
+fn test_WB_JOB_301_edit_of_a_file_on_the_ref_needs_no_pattern_branch() {
+    let (bench, plan) = planned_on_main();
+    let yml = read(&config(&bench.repo.path));
+    let without: String = yml
+        .lines()
+        .filter(|line| !line.starts_with("branch:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    assert_ne!(without, yml);
+    fs::write(config(&bench.repo.path), without).unwrap();
+    git(&bench.repo.path, &["add", "--", ".watchbill/watchbill.yml"]);
+    git(&bench.repo.path, &["commit", "-q", "-m", "No pattern branch"]);
+    let opened = file_of(&bench, &plan);
+
+    edits_the_ref(&bench, &plan, &opened, "with no pattern `branch`");
+}
+
 // ---- WB-JOB-302: off the plan's branch too, an edit that does not hold commits nothing and is kept ----
 
 /// `wb plan edit` on `main` with an editor of the body given ends with 1, says `why`, and leaves the plan's ref, the

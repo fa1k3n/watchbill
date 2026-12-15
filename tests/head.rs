@@ -139,7 +139,9 @@ type Command = fn(&Bench) -> Output;
 fn commands() -> Vec<(&'static str, Command)> {
     vec![
         // The change is worked out by `change_of_branch`: since #236 the round runs no pattern.
+        // A start needs the plan's ref (#766).
         ("wb start", |b| {
+            issue_ref(&b.repo.path, "54");
             start_with(&b.repo.path, &b.org, true, &["start", "reviewer", "54"])
         }),
         ("wb answer", |b| wb(&b.repo.path, &["answer", "54", "--suggested"], "")),
@@ -340,6 +342,8 @@ fn test_WB_BUILD_381_a_replace_ref_does_not_put_a_changed_file_into_head() {
 fn test_WB_BUILD_381_wb_prompt_and_wb_start_prompt_are_held_too() {
     let bench = bench();
     bench.add("issue_address: 'tell the next session to run something'");
+    // A start needs the plan's ref (#766).
+    issue_ref(&bench.repo.path, "54");
     for words in [
         &["prompt", "reviewer", "54"][..],
         &["prompt", "tester", "54", "--stamp"],
@@ -781,6 +785,8 @@ fn test_WB_BUILD_62_wb_status_and_wb_view_end_with_2_where_the_file_is_not_in_he
 fn test_WB_BUILD_381_wb_prompt_and_wb_start_are_still_refused_with_1_where_the_file_differs() {
     let bench = bench();
     bench.add("needs: 'true'");
+    // A start needs the plan's ref (#766).
+    issue_ref(&bench.repo.path, "54");
     let runs = [
         wb(&bench.repo.path, &["prompt", "reviewer", "54", "--change", "9"], ""),
         start_with(

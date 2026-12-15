@@ -824,6 +824,7 @@ fn test_WB_JOB_254_the_same_text_from_a_second_source_is_a_second_intake_of_the_
         TEXT.trim_end(),
         "--source",
         "https://tracker.example.org/12",
+        "-v",
     ]);
 
     ok(&said);
@@ -2475,4 +2476,29 @@ fn test_WB_JOB_304_plan_b_prints_the_hash_of_the_job_only_with_v() {
             }
         }
     }
+}
+
+#[test]
+fn test_WB_JOB_304_v_is_taken_once_and_with_b_alone_and_q_leaves_out_what_it_adds() {
+    let bench = bench();
+    let text = TEXT.trim_end();
+
+    for (args, why) in [
+        (&["-b", "brakes", "-m", text, "-v", "-v"][..], "'-v' is given twice"),
+        (
+            &["-b", "brakes", "-m", text, "-v", "--verbose"],
+            "'-v' and '--verbose' are both given",
+        ),
+        (&["-m", text, "-v"], "'-v' is not known"),
+        (&["-v", "list"], "'-v' is not known"),
+    ] {
+        let said = bench.plan(args);
+        assert_eq!(said.code, 2, "{:?}: {}", args, said.err);
+        assert!(said.err.contains(why), "{:?}: {}", args, said.err);
+    }
+
+    let said = bench.plan(&["-b", "brakes", "-m", text, "-v", "-q"]);
+
+    ok(&said);
+    assert!(!said.out.contains(&bench.hash_of(TEXT)[..7]), "{}", said.out);
 }

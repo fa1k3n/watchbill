@@ -149,6 +149,8 @@ fn bench() -> Bench {
     let run = wb(&repo.path, &["accept", "54", "--no-commit"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     git(&repo.path, &["checkout", "-q", "plan-99"]);
+    // A start needs the plan's ref (#766).
+    issue_ref(&repo.path, "99");
     fs::create_dir_all(home.path.join(".claude")).unwrap();
     fs::write(org.path.join("organisation.yml"), ORG.replace("{log}", l)).unwrap();
     // The stand-in for bubblewrap: it runs the session on the host, in the checkout.

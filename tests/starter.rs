@@ -146,7 +146,14 @@ fn org(log: &Path, default: Option<&str>) -> String {
 /// committed on `main`, with `origin/HEAD` naming `main`, the branch `feature-x`, and the branch `plan-54` checked out, where
 /// the commits of its sessions come back (#296).
 /// `origin` is an address no stand-in serves; git reaches it only through `ssh.sh`, which writes `network`.
+/// The bench with a ref of the plan 54, which a start needs since #766.
 fn bench() -> Bench {
+    let bench = bench_with_no_plan();
+    issue_ref(&bench.repo.path, "54");
+    bench
+}
+
+fn bench_with_no_plan() -> Bench {
     let repo = repository(Some("ssh://example.invalid/brakes/controller.git"));
     // The stamp is pushed before the session (#236): to a bare repository of the test, never the network.
     push_beside(&repo.path);
@@ -3073,6 +3080,7 @@ fn test_WB_BUILD_401_with_unattended_the_other_checks_are_made_in_their_order_an
         1,
         &["change_to_an_existing_test"],
     );
+    issue_ref(&bench.repo.path, "55");
     ok(&bench.start(false, &["start", "planner", "55", "--unattended"]));
 
     assert!(bench.started(), "{:?}", bench.calls());
@@ -3101,6 +3109,7 @@ fn test_WB_BUILD_403_an_unattended_start_runs_the_session_with_no_terminal_and_e
     assert_eq!(read(&bench.at("start.count")).trim(), "3");
     for (status, issue) in [(1, "55"), (3, "56")] {
         bench.ends_with("start", status);
+        issue_ref(&bench.repo.path, issue);
         let run = bench.start(false, &["start", "planner", issue, "--unattended"]);
         assert_eq!(code(&run), Some(1), "{}: {}", status, text(&run.stderr));
     }
@@ -3460,6 +3469,7 @@ fn test_WB_BUILD_446_at_a_terminal_start_is_run_whether_the_runner_has_unattende
     // A runner with no `unattended` starts at a terminal as before: it is refused for `--unattended` alone.
     let plain = self::bench();
     without_unattended(&plain);
+    issue_ref(&plain.repo.path, "55");
     let run = plain.start(true, &["start", "planner", "55"]);
     ok(&run);
     assert!(plain.started(), "{:?}", plain.calls());
@@ -3706,7 +3716,7 @@ const EVERY_ROLE: [&str; 5] = ["planner", "tester", "coder", "reviewer", "fixer"
 
 #[test]
 fn test_WB_BUILD_464_a_word_that_names_no_plan_is_refused_for_every_role_before_a_round_a_pattern_or_a_write() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
     plan_named(&bench.repo.path, "fixed-round", JOB);
     let whole = "179f74aab48a216ed43b7ef520123456789abcde";
 
@@ -3728,7 +3738,7 @@ fn test_WB_BUILD_464_a_word_that_names_no_plan_is_refused_for_every_role_before_
 
 #[test]
 fn test_WB_BUILD_464_a_word_that_names_no_plan_is_refused_in_every_form_of_wb_start() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
 
     for role in ["planner", "coder"] {
         for form in [
@@ -3752,7 +3762,7 @@ fn test_WB_BUILD_464_a_word_that_names_no_plan_is_refused_in_every_form_of_wb_st
 
 #[test]
 fn test_WB_BUILD_464_a_dry_run_lists_the_word_that_names_no_plan_as_blocked_and_runs_no_pattern() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
 
     for role in EVERY_ROLE {
         for word in ["11-keys", "179f74aab48a", "54"] {
@@ -3764,7 +3774,7 @@ fn test_WB_BUILD_464_a_dry_run_lists_the_word_that_names_no_plan_as_blocked_and_
 
 #[test]
 fn test_WB_BUILD_464_the_json_form_says_the_word_that_names_no_plan_under_the_check_prompt() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
 
     for role in EVERY_ROLE {
         for word in ["11-keys", "54"] {
@@ -3776,7 +3786,7 @@ fn test_WB_BUILD_464_the_json_form_says_the_word_that_names_no_plan_under_the_ch
 #[test]
 fn test_WB_BUILD_464_a_plan_by_its_name_its_hash_or_a_prefix_of_7_still_starts() {
     for by in ["name", "hash", "prefix"] {
-        let bench = bench();
+        let bench = bench_with_no_plan();
         let plan = plan_named(&bench.repo.path, "fixed-round", JOB);
         let word = match by {
             "name" => "fixed-round",
@@ -3793,7 +3803,7 @@ fn test_WB_BUILD_464_a_plan_by_its_name_its_hash_or_a_prefix_of_7_still_starts()
 
 #[test]
 fn test_WB_BUILD_465_the_hash_of_a_job_or_a_prefix_of_7_names_the_plan_as_wb_plan_list_prints_it() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
     plan_named(&bench.repo.path, "fixed-round", JOB);
     let other = "The doors close before the train moves.\n";
     let unnamed = plan_with_no_name(&bench, other);
@@ -3823,7 +3833,7 @@ fn test_WB_BUILD_465_the_hash_of_a_job_or_a_prefix_of_7_names_the_plan_as_wb_pla
 
 #[test]
 fn test_WB_BUILD_465_a_prefix_of_a_job_shorter_than_7_hex_digits_names_no_plan_in_the_refusal() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
     plan_named(&bench.repo.path, "fixed-round", JOB);
     let job = job_hash(&bench, JOB);
 
@@ -3834,7 +3844,7 @@ fn test_WB_BUILD_465_a_prefix_of_a_job_shorter_than_7_hex_digits_names_no_plan_i
 
 #[test]
 fn test_WB_BUILD_465_a_dry_run_names_the_plan_of_the_job_in_the_text_and_in_the_json_form() {
-    let bench = bench();
+    let bench = bench_with_no_plan();
     plan_named(&bench.repo.path, "fixed-round", JOB);
     let job = job_hash(&bench, JOB);
     let why = job_of_plan(&job[..12], "fixed-round");
@@ -3845,4 +3855,15 @@ fn test_WB_BUILD_465_a_dry_run_names_the_plan_of_the_job_in_the_text_and_in_the_
             blocked_in_json_as(&bench, &["start", role, word, "-n", "--format", "json"], &why);
         }
     }
+}
+
+#[test]
+fn test_WB_BUILD_465_a_job_of_a_plan_that_was_removed_names_no_plan_in_the_refusal() {
+    let bench = bench_with_no_plan();
+    plan_named(&bench.repo.path, "fixed-round", JOB);
+    let job = job_hash(&bench, JOB);
+    let removed = wb(&bench.repo.path, &["plan", "remove", "fixed-round"], "");
+    ok(&removed);
+
+    refused_as(&bench, &["start", "coder", &job[..12]], &no_plan(&job[..12]));
 }

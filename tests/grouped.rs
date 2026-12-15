@@ -916,11 +916,7 @@ fn accept_refused_stale(bench: &Bench) {
     let fixes = bench.h("fixes");
     let said = bench.wb(&["accept", "-n", &fixes]);
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
-    assert!(
-        said.err.contains(&format!("wb start planner {}", &fixes[..12])),
-        "{}",
-        said.err
-    );
+    assert!(said.err.contains("`wb start planner fixes`"), "{}", said.err);
     assert_eq!(bench.accept_tags("fixes"), 0);
 }
 
@@ -1236,9 +1232,10 @@ fn test_WB_JOB_75_not_read_says_the_ref_of_0_12_is_deleted_with_git_update_ref_d
     let bench = bench();
     old_ref(&bench, "54");
 
-    let said = bench.wb(&["status"]);
+    // The long form names it in one line, and the forms with no Not read say how it is deleted (WB-CMD-420).
+    let said = bench.wb(&["status", "--porcelain"]);
 
-    assert!(said.out.contains("git update-ref -d refs/watchbill/54"), "{}", said.out);
+    assert!(said.err.contains("git update-ref -d refs/watchbill/54"), "{}", said.err);
 }
 
 // ---- WB-JOB-65 and 72: only a plan's own ref is a plan; a copy or a symbolic ref is not as wb writes it ----
@@ -4198,6 +4195,109 @@ fn test_WB_CMD_413_a_refused_accept_says_the_refusal_alone() {
 
     assert!(err.contains("1 question open"), "{}", err);
     assert!(err.contains("\"wb answer fixes\""), "{}", err);
+}
+
+/// `wb accept <words>` refused: nothing on standard output, and standard error starts with its refusal, which holds
+/// `part`. A refusal that lists what it is of has a line for each after it, and no other line of `wb accept`.
+fn refused_first(bench: &Bench, words: &[&str], part: &str) {
+    for flag in [None, Some("-n")] {
+        let mut args = vec!["accept"];
+        args.extend(words);
+        args.extend(flag);
+        let said = bench.wb(&args);
+        assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+        assert_eq!(said.out, "", "{:?}: {}", args, said.err);
+        assert!(said.err.starts_with("wb accept: limit: "), "{:?}: {}", args, said.err);
+        assert!(said.err.contains(part), "{:?}: {}: {}", args, part, said.err);
+        assert_eq!(said.err.matches("wb accept: ").count(), 1, "{:?}: {}", args, said.err);
+    }
+}
+
+/// `watchbill.yml` with `line` after it, committed.
+fn with_setting(bench: &Bench, line: &str) {
+    let path = config(&bench.repo.path);
+    fs::write(&path, format!("{}{}\n", read(&path), line)).unwrap();
+    bench.git(&["commit", "-q", "-a", "-m", "A setting"]);
+}
+
+/// The plan `fixes` whose plan's file changes `src/brake.c`, written and waiting to be accepted.
+fn written_with_a_change(bench: &Bench) {
+    bench.job("fixes", ONE);
+    let text = BARE_ISSUE.replace("{issue}", &bench.h("fixes"));
+    bench.planner_writes("fixes", &text.replace("changes: []", "changes: ['src/brake.c']"));
+    ok(&bench.start(&["planner", "fixes"]));
+}
+
+#[test]
+fn test_WB_CMD_413_each_other_reason_wb_accept_refuses_stands_alone_too() {
+    // No such plan; a plan accepted with no work; a plan removed.
+    let bench = bench();
+    refused_first(&bench, &["nosuch"], "nosuch");
+    written_plan(&bench);
+    ok(&bench.wb(&["accept", "fixes"]));
+    refused_first(
+        &bench,
+        &["fixes"],
+        "No tester, coder or fixer has committed work on it yet.",
+    );
+
+    // The plan's file is stale: a job came after the planner's round.
+    let stale = self::bench();
+    written_plan(&stale);
+    next_second();
+    stale.job("fixes", TWO);
+    refused_first(&stale, &["fixes"], "the plan fixes is stale");
+
+    // `watchbill.yml` is not as HEAD has it.
+    let changed = self::bench();
+    written_plan(&changed);
+    let path = config(&changed.repo.path);
+    fs::write(&path, format!("{}# by hand\nclassed: ['secret']\n", read(&path))).unwrap();
+    refused_first(&changed, &["fixes"], "Nothing read, nothing written.");
+
+    // A path of `changes` is a file of the build.
+    let build = self::bench();
+    written_with_a_change(&build);
+    with_setting(&build, "build_files: ['src']");
+    refused_first(&build, &["fixes"], "holds a file of the build");
+
+    // `needs` fails, and `needs` names a file that no list holds.
+    let needs = self::bench();
+    written_with_a_change(&needs);
+    with_setting(&needs, "needs: 'echo other/place.h; echo {file} > /dev/null'");
+    refused_first(&needs, &["fixes"], "leave out files that are needed to build");
+    let fails = self::bench();
+    written_with_a_change(&fails);
+    with_setting(&fails, "needs: 'false {file}'");
+    refused_first(&fails, &["fixes"], "Nothing written.");
+
+    // Git has no name for the person.
+    let nobody = self::bench();
+    written_plan(&nobody);
+    nobody.git(&["config", "user.name", ""]);
+    refused_first(&nobody, &["fixes"], "Nothing written.");
+}
+
+#[test]
+fn test_WB_CMD_413_a_refused_accept_of_the_work_says_the_refusal_alone() {
+    // The work is accepted already, and no commit came after it.
+    let bench = bench();
+    worked(&bench);
+    ok(&bench.wb(&["accept", "fixes"]));
+    refused_first(&bench, &["fixes"], "Nothing written.");
+
+    // The change touches classed code, which needs a person as verifier.
+    let classed = self::bench();
+    worked(&classed);
+    let path = config(&classed.repo.path);
+    let yml: String = read(&path)
+        .lines()
+        .filter(|line| !line.starts_with("classed:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    fs::write(&path, yml).unwrap();
+    with_setting(&classed, "classed: ['.watchbill']");
+    refused_first(&classed, &["fixes"], "classed code");
 }
 
 #[test]

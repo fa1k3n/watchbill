@@ -173,7 +173,8 @@ They are worked out, never asked.
 - **The session.**
   `wb` runs the runner's `start`, or its `unattended` for a start with `--unattended` (#788), its words filled: `{model}` and `{effort}` are those of the stamp, and `{prompt}` is the whole prompt as one word.
   Nothing goes through a shell.
-  It runs at the root of the checkout, in the foreground, in the person's terminal, in its view, in bubblewrap (#202): of the paths of its plan's file, or of every file of `HEAD`, which `wb` says first.
+  It runs at the root of the checkout, in the foreground, in the person's terminal, in its view, in bubblewrap (#202): of the paths of its plan's file, or of every file of `HEAD`, which `wb` says first with `-v`.
+  Without `-v`, `wb start` says one line before the session, `wb start <role>: round <n> of <plan>, <runner> (<model>), in a view`, and after it one line that names each commit of the round on the plan's ref (#733). What a person must act on is said with or without it.
   Ctrl-C, Ctrl-\ and a hangup (a closed terminal) go to the session, and `wb` waits for it.
   In a view Ctrl-C and Ctrl-\ reach the session inside bubblewrap, as they would outside it, also where the session has no controlling terminal (bubblewrap's `--new-session`, used where `dev.tty.legacy_tiocsti` is not 0, as on the kernel of Enterprise Linux 9) (#271).
   A termination (`kill` of `wb`) is sent on to the session, and `wb` waits for it too: what the session committed is taken back after any end of it, and a further termination or hangup while `wb` takes it back does not end `wb` before `back` and `outcome` are written.
@@ -268,7 +269,7 @@ When a run does not work, a person reads them and sees why, without the session'
   `<time>` is the stamp's, in UTC, with `:` left out, as `2026-11-19T094959Z`.
   `<plan>` is `none` for a role started with no plan.
   A folder that is there is never written over: a second start in the same second gets `-2`, a third `-3`.
-- **Said first:** `wb start coder: will write the lines of this start in <folder>`, on standard error, before it is written.
+- **Said first, with `-v` alone (#733):** `wb start coder: will write the lines of this start in <folder>`, on standard error, before it is written.
   A start refused before any of it is written says instead, after the refusal and before it is written: `wb start coder: the lines of this refused start are in <folder>`.
 - **`stamp`:** byte for byte the stamp posted, or the one that would have been posted.
   A start refused by the checks of `wb prompt` has none.

@@ -945,7 +945,7 @@ fn test_WB_TASK_257_with_no_remote_accept_says_to_push_the_tag_once_origin_is_se
     let out = text(&run.stdout);
     assert!(
         out.contains(&format!(
-            "There is no remote: once origin is set up, push it with\n  git push origin {}",
+            "not pushed: there is no remote\n  (use \"git push origin {}\" once origin is set up)",
             tag
         )),
         "{}",

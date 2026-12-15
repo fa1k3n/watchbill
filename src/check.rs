@@ -170,6 +170,54 @@ fn finish(
     1
 }
 
+/// The line of a pin that is not the installed `wb`.
+fn pin_line(pinned: &str, revision: &str, version: &str, installed: &str) -> String {
+    format!(
+        "the repository is pinned to version {}, revision {}; the installed wb is version {}, revision {}",
+        pinned, revision, version, installed
+    )
+}
+
+/// A pin that is not the installed `wb`, as `wb start` says it: what holds, and the step that mends it (#733).
+pub(crate) struct Pin {
+    pub(crate) said: String,
+    pub(crate) hint: String,
+}
+
+/// The pin, where it is the only difference in `said`, what `check` said of the repository at `root` (WB-CMD-416). None
+/// where the versions cannot be compared, as `wb upgrade` refuses there.
+pub(crate) fn pin_alone(root: &str, version: &str, package: &Path, said: &[u8]) -> Option<Pin> {
+    let said = String::from_utf8_lossy(said);
+    let document = load(&Path::new(root).join(CONFIG_FOLDER).join(CONFIG_FILE)).ok()?;
+    let pinned = document.text(&[Part::from("watchbill")]).ok()?;
+    let line = document.text(&[Part::from("revision")]).ok()?;
+    let installed = manifest::revision_hash(package).ok()?.to_string();
+    // The line of the pin, and the line that counts the differences.
+    let rest = said.strip_prefix(&pin_line(&pinned, &line, version, &installed))?;
+    if !rest.starts_with("\n1 difference. ") {
+        return None;
+    }
+    let order = crate::upgrade::compare(version, &pinned)?;
+    let shown = crate::issue::shown(&pinned);
+    let said = if order == std::cmp::Ordering::Equal {
+        format!(
+            "the repository is pinned to {} ({}), and wb is {} ({})",
+            shown,
+            manifest::short(&line),
+            version,
+            manifest::short(&installed)
+        )
+    } else {
+        format!("the repository is pinned to {}, and wb is {}", shown, version)
+    };
+    let hint = if order == std::cmp::Ordering::Less {
+        format!("install wb {} or newer", shown)
+    } else {
+        "run \"wb upgrade\" to move the pin, on a branch of its own".to_string()
+    };
+    Some(Pin { said, hint })
+}
+
 /// Checks the repository at `root` against the installed `wb`: its `version` and the revision its
 /// package holds in `package`. 0 all holds, 1 something differs, 2 the repository is not set up.
 /// A link is never followed: it is named, and what is behind it is not looked at.
@@ -369,10 +417,7 @@ pub fn check(
                 match (&pinned_version, &line, &installed) {
                     (_, _, Err(why)) => found.push(format!("the installed wb cannot read its revision: {}", why)),
                     (Ok(pinned_version), Ok(line), Ok(installed)) if pinned_version != version || line != installed => {
-                        found.push(format!(
-                            "the repository is pinned to version {}, revision {}; the installed wb is version {}, revision {}",
-                            pinned_version, line, version, installed
-                        ))
+                        found.push(pin_line(pinned_version, line, version, &installed.to_string()))
                     }
                     _ => {}
                 }

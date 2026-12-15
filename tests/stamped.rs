@@ -792,8 +792,10 @@ fn test_WB_BUILD_46_with_no_remote_the_stamp_is_local_the_start_goes_on_and_says
 #[test]
 fn test_WB_BUILD_47_two_stamps_of_the_tester_give_round_2_with_no_tracker_set_up() {
     let bench = bench(false, false);
-    ok(&bench.start(&["tester", bench.id()]));
-    let second = bench.start(&["tester", bench.id()]);
+    let first = bench.start(&["tester", bench.id()]);
+    ok(&first);
+    // What the round was worked out from is said only with `-v` (WB-CMD-405).
+    let second = bench.start(&["tester", bench.id(), "-v"]);
     ok(&second);
     assert!(
         bench
@@ -810,7 +812,9 @@ fn test_WB_BUILD_47_two_stamps_of_the_tester_give_round_2_with_no_tracker_set_up
         second.err
     );
     // Changed by #708 (WB-BUILD-393): that no copy is posted is said only with `-v`.
-    assert!(!second.err.contains("no copy of the stamp is posted"), "{}", second.err);
+    for said in [&first.err, &second.err] {
+        assert!(!said.contains("no copy of the stamp is posted"), "{}", said);
+    }
     assert!(
         !bench
             .calls()

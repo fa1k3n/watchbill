@@ -1053,6 +1053,20 @@ pub fn signer_for(root: &str, list: &List, role: &str) -> Result<String, String>
     }
 }
 
+/// The identity of the key git signs with, where the list of the default branch holds it without the role `role`
+/// (WB-CMD-417): escaped, as a line shows it.
+pub(crate) fn lacks_role(root: &str, role: &str) -> Option<String> {
+    let Keys::List(list) = load(root) else {
+        return None;
+    };
+    let (kind, key) = signing_key(root).ok()?;
+    list.signers
+        .iter()
+        .find(|signer| signer.key == key && signer.kind == kind)
+        .filter(|signer| !signer.roles.iter().any(|held| held == role))
+        .map(|signer| crate::issue::shown(&signer.identity))
+}
+
 /// The id of the blob of `bytes`, as git would write it with no filter.
 pub fn blob_of(root: &str, bytes: &[u8], write: bool) -> Result<String, String> {
     let args: &[&str] = if write {
@@ -1250,7 +1264,7 @@ pub fn work_signed(root: &str, keys: &Keys, name: &str, commit: &str, body: &str
     checked(root, keys, &tag, "commit", commit, &work_message(name, body))
 }
 
-/// Makes and checks the signed tag of an acceptance, after it is said on `out` under `command`: `Ok` with the tag where
+/// Makes and checks the signed tag of an acceptance, after it is said on `out` under `command` (with `-v` alone, #733): `Ok` with the tag where
 /// it checks, else why, with the tag it made removed again.
 pub fn make(
     root: &str,
@@ -1262,10 +1276,12 @@ pub fn make(
     message: &str,
     out: &mut dyn Write,
 ) -> Result<(), String> {
-    let _ = writeln!(
+    crate::refusal::detail(
         out,
-        "{}: will make the signed tag {} on the {} {}, with the message:\n{}",
-        command, tag, kind, target, message
+        format_args!(
+            "{}: will make the signed tag {} on the {} {}, with the message:\n{}",
+            command, tag, kind, target, message
+        ),
     );
     let _ = out.flush();
     sign(root, tag, target, message).map_err(|why| format!("the signed tag {} could not be made: {}", tag, why))?;

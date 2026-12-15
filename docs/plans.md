@@ -42,7 +42,7 @@ wb plan -b brakes --from github 54
   Each ends with 2, writes nothing, and names `wb plan -b`.
   Their `--name`, `wb add -e`, `wb add -n`, and `wb plan <job>...` and `-a`, which made a plan of their jobs, went with them.
   The jobs they kept, the refs under `refs/watchbill/jobs/`, are read by no command, and no command writes there.
-  `wb status` lists each under "Not read", and `wb upgrade` names each and changes none.
+  `wb status` lists each under "Not read", and `wb upgrade` counts them, names each with its own command with `-v`, and changes none (#733).
   To move one into a plan, write its text to a file, take it in, then delete the ref:
 
   ```sh
@@ -95,8 +95,8 @@ A person may check it out, to look at or change the work; only then are its loca
   A name that begins with `-` is refused with 2 and the usage, as `wb plan -b --from github 707` is, and so is the adapter of `--from` (#754).
 - **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>] [-v]`** takes a text into the plan by an intake (#520), pushes the plan's ref to `origin`, and starts nothing.
   It is the only way a job is taken in (#655).
-  It says first the plan and the job, then what it writes; the line `Wrote …` names the plan by its name and its first 12 hex digits, either of which a person copies to `wb start` (#766).
-  The hash of the job taken in is printed only with `-v` (`--verbose`): it names no plan.
+  It says one line for what it wrote, `plan <name> (<short>): <n> jobs, from <source>, pushed`, then the hint of the next step, `wb start planner <name>` (#733).
+  With `-v` (`--verbose`) it says first the plan and the job, with the job's hash, then what it writes; the hash names no plan.
   Where nothing is taken in, the line that says why names the job by its hash with or without `-v`: the same text again from the same source at the same level, and a text that is a job of another plan.
   The text, its source and its level are read as [Taking a job in](#taking-a-job-in) says; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2), and so are a text with no `-b` and `wb plan` with no text.
   An intake is one signed commit on the plan's ref, whose tree holds what the tip held and the text at `jobs/<hash>`, whose message holds the line `job <hash>`, and ends with the trailers `Source:` (the `--source` address, or `none`), `Level:` and, for `--from`, `From: <adapter> <number>`.
@@ -265,7 +265,7 @@ An option given always wins over the derived value, and the stamp holds each val
 - From revision 0.13.0 what `wb` works on is a plan: one job or more under one name, where an issue is only the tracker's thing (#362).
   The plan's file is in `.watchbill/plans/`; since #404 it lives on the plan's ref, and that folder is in `.gitignore`.
   A plan's file, `.accepted` or `.finished` still under `.watchbill/issues/` is refused by name with 1, with the command that moves it, as `mkdir -p .watchbill/plans && git mv .watchbill/issues/54.yml .watchbill/plans/54.yml`, and nothing is read or written for that plan until it is moved.
-  `wb upgrade` names each file under `.watchbill/issues/` on standard error, and moves none: a plan's files are on its branch, which `wb upgrade` does not touch.
+  `wb upgrade` says on standard error how many files are under `.watchbill/issues/`, and names each with `-v`, and moves none: a plan's files are on its branch, which `wb upgrade` does not touch.
   The pattern `branch` takes `{plan}`, and one that holds `{issue}` is refused by name with 1, with `{plan}` to write in its place.
   `wb prompt --issue` is `--plan`; `--issue` is not known, and ends with 2 and the usage.
   The role files say `{plan}`.
@@ -545,21 +545,15 @@ Where every question is answered and the planner has not folded the answers in: 
 Where none is open and no answer has come since the planner's last round: `wb accept: limit: the plan's file of <plan> holds <n> questions and none is open. Nothing written. Plan again with "wb start planner <plan>".`
 With `-v` (`--verbose`) the names of the questions follow the first two, one to a line.
 It checks the lists ([below](#the-lists-checked-at-acceptance)).
-Then it says what it will make, and signs a tag on the commit of the plan's ref that holds the file:
+Then it signs a tag on the commit of the plan's ref that holds the file, and says one line (#733):
 
 ```
-$ wb accept 54
-wb accept: will make the signed tag refs/tags/watchbill/accept/54/9e107d9d372b on the commit 3f9a1c2e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39, with the message:
-Accept the issue's file (54)
-
-sha256: 5d41402abc4b2a76b9719d911017c592ae0a1b3c1e2f8d3b0a7c9e4f6d2b8a11
-job: none
-by: Ada Lovelace <ada@example.org>
-time: 2026-11-18T09:30:00Z
-
-wb accept: the plan's file of 54 is accepted.
-wb accept: made the signed tag refs/tags/watchbill/accept/54/9e107d9d372b. Pushed it to origin.
+$ wb accept 380-log-json
+wb accept: accepted 380-log-json: tag watchbill/accept/9634eb95c37cfdbdba855bbcc76a844cb1f917f9/9e107d9d372b, pushed
 ```
+
+With `-v` it says first what it accepts, what it checked, and the tag with its whole message before it is made.
+A refused `wb accept` says the refusal alone, and names the plan by its name, or by its first 12 hex digits where it has none.
 
 `wb accept` pushes the tag alone to `origin`, with no force, as `wb start` pushes its stamps (#708).
 Where the push fails, the acceptance holds: `wb accept` says why and the command that pushes it, `git push origin <tag>`, and ends with 1.
@@ -701,10 +695,10 @@ The exit status:
 ## A plan is done
 
 `wb accept <plan>` accepts what waits for a person (#365): the plan's file while it is written ([The plan's file and its acceptance](#the-plans-file-and-its-acceptance)), and the work once the plan is accepted and the work is there (#282).
-The two never wait at once, and it says first which it accepts.
+The two never wait at once, and the line says which it accepted.
 Where nothing waits, it ends with 1 and says the plan's state.
 Where the plan's file is accepted as it stands, and a role has committed work on the branch of the plan, a person says that the work is as wanted, at any stage: after the coder alone, or after the reviewer and the fixer.
-It says first `accepting the work <commit> (not run: <roles>)`, the commit being the head of the plan's branch, and the roles whose stamp does not count, then the branch.
+It says `accepted the work <short> of <plan> (not run: <roles>): tag <tag>, pushed`, the commit being the head of the plan's branch, and the roles whose stamp does not count (#733).
 The branch is the one `wb status <plan>` shows, read whatever branch is checked out (#299); where it is checked out, a file of the checkout that differs from its head stops the acceptance with 1, each named.
 It then writes the record on the plan's ref as one commit `[finished] <plan>`, signed by the person with the role `accept`, and nothing on the branch (#404): the lines `commit:`, `by:`, `time:` and, where a role did not run, `not run:`.
 An acceptance that holds is not made again: `wb accept` refuses with 1.

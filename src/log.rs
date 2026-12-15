@@ -395,6 +395,16 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
             if let Some(seconds) = said.seconds {
                 text.push_str(&format!("    Ran: {} seconds\n", seconds));
             }
+            // What the proxy refused (WB-CMD-408): the count is the session's, as the end holds none for each host.
+            if said.refused > 0 {
+                text.push_str(&format!(
+                    "    Proxy refused: {}\n",
+                    crate::ends::connections(said.refused)
+                ));
+                for host in &said.refused_to {
+                    text.push_str(&format!("      {}\n", shown(host)));
+                }
+            }
         }
         if let Some(named) = named {
             if !named.commits.is_empty() {

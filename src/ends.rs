@@ -63,6 +63,11 @@ pub fn lines(taken: &[String], seconds: u64, refused: usize, places: &[String]) 
     text
 }
 
+/// `1 connection`, `3 connections`: how many the proxy refused, as a line says it.
+pub(crate) fn connections(count: usize) -> String {
+    format!("{} connection{}", count, if count == 1 { "" } else { "s" })
+}
+
 /// What the end of a session says (#680): how it ended, how long it ran, and the commits taken back, oldest first.
 pub struct Said {
     pub word: &'static str,
@@ -70,6 +75,10 @@ pub struct Said {
     pub seconds: Option<u64>,
     /// The whole hashes of the lines `taken back:`, as written: oldest first.
     pub taken: Vec<String>,
+    /// How many connections the proxy refused, the line `refused:`, 0 where the end holds none.
+    pub refused: usize,
+    /// The hosts of the lines `refused to:`, as written, in the order the end names them.
+    pub refused_to: Vec<String>,
 }
 
 /// What the message of an end says, read as exactly the form `wb start` writes: only the lines after `end:`, a hash
@@ -96,6 +105,17 @@ pub fn said_of(message: &str) -> Said {
             .filter(is_hash)
             .map(str::to_string)
             .collect(),
+        refused: after
+            .iter()
+            .find_map(|line| line.strip_prefix("refused: "))
+            .filter(|value| !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_default(),
+        refused_to: after
+            .iter()
+            .filter_map(|line| line.strip_prefix("refused to: "))
+            .map(str::to_string)
+            .collect(),
     }
 }
 
@@ -107,6 +127,8 @@ pub fn said(ledger: &Ledger, session: &str) -> Said {
             word: UNKNOWN,
             seconds: None,
             taken: Vec::new(),
+            refused: 0,
+            refused_to: Vec::new(),
         },
         |entry| said_of(&entry.message),
     )

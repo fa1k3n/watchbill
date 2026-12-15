@@ -135,7 +135,7 @@ impl Lines {
     }
 
     /// Makes the folder, a new one, and writes `stamp` in it when there is one. What it will write is said
-    /// first; a folder that cannot be written is said, and nothing else follows from it.
+    /// first, with `-v` alone (#733); a folder that cannot be written is said, and nothing else follows from it.
     pub fn open(&mut self, stamp: Option<&str>, err: &mut dyn Write) {
         self.make(stamp, false, err);
     }
@@ -167,21 +167,12 @@ impl Lines {
             if fs::symlink_metadata(&folder).is_ok() {
                 continue;
             }
-            if refused {
-                let _ = writeln!(
-                    err,
-                    "{}: the lines of this refused start are in {}",
-                    self.name,
-                    folder.display()
-                );
+            let said = if refused {
+                "the lines of this refused start are in"
             } else {
-                let _ = writeln!(
-                    err,
-                    "{}: will write the lines of this start in {}",
-                    self.name,
-                    folder.display()
-                );
-            }
+                "will write the lines of this start in"
+            };
+            crate::refusal::detail(err, format_args!("{}: {} {}", self.name, said, folder.display()));
             if let Err(error) = fs::create_dir_all(&below) {
                 let _ = writeln!(
                     err,

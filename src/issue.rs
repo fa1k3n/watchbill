@@ -1227,11 +1227,9 @@ pub(crate) fn accept_as(
     if let Some(why) = crate::plan::no_plan(root, issue) {
         return crate::refusal::limit(err, name, format_args!("{}", why));
     }
-    let _ = writeln!(
+    crate::refusal::detail(
         out,
-        "{}: accepting the plan's file of {}.",
-        name,
-        crate::plan::shown(issue)
+        format_args!("{}: accepting the plan's file of {}.", name, crate::plan::shown(issue)),
     );
     let _ = out.flush();
     // The plan's file lives on the plan's ref (#404): it is read there, whichever branch is checked out.
@@ -1376,10 +1374,12 @@ pub(crate) fn accept_as(
     // What each file needs to build is in the view of each role that sees it (#125), by the project's own command.
     match &needs {
         None => {
-            let _ = writeln!(
+            crate::refusal::detail(
                 out,
-                "{}: watchbill.yml has no `needs`, so the lists were not checked for what each file needs to build.",
-                name
+                format_args!(
+                    "{}: watchbill.yml has no `needs`, so the lists were not checked for what each file needs to build.",
+                    name
+                ),
             );
         }
         Some(pattern) => match check_needs(root, pattern, &read) {
@@ -1392,7 +1392,7 @@ pub(crate) fn accept_as(
                 } else {
                     format!("{} files", run)
                 };
-                crate::refusal::inform(
+                crate::refusal::inform_detail(
                     out,
                     format_args!("{}: the lists were checked by `needs` of watchbill.yml, for {}: each file the tester and the coder see has what it needs to build.", name, files),
                 );
@@ -1413,10 +1413,12 @@ pub(crate) fn accept_as(
         },
     }
     if build_files.is_some() {
-        let _ = writeln!(
+        crate::refusal::detail(
             out,
-            "{}: no path of `changes` is under `build_files` of watchbill.yml.",
-            name
+            format_args!(
+                "{}: no path of `changes` is under `build_files` of watchbill.yml.",
+                name
+            ),
         );
     }
 
@@ -1438,7 +1440,7 @@ pub(crate) fn accept_as(
     if let Err(why) = crate::signers::make(root, &keys, name, &made, "commit", &tip, &message, out) {
         return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
-    crate::refusal::inform(out, format_args!("{}: the plan's file of {} is accepted.", name, issue));
+    crate::refusal::inform_detail(out, format_args!("{}: the plan's file of {} is accepted.", name, issue));
     if !commit {
         // Said with `-q` too: with `--no-commit` nothing is pushed, and the person pushes the tag.
         let _ = writeln!(
@@ -1453,7 +1455,7 @@ pub(crate) fn accept_as(
         );
         return 0;
     }
-    let pushed = push_tag(name, root, &made, out, err);
+    let pushed = push_tag(name, root, &crate::plan::called(root, issue), &made, out, err);
     // The commit of the acceptance, which the notice names (#240).
     notice(name, root, issue, &hash, &made, Some(&tip), &body, out, err);
     pushed
@@ -1463,8 +1465,36 @@ pub(crate) fn accept_as(
 /// its stamps (#708), and says it in one line: 0 where it was pushed or there is no remote at all, 1 where the push
 /// failed. The line of a push that holds only confirms, and `-q` leaves it out; where the tag is not pushed, the command
 /// that pushes it is said, with `-q` too. The tag stays made either way.
-pub(crate) fn push_tag(name: &str, root: &str, tag: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+///
+/// Without `-v` the one line says all that was accepted, `accepted`, with its tag and its push (WB-CMD-410, 411).
+pub(crate) fn push_tag(
+    name: &str,
+    root: &str,
+    accepted: &str,
+    tag: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let terse = crate::refusal::terse();
+    let one = format!(
+        "{}: accepted {}: tag {}",
+        name,
+        accepted,
+        tag.strip_prefix("refs/tags/").unwrap_or(tag)
+    );
     match crate::stamps::push_refs(root, &[format!("{0}:{0}", tag)]) {
+        crate::stamps::Pushed::Remote if terse => {
+            crate::refusal::inform(out, format_args!("{}, pushed", one));
+            0
+        }
+        crate::stamps::Pushed::Local if terse => {
+            let _ = writeln!(
+                out,
+                "{}, not pushed: there is no remote\n  (use \"git push origin {}\" once origin is set up)",
+                one, tag
+            );
+            0
+        }
         crate::stamps::Pushed::Remote => {
             crate::refusal::inform(
                 out,
@@ -1481,7 +1511,11 @@ pub(crate) fn push_tag(name: &str, root: &str, tag: &str, out: &mut dyn Write, e
             0
         }
         crate::stamps::Pushed::Lost(why) | crate::stamps::Pushed::Failed(why) => {
-            let _ = writeln!(out, "{}: made the signed tag {}.", name, tag);
+            let _ = if terse {
+                writeln!(out, "{}, not pushed", one)
+            } else {
+                writeln!(out, "{}: made the signed tag {}.", name, tag)
+            };
             crate::refusal::limit(
                 err,
                 name,
@@ -1548,11 +1582,7 @@ fn notice(
     if let Some(commit) = commit {
         comment.push_str(&format!("commit: {}\n", commit));
     }
-    let _ = write!(
-        out,
-        "{}: will post on issue {}, by `issue_comment` of watchbill.yml:\n{}",
-        name, issue, comment
-    );
+    crate::brought::say_post(name, "issue", issue, "issue_comment", &comment, out);
     let _ = out.flush();
     match crate::starter::run(
         root,
@@ -1560,9 +1590,7 @@ fn notice(
         &line.replace("{issue}", &crate::plan::branch_word(root, issue)),
         Some(comment.as_bytes()),
     ) {
-        Ok(said) => {
-            let _ = out.write_all(&said);
-        }
+        Ok(said) => crate::brought::say_posted(name, "issue", issue, &comment, &said, out),
         Err(why) => {
             let _ = writeln!(err, "{}: the [accepted] notice was not posted: {}. The acceptance holds: the notice is a copy, and wb never reads it back.", name, why);
         }

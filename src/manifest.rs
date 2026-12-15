@@ -270,6 +270,11 @@ pub fn hash_bytes(data: &[u8]) -> String {
     hex(data)
 }
 
+/// The first 8 hex digits of a revision, as a line names it (#733).
+pub(crate) fn short(revision: &str) -> String {
+    crate::issue::shown(&revision.chars().take(8).collect::<String>())
+}
+
 /// The hash of the revision, given its manifest: the SHA-256 of the manifest.
 pub fn hash_of(text: &str) -> String {
     hex(text.as_bytes())

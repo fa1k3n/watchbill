@@ -917,7 +917,7 @@ fn test_WB_BUILD_11_with_no_issue_comments_the_round_of_an_issue_is_worked_out_f
     // Since #236 the round of an issue needs no `issue_comments`.
     let bench = bench();
     bench.set("issue_comments", "");
-    let run = bench.start(true, &["start", "coder", "54"]);
+    let run = bench.start(true, &["start", "coder", "54", "-v"]);
     ok(&run);
     assert!(
         text(&run.stderr).contains("round 1 (no coder stamp on refs/watchbill/plans/54)"),

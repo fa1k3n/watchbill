@@ -1,7 +1,7 @@
 //! What `complexity` counts (#832), on small Rust texts whose number is counted by hand beside each: McCabe's number of
 //! each function, 1 and its decision points, summed over the functions. A decision point is an `if` (an `else if`, an
-//! `if let` and the `if` of a guard too), a `while`, a `for` loop, a `&&`, a `||`, a `?`, and each arm of a `match`
-//! beyond the first.
+//! `if let` and the `if` of a guard too), a `let ... else`, a `while`, a `for` loop, a `&&`, a `||`, a `?`, and each arm
+//! of a `match` beyond the first.
 
 // A test is named after the requirement it covers, and the ID has capitals.
 #![allow(non_snake_case)]
@@ -52,11 +52,17 @@ fn test_WB_STATUS_523_an_if_let_counts_1() {
 }
 
 #[test]
-fn test_WB_STATUS_523_a_let_else_counts_nothing_as_else_does() {
-    // f 1 + let ... else 0 = 1.
+fn test_WB_STATUS_523_a_let_else_counts_1_and_the_else_of_an_if_beside_it_nothing() {
+    // f 1 + let ... else 1 = 2; g 1 + if 1 + its else 0 + let ... else 1 = 3. 2 + 3 = 5.
     assert_count(
-        "fn f(a: Option<u8>) -> u8 { let Some(b) = a else { return 0 }; b }\n",
-        1,
+        r#"fn f(a: Option<u8>) -> u8 { let Some(b) = a else { return 0 }; b }
+fn g(a: Option<u8>, b: bool) -> u8 {
+    let c = if b { 1 } else { 2 };
+    let Some(d) = a.map(|e| { e + c }) else { return 0 };
+    d
+}
+"#,
+        5,
     );
 }
 

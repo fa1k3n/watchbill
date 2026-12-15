@@ -1,7 +1,7 @@
 //! How a session ended (#415): the line `end: <word>` of its signed record `[end] <stamp>` on the plan's ref (#366),
 //! which `wb start` writes when the session ends, and which `wb log` and `wb status` read. A round with no end, whose
 //! session no longer runs, gets its end from a take-back (`wb start --take-back`, `wb clean`): `brought` where its work
-//! was brought into the plan (WB-BUILD-466), else `interrupted` (WB-BUILD-426). The word is one of `WORDS`;
+//! was brought into the plan (WB-BUILD-466), else `interrupted` (WB-BUILD-516). The word is one of `WORDS`;
 //! `unknown` is worked out where a stamp has no end that counts, and is never written (WB-BUILD-221). What decides is
 //! the record alone, never the lines a start leaves on a machine (WB-STATUS-184).
 //!

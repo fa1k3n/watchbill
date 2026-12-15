@@ -34,6 +34,8 @@ pub struct Back {
     /// The planner's plan's file as its last commit that passed holds it (#404): it goes on the plan's ref, never on
     /// the branch. None where no commit of it passed, or the last took it out.
     pub file: Option<Vec<u8>>,
+    /// Whether `file` was written on the plan's ref (#751): not where it is the one the ref holds already.
+    pub file_written: bool,
 }
 
 impl Back {
@@ -47,11 +49,6 @@ impl Back {
         self.refused.is_some() || self.failed.is_some()
     }
 
-    /// Whether the planner's file came onto the plan's ref: a commit of it passed, and nothing failed, its write neither.
-    pub fn file_taken(&self) -> bool {
-        self.file.is_some() && self.failed.is_none()
-    }
-
     /// The file `back` of the session's folder, with the last line `view: removed` or `view: kept <folder>`. The line
     /// `file: taken` says that the planner's file came onto the plan's ref (#751): no commit of it goes on the branch.
     pub fn text(&self, kept: Option<&Path>) -> String {
@@ -62,7 +59,7 @@ impl Back {
                 text.push_str(&format!("took: {} {}\n", from, commit));
             }
         }
-        if self.file_taken() {
+        if self.file_written {
             text.push_str("file: taken\n");
         }
         if let Some((commit, subject, why)) = &self.refused {

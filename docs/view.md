@@ -148,8 +148,13 @@ No session that `wb start` starts runs as the person with the checkout writable.
   The end names the commits taken back, and the branch and its head where the view went; it has no `seconds:`, as how long the session ran is not known.
   Where the session was cut off, a view that is gone or holds nothing to take back ends the round with `end: interrupted` (#718).
   Where the end could not be written or pushed, the commits stay on the branch, a `limit:` says that the end is not recorded, and the status is 1; the next `--take-back` writes it, as `brought` where the lines of the start say what was taken and the branch still holds it.
-  Where the branch holds only some of what was taken, the end names those commits, and no branch and no head.
+  Where the branch holds only some of what was taken, or the lines of the take-back could not be written, the end names the commits that are known, and no branch and no head.
+  Where the branch holds none of it, that is said, and a round cut off ends `interrupted`.
+  Where the branch is not in this repository, as after a merge that deleted it, no end is written: a `limit:` says so, and the status is 1.
+  Make the branch again and take back once more, or go on with `--ignore-held`.
   No end is written over a questions commit that is left to be pushed by hand, so that its push still goes through: the limit names the push, and the next `--take-back` writes the end after it.
+  That holds for a view that a take-back brought in.
+  Where the end of the session itself brought everything in, no view is left and `--take-back` writes no end, also after the push: `--ignore-held` is the way on.
   A round with no start on this machine may still run on another, and is never ended from here.
 - **A plan held by a session** (#718).
   While the last stamp on the plan's ref has no end, every `wb start` of the plan, of any role, ends with 1 before anything is posted or written.

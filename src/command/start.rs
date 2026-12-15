@@ -1530,7 +1530,10 @@ pub(crate) fn run_start(
             signing,
             err,
         ) {
-            Ok(written) => planned = written,
+            Ok(written) => {
+                back.file_written = back.file.is_some() && written.is_some();
+                planned = written;
+            }
             Err(why) => {
                 refusal::limit(err, name, format_args!("{}", why));
                 // not a refusal: the limit is said just above, after the session; the code says it too.

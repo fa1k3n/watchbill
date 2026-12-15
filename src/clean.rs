@@ -1008,37 +1008,59 @@ pub fn unended(root: &str, state: &Path, issue: &str, session: &Path) -> Option<
 pub struct Brought {
     /// The commits on the branch, oldest first; none for the planner, whose file goes on the plan's ref.
     pub commits: Vec<String>,
-    /// Whether the branch no longer holds a commit that was taken back: not all the work of the round is named.
+    /// Whether `commits` may not be all the work of the round: the branch no longer holds a commit that was taken back,
+    /// or the lines of a take-back were not written.
     pub lost: bool,
 }
 
 impl Stopped {
-    /// The work of the round that its lines say is in the plan already (#751), or none: the commits of the lines
-    /// `taken:` of its `back` that its branch still holds, oldest first, or the planner's file on the plan's ref, the
-    /// line `file: taken`, which names no commit. Of a session that ended by itself, only where a take-back after it
-    /// brought something: what its own end brought is not a take-back's, and its end says another word (WB-BUILD-218).
-    pub fn brought(&self, root: &str) -> Option<Brought> {
-        let back = small(&self.folder.join("back"))?;
+    /// The commits that the lines `taken:` of its `back` name, oldest first, each once: two take-backs at once may both
+    /// have written it.
+    pub fn taken(&self) -> Vec<String> {
+        let mut commits: Vec<String> = Vec::new();
+        for line in small(&self.folder.join("back")).unwrap_or_default().lines() {
+            let commit = line.strip_prefix("taken: ").and_then(|rest| rest.split(' ').next());
+            if let Some(commit) = commit.filter(|commit| view::is_object(commit)) {
+                if !commits.iter().any(|named| named == commit) {
+                    commits.push(commit.to_string());
+                }
+            }
+        }
+        commits
+    }
+
+    /// The work of the round that its lines say is in the plan already (#751), or none: the commits of `taken` that its
+    /// branch still holds, or the planner's file on the plan's ref, the line `file: taken`, which names no commit. Of
+    /// a session that ended by itself, only where a take-back after it brought something: what its own end brought is not
+    /// a take-back's, and its end says another word (WB-BUILD-218).
+    /// The error says why it cannot be told: the branch is not in this repository, as after a merge that deleted it.
+    pub fn brought(&self, root: &str) -> Result<Option<Brought>, String> {
+        let back = small(&self.folder.join("back")).unwrap_or_default();
         let came = |line: &str| line.starts_with("taken: ") || line == "file: taken";
         let by_take_back = back.lines().skip_while(|line| *line != "take-back").any(came);
         if !by_take_back && !(self.cut_off && back.lines().any(came)) {
-            return None;
+            return Ok(None);
         }
-        let on_the_branch = |commit: &String| {
-            self.view.as_ref().is_some_and(|view| {
-                crate::signers::git(root, &["merge-base", "--is-ancestor", commit, &view.branch], None).is_ok()
-            })
-        };
-        let (commits, lost): (Vec<String>, Vec<String>) = back
-            .lines()
-            .filter_map(|line| line.strip_prefix("taken: ")?.split(' ').next())
-            .filter(|commit| view::is_object(commit))
-            .map(str::to_string)
-            .partition(on_the_branch);
-        (!commits.is_empty() || back.lines().any(|line| line == "file: taken")).then_some(Brought {
+        let taken = self.taken();
+        let git = |args: &[&str]| crate::signers::git(root, args, None).is_ok();
+        if let (Some(view), false) = (&self.view, taken.is_empty()) {
+            if !git(&["rev-parse", "--verify", "-q", &view.branch]) {
+                return Err(format!(
+                    "the branch {} is not in this repository, so whether it holds what the lines of the start name as taken back is not known",
+                    view.branch_name()
+                ));
+            }
+        }
+        let (commits, lost): (Vec<String>, Vec<String>) = taken.into_iter().partition(|commit| {
+            self.view
+                .as_ref()
+                .is_some_and(|view| git(&["merge-base", "--is-ancestor", commit, &view.branch]))
+        });
+        let any = !commits.is_empty() || back.lines().any(|line| line == "file: taken");
+        Ok(any.then_some(Brought {
             commits,
             lost: !lost.is_empty(),
-        })
+        }))
     }
 }
 

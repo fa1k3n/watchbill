@@ -1,6 +1,6 @@
 //! The words of `wb start`, `wb prompt` and `wb list`, and the line that reads them.
 
-use super::shared::{renamed_role, used, value_of};
+use super::shared::{a_name, renamed_role, used, value_of};
 use super::stamps::{one_line, stamp_fault};
 use crate::confidentiality;
 use crate::prompt;
@@ -217,6 +217,10 @@ pub(crate) fn read_words(
                 if value.is_empty() {
                     return Err(used(err, name, "the value of '--runner' is empty"));
                 }
+                let value = match a_name(value, "--runner") {
+                    Ok(value) => value,
+                    Err(why) => return Err(used(err, name, &why)),
+                };
                 if runner.is_some() {
                     return Err(used(err, name, "'--runner' is given twice"));
                 }

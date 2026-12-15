@@ -1,6 +1,7 @@
 //! The words that give the text of a job, which `wb plan -b` takes (#520), and the root of a repository where Watchbill
 //! is set up. `wb add` read the same words until #655, when it went: a job is taken in only into a plan.
 
+use super::shared::a_name;
 use crate::init;
 use crate::plan;
 use crate::root_for;
@@ -62,7 +63,7 @@ impl Sources {
             Word::Short('m') => self.messages.push(wanted(parser, "-m")?),
             Word::Long(option) if option == "message" => self.messages.push(wanted(parser, "--message")?),
             Word::Long(option) if option == "from" => match (wanted(parser, "--from"), wanted(parser, "--from")) {
-                (Ok(adapter), Ok(number)) => self.froms.push((adapter, number)),
+                (Ok(adapter), Ok(number)) => self.froms.push((a_name(adapter, "--from")?, number)),
                 _ => return Err("--from needs an adapter and a number: --from <adapter> <number>".to_string()),
             },
             Word::Long(option) if option == "source" && self.source.is_none() => {

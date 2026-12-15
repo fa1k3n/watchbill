@@ -4,7 +4,7 @@ Watchbill has no orchestrator. Every limit and gate lives in `wb start`. With `-
 
 `wb-next.sh` is that simple thing. It reads only the names of the plans from `wb status --format json`. For each plan it asks `wb start <plan> -n --unattended --format json`, which gives every role of the plan and whether it would start. Only then does it run `wb start <role> <plan> --unattended`, which makes every check again. The script judges nothing itself, but for one thing: it never starts the planner. Planning, and planning again, is a person's to start.
 
-`architecture/` is a check of this repository's own CI (#652), and no part of the example.
+`architecture/` (a check, #652) and `complexity/` (a measurement, #832) are of this repository's own CI, and no part of the example.
 
 ## Files
 

@@ -122,7 +122,7 @@ jobs:
             for pill in site/stories/pills/*.json; do echo "- $(cat "$pill")"; done
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$code" -le 1 ]
-      - name: The views of the three repositories (LikeC4, #576, #607), beside the stories. A failure here does not stop the stories being published; the last step fails the night
+      - name: The views of the three repositories (LikeC4, #576, #607), beside the stories. A failure here does not stop the stories being published; a step at the end fails the night
         id: architecture
         continue-on-error: true
         run: |
@@ -131,6 +131,15 @@ jobs:
           set -o pipefail
           npx --yes likec4@1 build --base /watchbill/architecture/ --output site/architecture "$RUNNER_TEMP/whole" 2>&1 | tee likec4.log
           if grep -Eq "ERROR|Invalid" likec4.log; then echo "The model is not valid LikeC4."; exit 1; fi
+      # Built with the runner's own Rust: the package has no crate, so it needs no registry of the distribution. Written
+      # first outside the site, so that a tool that fails leaves no file and the pill is seen to be broken.
+      - name: The pill of the complexity of the status derivation (ci/complexity/, #832), among the pills of the stories. A failure here does not stop the stories being published; the last step fails the night
+        id: complexity
+        continue-on-error: true
+        run: |
+          set -eu
+          cargo run --quiet --manifest-path ci/complexity/Cargo.toml -- --pill src/status.rs src/status/json_form.rs > "$RUNNER_TEMP/cc-status.json"
+          mv "$RUNNER_TEMP/cc-status.json" site/stories/pills/cc-status.json
       - uses: actions/configure-pages@v6 # not pinned to a commit yet: this session could not read the action's tags
       - uses: actions/upload-pages-artifact@v5 # not pinned to a commit yet
         with:
@@ -146,4 +155,9 @@ jobs:
         if: steps.architecture.outcome == 'failure'
         run: |
           echo "The views of the architecture were not built: see the step above. The stories are published."
+          exit 1
+      - name: A complexity that was not measured fails the night
+        if: steps.complexity.outcome == 'failure'
+        run: |
+          echo "The complexity of the status derivation was not measured, so its pill has no file: see the step above. The stories are published."
           exit 1

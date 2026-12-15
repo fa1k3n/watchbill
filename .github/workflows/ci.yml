@@ -47,6 +47,13 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Rust and the crates, from the distribution's packages
         run: dnf install -y --setopt=tsflags= cargo rust rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      # Before the build and the tests of wb, so that one of them that fails does not hide the number. Only a tool that
+      # fails fails this step, never a high number. The number is taken first, not piped, for the shell of a container is
+      # sh -e, which sees no failure before a pipe.
+      - name: The cyclomatic complexity of the status derivation (ci/complexity/README.md)
+        run: |
+          number=$(cargo run --quiet --manifest-path ci/complexity/Cargo.toml -- src/status.rs src/status/json_form.rs)
+          echo "CC (status): $number" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The tests make commits, so git is told who makes them
         run: git config --global user.name ci && git config --global user.email ci@invalid
       - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
@@ -57,6 +64,8 @@ jobs:
         run: cargo test
       - name: The tests of the check of the architecture, ci/architecture/, a package of its own (#652)
         run: cargo test --manifest-path ci/architecture/Cargo.toml
+      - name: The tests of the measurement of the complexity, ci/complexity/, a package of its own (#832)
+        run: cargo test --manifest-path ci/complexity/Cargo.toml
       - name: The docs of the code, no warning let through
         run: cargo doc --no-deps
 
@@ -81,6 +90,10 @@ jobs:
         run: cargo fmt --check --manifest-path ci/architecture/Cargo.toml
       - name: The lints of ci/architecture/ (clippy's defaults, as its Cargo.toml says)
         run: cargo clippy --manifest-path ci/architecture/Cargo.toml --all-targets -- -D warnings
+      - name: The formatting of ci/complexity/, a package of its own (#832)
+        run: cargo fmt --check --manifest-path ci/complexity/Cargo.toml
+      - name: The lints of ci/complexity/ (clippy's defaults, as for ci/architecture/)
+        run: cargo clippy --manifest-path ci/complexity/Cargo.toml --all-targets -- -D warnings
 
   documents:
     runs-on: ubuntu-latest

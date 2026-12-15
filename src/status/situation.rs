@@ -161,7 +161,8 @@ const fn agent(waits_for: fn(&Found) -> Option<Waits>, next: fn(&Found) -> Optio
 }
 
 /// The rules, in the order they are asked: the first that holds decides, and the last always holds. A rule may take it
-/// that none before it holds. Those that put a plan under `Plans waiting for you` stand together, before those that
+/// that none before it holds. The plan that is done comes first, then the two of a session that runs, which leave the
+/// plan in the flow. Then come those that put a plan under `Plans waiting for you`, together, and last the others that
 /// leave it in the flow.
 static RULES: [Rule; 18] = [
     // The plan is done: nobody moves (#531).
@@ -275,7 +276,8 @@ static RULES: [Rule; 18] = [
         holds: is_begun_with_no_file,
         gives: person(Why::Look, planner_or_person, no_step, Says::Nothing, None),
     },
-    // The fix of the last round of review is a person's to check (#378), unless an answer names the role that acts.
+    // The fix of the last round of review is a person's to check (#378). A person moves also where an answer names a
+    // role: only whom the plan waits for and the next step follow the answer.
     Rule {
         row: "WB-RULE-37",
         holds: last_round_is_taken,

@@ -255,6 +255,7 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
   For words, or a choice with no role, it asks which role acts on the question, and Enter takes the role that asked; a word that is no role is asked again.
 - **On the plan's ref** (#238, #659).
   The questions are those of the plan's ref alone; a plan whose ref holds no stamp and no questions commit has no open question, and `wb answer` says so and ends with 0.
+  A word that is no plan, with neither a ref nor a branch, is refused with 1 and nothing is written; where it is the branch of a plan, the refusal names the plan (#818).
   It says what it will write, then writes one commit for each role on the plan's ref, in the order the questions were asked, signed by the person with the key git signs with (`watchbill.signingkey`, else `user.signingkey` with `gpg.format` ssh), which `.watchbill/signers` of the default branch must hold with the role `answer`, and pushes each to `origin` with no force.
   It runs no pattern of `watchbill.yml` and posts nothing, no copy either, and says `wb answer: wrote <n> answer commit(s) on <ref>: <commits>.`
   Before it writes anything it ends with 1 where there is no list, the key is not in it with `answer`, git has no signing key, `origin` is not named so where there are remotes, or the ref is not as `wb` writes it.
@@ -296,7 +297,7 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
 - **A change with no plan** has no ref, and so no questions to answer (#659): the questions of its reviewer or fixer are written nowhere, but said on standard error as a limit ([The stamp and the session](sessions.md#the-stamp-and-the-session)), and `--change` is no word of `wb answer`, refused as not known with 2.
   Plan the change with `wb plan`, and its questions are answered as a plan's.
 - **What it reads:** the commits of the plan's ref alone, and nothing of the tracker (#659).
-- **The exit status:** 0 when the answers are written, or no question is open, which it says; 1 when it was refused, or the input ended before every question was answered; 2 when it was used wrongly or Watchbill is not set up.
+- **The exit status:** 0 when the answers are written, or no question is open, which it says; 1 when it was refused (a word that is no plan among others), or the input ended before every question was answered; 2 when it was used wrongly or Watchbill is not set up.
 
 ## Taking a step back
 

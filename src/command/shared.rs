@@ -55,7 +55,7 @@ pub(crate) fn no_plan_of(plan: Option<&str>, folder: Option<&Path>) -> Option<St
     {
         return None;
     }
-    match plan::no_plan(&root, plan) {
+    match plan::no_plan_to_start(&root, plan) {
         Ok(None) => None,
         Ok(Some(why)) | Err(why) => Some(format!("{}. Nothing written.", why.trim_end_matches('.'))),
     }

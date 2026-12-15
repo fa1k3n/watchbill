@@ -1735,22 +1735,23 @@ pub(crate) fn work_started(root: &str, name: &str, state: Option<&Path>) -> Resu
 
 // ---- `wb plan list`, `show`, `edit` and `remove` (#290) ----
 
-/// What is said of `word`, which names no plan, with the plan `holder` where the word is the hash of a job of it (#766).
-fn no_plan_said(word: &str, holder: Option<&str>) -> String {
+/// What is said of a word that names no plan, `word` as it is shown, with `of`, what the word is to a plan, where it is
+/// something: `a job` (#766) or `the branch` (#818), and the plan.
+fn no_plan_said(word: &str, of: Option<(&str, &str)>) -> String {
     format!(
         "there is no plan {}{}. wb plan list lists the plans",
-        shown(word),
-        holder
-            .map(|plan| format!("; it is a job of plan {}", plan))
+        word,
+        of.map(|(what, plan)| format!("; it is {} of plan {}", what, plan))
             .unwrap_or_default()
     )
 }
 
-/// Why `word`, as `resolve` gave it back, names no plan (WB-BUILD-464): no ref under `PREFIX` is named by it. Where it
-/// is the hash of one job of a plan not removed, whole or a prefix of `SHORTEST` hex digits or more, the plan is named
-/// as `wb plan list` prints it (WB-BUILD-465). `Ok(None)` where the ref is there, of a removed plan and of an issue
-/// too; `Err` where git could not be read, which is never said as a plan that is not there.
-pub(crate) fn no_plan(root: &str, word: &str) -> Result<Option<String>, String> {
+/// Why `wb start` refuses `word`, as `resolve` gave it back, as no plan (WB-BUILD-464): no ref under `PREFIX` is named
+/// by it. Where it is the hash of one job of a plan not removed, whole or a prefix of `SHORTEST` hex digits or more, the
+/// plan is named as `wb plan list` prints it (WB-BUILD-465). `Ok(None)` where the ref is there, of a removed plan and of
+/// an issue too; `Err` where git could not be read, which is never said as a plan that is not there. A branch with no
+/// ref makes no plan here, as it does for `no_plan`.
+pub(crate) fn no_plan_to_start(root: &str, word: &str) -> Result<Option<String>, String> {
     if listing(root)?.refs.iter().any(|name| name == word) {
         return Ok(None);
     }
@@ -1758,7 +1759,10 @@ pub(crate) fn no_plan(root: &str, word: &str) -> Result<Option<String>, String> 
         [(_, plan)] => Some(shown(&word_for(root, plan))),
         _ => None,
     };
-    Ok(Some(no_plan_said(word, holder.as_deref())))
+    Ok(Some(no_plan_said(
+        &shown(word),
+        holder.as_deref().map(|plan| ("a job", plan)),
+    )))
 }
 
 /// The plan of `name` that is there and not removed, or the refusal that names `wb plan list`.
@@ -1777,8 +1781,55 @@ fn live_plan(root: &str, name: &str, command: &str, err: &mut dyn Write) -> Resu
         None => Err(crate::refusal::limit(
             err,
             command,
-            format_args!("{}. Nothing written.", no_plan_said(name, None)),
+            format_args!("{}. Nothing written.", no_plan_said(&shown(name), None)),
         )),
+    }
+}
+
+/// Why `word`, as `resolve` gives it back, is refused by `wb answer` and `wb accept` where it is no plan (#818): it has
+/// neither a ref nor a branch (`status::is_plan_here`). Where it is the branch of a plan, the plan is named. `None`
+/// where it is a plan.
+pub(crate) fn no_plan(root: &str, word: &str) -> Option<String> {
+    // Its ref alone first: a plan with one needs no pattern to be told.
+    if crate::status::is_plan_here(root, word, "", &[]) {
+        return None;
+    }
+    let pattern = match crate::prompt::pattern_of(root, "branch") {
+        Ok(pattern) => pattern.unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string()),
+        Err(why) => {
+            return Some(format!(
+                "{}. Nothing written.",
+                crate::issue::from_root(root, &why.to_string())
+            ));
+        }
+    };
+    let all = crate::status::branches(root);
+    if crate::status::is_plan_here(root, word, &pattern, &all) {
+        return None;
+    }
+    let of = plan_of_branch(root, word, &pattern, &all).map(|plan| shown(&word_for(root, &plan)));
+    Some(format!(
+        "{}. Nothing written.",
+        no_plan_said(
+            &crate::issue::shown(word),
+            of.as_deref().map(|plan| ("the branch", plan))
+        )
+    ))
+}
+
+/// The plan, not removed, whose branch `name` is by `pattern` (#818): the pattern filled with its word, there or not,
+/// before a longer branch, which must be one of `all`. `None` where more than one plan is left: `wb` does not choose.
+fn plan_of_branch(root: &str, name: &str, pattern: &str, all: &[crate::status::Branch]) -> Option<String> {
+    let there = all.iter().any(|branch| branch.name == name);
+    let (exact, longer): (Vec<_>, Vec<_>) = live_names(root)
+        .into_iter()
+        .map(|plan| (branch_word(root, &plan), plan))
+        .filter(|(word, _)| crate::status::is_of(pattern, word, name))
+        .partition(|(word, _)| pattern.replace(crate::issue::PLAN_WORD, word) == name);
+    let found = if exact.is_empty() && there { longer } else { exact };
+    match found.as_slice() {
+        [(_, plan)] => Some(plan.clone()),
+        _ => None,
     }
 }
 
@@ -2260,16 +2311,11 @@ pub fn accept(
     if let Some(why) = word_shared(root, name) {
         return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why));
     }
-    let file_said = |out: &mut dyn Write| {
-        let _ = writeln!(out, "{}: accepting the plan's file of {}.", COMMAND, shown(name));
-        let _ = out.flush();
-    };
     let Some(plan) = plan_of(root, name) else {
         // A plan's file written by hand, with no plan (#282).
         if crate::issue::is_accepted(Path::new(root), name) {
             return crate::finished::accept(root, name, commit, state, out, err);
         }
-        file_said(out);
         return crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err);
     };
     if plan.removed {
@@ -2332,7 +2378,6 @@ pub fn accept(
             ),
         ),
         State::Written | State::Void(_) => {
-            file_said(out);
             crate::issue::accept_as(COMMAND, root, name, commit, verbose, out, err)
         }
         State::Accepted(..) => {

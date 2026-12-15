@@ -1,6 +1,7 @@
-//! Where the tests of `wb` run: the jobs of `.github/workflows/` that run them, and the check at the
-//! head in `docs/working.md`. Each has a sandbox, and a sandbox that cannot be made is a failure
-//! (#828). No test runs GitHub and none asks anything of the network.
+//! Where the tests of `wb` run: the jobs of `.github/workflows/` that run them, the build of the RPM
+//! (`%check` of `packaging/watchbill.spec`, and `packaging/rpm.sh`), and the check at the head in
+//! `docs/working.md`. Each has a sandbox, and a sandbox that cannot be made is a failure (#828). No
+//! test runs GitHub and none asks anything of the network.
 
 #![allow(non_snake_case)]
 use std::fs;

@@ -24,6 +24,7 @@ wb add and wb rm end with 2, name wb plan -b, and write nothing
 A job left by wb add is listed under Not read, with how to move it into a plan
     [Documentation]    Passing: #655 reads a ref under refs/watchbill/jobs/ only to say how to take its text into a plan
     ...    and delete the ref; wb status writes nothing, and its JSON form has no line of kind job.
+    ...    The long form names the ref in one line, and --porcelain says how to move it (#733).
     [Tags]    WB-STATUS-379    WB-STATUS-380    WB-STATUS-381
     The Organisation Has A File Of Levels And One Runner
     In A Repository Set Up For Watchbill
@@ -31,6 +32,9 @@ A job left by wb add is listed under Not read, with how to move it into a plan
     A Person Who May Sign Is Named
     A Job Of Wb Add Is Left With The Text    The brake controller holds its torque when the pedal is released.
     Run Wb    status
+    Exit Status Should Be    1
+    Standard Output Should Contain    a job of wb add (before #655)
+    Run Wb    status    --porcelain
     Exit Status Should Be    1
     The Ref Left Should Be Said On Standard Error With How To Move It
     Run Wb    status    --format    json

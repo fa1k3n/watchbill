@@ -88,13 +88,13 @@ A planner's round that ends needing a person, with no question open, stays the p
     The Plan Should Wait For    ${plan}    planner    needs_person
 
 wb accept of a plan's file with questions open says so in one line and names wb answer
-    [Documentation]    #725: the refusal is one line, with the command that fits: the questions open are answered with wb answer. With -v it names the questions, one to a line, never their text.
+    [Documentation]    #725: the refusal is one line, with the command that fits: the questions open are answered with wb answer. It names the plan by its name (#733). With -v it names the questions, one to a line, never their text.
     [Tags]    WB-TASK-263    WB-TASK-266    WB-TASK-267
     A Plan Of One Job, Brakes, Set Up For Watchbill, With A Person Who May Answer
     ${plan}=    The Plan Named    brakes
     The Planner Asked Two Questions In The File Of The Plan    ${plan}
     Run Wb    accept    ${plan}
-    The Refusal Of Should Say    accept    ${plan} has 2 questions open. Nothing written. Answer them with "wb answer ${plan}".
+    The Refusal Of Should Say    accept    brakes has 2 questions open. Nothing written. Answer them with "wb answer brakes".
     Exit Status Should Be    1
     Standard Error Should Be One Line
     Standard Error Should Not Contain    Which brake
@@ -103,7 +103,7 @@ wb accept of a plan's file with questions open says so in one line and names wb 
     Standard Error Should Not Contain    in the file
     No Ref Should Be Under    refs/tags/watchbill/accept/
     Run Wb    accept    -v    ${plan}
-    The Refusal Of Should Say    accept    ${plan} has 2 questions open.
+    The Refusal Of Should Say    accept    brakes has 2 questions open.
     Exit Status Should Be    1
     The Lines After The Refusal Should Be The Names    ${plan}.q1    ${plan}.q2
     Standard Error Should Not Contain    Which brake
@@ -117,7 +117,7 @@ wb accept of a plan's file whose answers are not folded in says so in one line a
     The Planner Asked Two Questions In The File Of The Plan    ${plan}
     The Person Answered Every Question Of The Plan    ${plan}
     Run Wb    accept    ${plan}
-    The Refusal Of Should Say    accept    the answers of ${plan} are not folded in yet. Nothing written. Fold them in with "wb start planner ${plan}".
+    The Refusal Of Should Say    accept    the answers of brakes are not folded in yet. Nothing written. Fold them in with "wb start planner brakes".
     Exit Status Should Be    1
     Standard Error Should Be One Line
     Standard Error Should Not Contain    Which brake
@@ -125,7 +125,7 @@ wb accept of a plan's file whose answers are not folded in says so in one line a
     Standard Error Should Not Contain    \\n
     No Ref Should Be Under    refs/tags/watchbill/accept/
     Run Wb    accept    -v    ${plan}
-    The Refusal Of Should Say    accept    the answers of ${plan} are not folded in yet.
+    The Refusal Of Should Say    accept    the answers of brakes are not folded in yet.
     Exit Status Should Be    1
     The Lines After The Refusal Should Be The Names    ${plan}.q1    ${plan}.q2
     Standard Error Should Not Contain    Which brake

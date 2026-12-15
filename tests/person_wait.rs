@@ -766,6 +766,24 @@ fn test_WB_STATUS_441_an_acceptance_that_does_not_count_leaves_the_wait() {
     assert!(bench.says_waits(&plan), "{}", bench.status(&[&plan]));
 }
 
+/// A tag in the folder of the plan's acceptances, signed by a key that may accept, whose message is not an acceptance
+/// `wb accept` wrote: it accepts nothing, and leaves the wait (the review of #830, f1).
+#[test]
+fn test_WB_STATUS_441_a_signed_tag_whose_message_is_no_acceptance_leaves_the_wait() {
+    let bench = bench();
+    let plan = bench.plan_after(&["tester"]);
+    bench.handed_to_a_person(&plan, "tester", "q1");
+    let tag = format!("watchbill/accept/{}/z", plan);
+    let target = format!("refs/watchbill/plans/{}", plan);
+
+    git(&bench.repo.path, &["tag", "-s", "-m", "anything", &tag, &target]);
+
+    assert_waits(&bench, &plan, "tester.q1");
+    let (status, out, err) = bench.start(&start_of("coder", &[]));
+    assert_eq!(status, 1, "{}{}", out, err);
+    assert!(err.contains("waits for you"), "{}{}", out, err);
+}
+
 /// Guard: a comment of the tracker that says `[accepted]` is a copy, and ends nothing.
 #[test]
 fn test_WB_STATUS_441_an_accepted_comment_of_the_tracker_does_not_end_the_wait() {

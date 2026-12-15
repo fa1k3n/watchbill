@@ -1580,48 +1580,6 @@ pub(crate) fn current_branch(root: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_string())
 }
 
-/// What must hold before the acceptance is written, when it is to be committed (#157): the checkout is on
-/// the branch of the plan, by the pattern `branch`, and the plan's file is committed in `HEAD` and the
-/// same in the working tree.
-pub(crate) fn ready_to_commit(root: &str, issue: &str) -> Result<(), NotReady> {
-    let pattern = crate::prompt::pattern_of(root, "branch")
-        .map_err(|why| NotReady::Fault(why.to_string().replace(&format!("{}/", root.trim_end_matches('/')), "")))?
-        .filter(|pattern| pattern.contains(PLAN_WORD))
-        .ok_or_else(|| {
-            NotReady::Fault(
-                "watchbill.yml has no pattern `branch` with {plan}, so the branch of the plan is not known."
-                    .to_string(),
-            )
-        })?;
-    let word = crate::plan::branch_word(root, issue);
-    let expected = pattern.replace(PLAN_WORD, &word);
-    match current_branch(root) {
-        Some(branch) if crate::status::is_of(&pattern, &word, &branch) => {}
-        Some(branch) => {
-            return Err(NotReady::Guard(format!(
-                "the checkout is on the branch {}, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
-                shown(&branch),
-                expected,
-                pattern
-            )))
-        }
-        None => {
-            return Err(NotReady::Guard(format!(
-                "the checkout is on no branch, not on the branch of the plan, {} (the pattern `branch`: {}). Switch to it first.",
-                expected, pattern
-            )))
-        }
-    }
-    Ok(())
-}
-
-/// Why `wb accept` of the work or `wb plan edit` cannot go on in this checkout: a fault, where it cannot be done here at
-/// all, or a guard, where the checkout is not on the plan's branch. Both are refused as a limit since #404.
-pub(crate) enum NotReady {
-    Fault(String),
-    Guard(String),
-}
-
 /// Refuses the key `breakdown` of `watchbill.yml` by name (#116). Until revision 0.0.8, `breakdown: none`
 /// let a project hand out roles with no plan's file (#97). Since then a role is handed out without one,
 /// and nothing reads the key. The line is named, with the words to remove it. `wb check` and `wb prompt`

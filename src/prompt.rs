@@ -702,7 +702,7 @@ fn change_branch(root: &str, change: &str) -> Result<String, String> {
 }
 
 /// The names of the local branches, from the refs of the repository: nothing is asked of the network.
-fn local_branches(root: &str) -> Result<Vec<String>, PromptError> {
+pub(crate) fn local_branches(root: &str) -> Result<Vec<String>, PromptError> {
     let run = crate::detect::git_output(&["-C", root, "for-each-ref", "--format=%(refname)", "refs/heads"], None);
     let Some(run) = run.filter(|run| run.status.success()) else {
         return refuse("the local branches cannot be read with git".to_string());

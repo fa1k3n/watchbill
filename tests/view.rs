@@ -9725,6 +9725,11 @@ fn test_WB_ANSWER_244_a_needs_person_is_a_signed_commit_on_the_job_s_ref_after_t
     );
     stamps_on_ref(&bench.repo.path, "54", &["[stamp] reviewer round 1"]);
     let out = text_of(&wb(&bench.repo.path, &["status", "54"], "").stdout);
+    assert!(
+        out.starts_with("Plans in the flow:\n\t54  reviewed, next: fixer round 1 (wb start fixer 54)  "),
+        "{}",
+        out
+    );
     assert!(!out.contains("needs a person"), "{}", out);
     assert!(!out.contains("waits for: person"), "{}", out);
     assert!(!out.contains("once a person has acted"), "{}", out);

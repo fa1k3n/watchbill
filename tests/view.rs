@@ -15924,7 +15924,7 @@ fn test_WB_BUILD_466_clean_that_brings_in_a_round_with_no_end_writes_its_end_bro
 }
 
 #[test]
-fn test_WB_BUILD_466_clean_n_says_the_end_it_would_write_and_writes_nothing() {
+fn test_WB_VIEW_427_clean_n_says_the_end_it_would_write_and_writes_nothing() {
     let bench = bench();
     let (_, view) = kept_with_no_end(&bench, "tester", Some(RAN));
     commit_in(&view, "tests/test_brake.c", "int first;\n", "First test");
@@ -16049,7 +16049,7 @@ fn let_origin_take(bench: &Bench) {
 }
 
 #[test]
-fn test_WB_BUILD_467_the_take_back_after_an_end_that_could_not_be_pushed_writes_brought_with_the_commits_taken() {
+fn test_WB_BUILD_516_the_take_back_after_an_end_that_could_not_be_pushed_writes_brought_with_the_commits_taken() {
     // The commits are in and the view is gone: the lines of the start say what was taken.
     for (outcome, first) in [
         (None, &["start", "tester", "54", "--take-back"][..]),
@@ -16084,7 +16084,7 @@ fn test_WB_BUILD_467_the_take_back_after_an_end_that_could_not_be_pushed_writes_
 }
 
 #[test]
-fn test_WB_BUILD_467_the_take_back_of_an_empty_view_whose_commits_were_taken_before_writes_brought() {
+fn test_WB_BUILD_516_the_take_back_of_an_empty_view_whose_commits_were_taken_before_writes_brought() {
     let bench = bench();
     let (stamp, view) = kept_with_no_end(&bench, "tester", None);
     two_tests_in(&view);
@@ -16112,7 +16112,7 @@ fn test_WB_BUILD_467_the_take_back_of_an_empty_view_whose_commits_were_taken_bef
 }
 
 #[test]
-fn test_WB_BUILD_467_the_take_back_after_the_planner_s_file_came_onto_the_plan_s_ref_writes_brought() {
+fn test_WB_BUILD_516_the_take_back_after_the_planner_s_file_came_onto_the_plan_s_ref_writes_brought() {
     let bench = bench();
     let (stamp, view) = kept_with_no_end(&bench, "planner", None);
     let head = bench.head();
@@ -16133,8 +16133,9 @@ fn test_WB_BUILD_467_the_take_back_after_the_planner_s_file_came_onto_the_plan_s
 }
 
 #[test]
-fn test_WB_BUILD_467_commits_taken_that_the_branch_no_longer_holds_are_not_named_as_brought() {
-    // The branch was set back after the take-back: the work is not in the plan, and the view is gone (WB-BUILD-426).
+fn test_WB_BUILD_516_commits_taken_that_the_branch_no_longer_holds_are_not_named_as_brought() {
+    // The branch was set back after the take-back: the work is not in the plan, and the view is gone. That is said
+    // before the end is written.
     let bench = bench();
     let (stamp, view) = kept_with_no_end(&bench, "tester", None);
     two_tests_in(&view);
@@ -16154,10 +16155,13 @@ fn test_WB_BUILD_467_commits_taken_that_the_branch_no_longer_holds_are_not_named
     let message = message_of(&bench, &ends[0]);
     assert_eq!(values_of(&message, "end"), ["interrupted"], "{}", message);
     assert!(values_of(&message, "taken back").is_empty(), "{}", message);
+    let lost = err.find("name 2 commits taken back that plan-54 does not hold");
+    let wrote = err.find("wrote the end of the session");
+    assert!(lost.is_some() && lost < wrote, "{}", err);
 }
 
 #[test]
-fn test_WB_BUILD_467_where_the_branch_lost_one_of_the_commits_taken_the_end_names_the_others_and_no_branch() {
+fn test_WB_BUILD_516_where_the_branch_lost_one_of_the_commits_taken_the_end_names_the_others_and_no_branch() {
     // The tester's commits are then not known, and a coder is refused (WB-VIEW-246). A subject that ends with the words
     // of the line `take-back` is a subject.
     let bench = bench();
@@ -16189,8 +16193,8 @@ fn test_WB_BUILD_467_where_the_branch_lost_one_of_the_commits_taken_the_end_name
 }
 
 #[test]
-fn test_WB_BUILD_466_no_end_goes_over_a_questions_commit_left_to_push_by_hand_until_it_is_pushed() {
-    if !sandbox("test_WB_BUILD_466") {
+fn test_WB_BUILD_517_no_end_goes_over_a_questions_commit_left_to_push_by_hand_until_it_is_pushed() {
+    if !sandbox("test_WB_BUILD_517") {
         return;
     }
     for args in [&["start", "tester", "54", "--take-back"][..], &["clean"][..]] {
@@ -16259,4 +16263,149 @@ fn test_WB_BUILD_466_no_end_goes_over_a_questions_commit_left_to_push_by_hand_un
             message
         );
     }
+}
+
+// ---- #751, the first review of the pull request ----
+
+#[test]
+fn test_WB_BUILD_516_where_the_branch_is_not_in_this_repository_no_end_is_written_and_a_limit_says_why() {
+    // As after a merge that deleted it: whether the plan holds the work cannot be told, and an end is written once.
+    for outcome in [None, Some(RAN)] {
+        let bench = bench();
+        let (stamp, view) = kept_with_no_end(&bench, "tester", outcome);
+        two_tests_in(&view);
+        let before = bench.head();
+        refuse_ends_at_origin(&bench);
+        let run = take_back(&bench, &[]);
+        assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+        let_origin_take(&bench);
+        let tip = bench.head();
+        git(&bench.repo.path, &["checkout", "-q", "--detach"]);
+        git(&bench.repo.path, &["branch", "-q", "-D", "plan-54"]);
+
+        let run = take_back(&bench, &[]);
+
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(1), "{:?}: {}", outcome, err);
+        assert!(ends_of(&bench, &stamp).is_empty(), "{:?}: {}", outcome, err);
+        assert!(
+            err.lines().any(|line| line.contains("limit: ")
+                && line.contains("the end of the session is not recorded")
+                && line.contains("plan-54 is not in this repository")),
+            "{:?}: {}",
+            outcome,
+            err
+        );
+
+        // With the branch back, the next one writes the end.
+        git(&bench.repo.path, &["branch", "-q", "plan-54", &tip]);
+        let run = take_back(&bench, &[]);
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(0), "{:?}: {}", outcome, err);
+        let message = ended_brought(&bench, &stamp, &err);
+        assert_eq!(
+            values_of(&message, "taken back"),
+            commits_after(&bench, &before),
+            "{}",
+            message
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_516_a_commit_that_two_take_backs_at_once_both_wrote_down_is_named_once() {
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    two_tests_in(&view);
+    let head = bench.head();
+    refuse_ends_at_origin(&bench);
+    let run = take_back(&bench, &[]);
+    assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
+    let_origin_take(&bench);
+    // The other take-back appended the same lines.
+    let session = bench.below("sessions").last().unwrap().clone();
+    let back = read(&session.join("back"));
+    fs::write(session.join("back"), format!("{}{}", back, back)).unwrap();
+
+    let run = take_back(&bench, &[]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    let message = ended_brought(&bench, &stamp, &err);
+    assert_eq!(
+        values_of(&message, "taken back"),
+        commits_after(&bench, &head),
+        "{}",
+        message
+    );
+}
+
+#[test]
+fn test_WB_BUILD_466_where_the_lines_of_the_take_back_are_not_written_the_end_names_no_branch_and_no_head() {
+    // The end of the session itself brought the first commit in, and its lines alone say so. The lines of this take-back
+    // cannot be written, so the end cannot say that it names all: the tester's commits are not known (WB-VIEW-246).
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", Some(RAN));
+    commit_in(&view, "tests/test_brake.c", "int first;\n", "First test");
+    let from = git_text_in(&view, &["rev-parse", "HEAD"]).trim().to_string();
+    commit_in(&bench.repo.path, "tests/test_brake.c", "int first;\n", "First test");
+    let first = bench.head();
+    let session = bench.below("sessions").last().unwrap().clone();
+    fs::write(
+        session.join("back"),
+        format!(
+            "taken: {} First test\ntook: {} {}\nview: kept {}\n",
+            first,
+            from,
+            first,
+            view.display()
+        ),
+    )
+    .unwrap();
+    commit_in(&view, "src/new.c", "int second;\n", "Second test");
+    // The file that `back` is written through is in the way.
+    fs::create_dir(session.join("back.new")).unwrap();
+
+    let run = take_back(&bench, &[]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert!(
+        err.contains("the lines of this take-back could not be written"),
+        "{}",
+        err
+    );
+    assert!(!view.exists(), "{}", err);
+    let message = ended_brought(&bench, &stamp, &err);
+    assert_eq!(values_of(&message, "taken back"), [bench.head()], "{}", message);
+    assert!(
+        values_of(&message, "branch").is_empty() && values_of(&message, "head").is_empty(),
+        "{}",
+        message
+    );
+}
+
+#[test]
+fn test_WB_BUILD_516_a_planner_s_file_that_is_the_plan_s_already_is_not_brought() {
+    // The second commit undoes the first: nothing is written on the plan's ref but the end.
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "planner", None);
+    let held = file_of_ref(&bench, "54").expect("the plan's file is on its ref");
+    commit_in(&view, ".watchbill/plans/54.yml", "issue: '54'\n", "The file again");
+    commit_in(&view, ".watchbill/plans/54.yml", &held, "As it was");
+
+    let run = bench.start(&["start", "planner", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    let tip = plan_tip(&bench).unwrap();
+    assert_eq!(
+        bench.git_text(&["rev-parse", &format!("{}^1", tip)]).trim(),
+        stamp,
+        "{}",
+        err
+    );
+    ended_interrupted(&bench, &tip, &stamp, &err);
+    let session = bench.below("sessions").last().unwrap().clone();
+    assert!(!read(&session.join("back")).contains("file: taken"), "{}", err);
 }

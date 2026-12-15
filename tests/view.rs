@@ -15753,3 +15753,284 @@ fn test_WB_BUILD_445_start_fixer_where_no_reviewer_s_comment_of_the_round_is_on_
         assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
     }
 }
+
+// ---- WB-BUILD-466, WB-BUILD-467 (#751): the take-back that brings a round's work in writes the round's end ----
+
+/// The last stamp of 54 with no end, of round 1 of `role`, and its start on this machine with its view kept, with no
+/// commit yet: cut off, or, where `outcome` is `RAN`, ended with its end not recorded. Gives the stamp's commit and the
+/// view.
+fn kept_with_no_end(bench: &Bench, role: &str, outcome: Option<&str>) -> (String, PathBuf) {
+    let view = view_line_of(bench, role, "54");
+    let first = format!("[stamp] {} round 1\nview: {}\ntime: 2026-12-09T05:53:00Z", role, view);
+    stamps_on_ref(&bench.repo.path, "54", &[&first]);
+    let stamp = plan_tip(bench).expect("the stamp is on the plan's ref");
+    let message = message_of(bench, &stamp);
+    let cut_off = format!("outcome: running\npid: {}\nsince: 1765259580\n", gone_pid());
+    let (folder, session) = keep(
+        bench,
+        &Keep {
+            session: &format!("2026-12-09T055100Z-{}-54", role),
+            role,
+            round: 1,
+            commits: &[],
+            uncommitted: &[],
+            outcome: outcome.unwrap_or(&cut_off),
+        },
+    );
+    fs::write(session.join("stamp"), message).unwrap();
+    (stamp, folder)
+}
+
+/// Two commits of the tester in a kept view, each in a path its plan's file allows.
+fn two_tests_in(view: &Path) {
+    commit_in(view, "tests/test_brake.c", "int first;\n", "First test");
+    commit_in(view, "src/new.c", "int second;\n", "Second test");
+}
+
+/// The commits `[end] <stamp>` on the plan's ref of 54.
+fn ends_of(bench: &Bench, stamp: &str) -> Vec<String> {
+    let grep = format!("--grep=^\\[end\\] {}", stamp);
+    bench
+        .git_text(&["log", "--format=%H", &grep, "refs/watchbill/plans/54"])
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+/// The end of `stamp` is the tip of the plan's ref of 54, the only one, pushed, and says `brought`: its message.
+fn ended_brought(bench: &Bench, stamp: &str, err: &str) -> String {
+    let ends = ends_of(bench, stamp);
+    assert_eq!(ends.len(), 1, "one end of the round: {:?}\n{}", ends, err);
+    assert_eq!(plan_tip(bench).as_ref(), ends.first(), "{}", err);
+    assert_eq!(pushed_plan_tip(bench).as_ref(), ends.first(), "not pushed: {}", err);
+    let message = message_of(bench, &ends[0]);
+    assert_eq!(values_of(&message, "end"), ["brought"], "{}\n{}", message, err);
+    message
+}
+
+#[test]
+fn test_WB_BUILD_466_one_take_back_of_a_round_cut_off_here_brings_its_commits_and_writes_the_end_brought() {
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    two_tests_in(&view);
+    let head = bench.head();
+
+    let run = take_back(&bench, &[]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    assert_eq!(subjects(&bench, 2), ["Second test", "First test"], "{}", err);
+    assert!(!view.exists(), "{}", err);
+    let message = ended_brought(&bench, &stamp, &err);
+    assert!(err.contains("wrote the end of the session"), "{}", err);
+    // As the end of a session: the branch and its head, and each commit taken back by its hash on the branch, oldest
+    // first. How long a round cut off ran is not known: no line `seconds:`.
+    assert_eq!(values_of(&message, "branch"), ["plan-54"], "{}", message);
+    assert_eq!(values_of(&message, "head"), [bench.head()], "{}", message);
+    assert_eq!(
+        values_of(&message, "taken back"),
+        commits_after(&bench, &head),
+        "{}",
+        message
+    );
+    assert!(values_of(&message, "seconds").is_empty(), "{}", message);
+
+    // No second take-back is needed, and one more writes no second end.
+    let run = take_back(&bench, &[]);
+    ended_brought(&bench, &stamp, &text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_BUILD_466_after_one_take_back_of_the_tester_s_round_the_coder_is_started_at_once() {
+    // The end says `brought`, and has no line `seconds:`: the round no longer holds the plan (WB-BUILD-425), and the
+    // tester's commits are known from it (WB-VIEW-246).
+    let bench = bench();
+    let (_, view) = kept_with_no_end(&bench, "tester", None);
+    two_tests_in(&view);
+    let sandbox = pass_through(&bench);
+    let run = take_back(&bench, &[]);
+    assert_eq!(code(&run), Some(0), "{}", text_of(&run.stderr));
+
+    let run = bench.start_by(&sandbox, &["start", "coder", "54"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), err);
+    assert!(bench.started(), "{}", err);
+}
+
+#[test]
+fn test_WB_BUILD_466_a_take_back_that_leaves_the_view_kept_ends_the_round_brought_with_no_branch_and_no_head() {
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    commit_in(&view, "tests/test_brake.c", "int first;\n", "First test");
+    // Outside `changes` of the plan's file: it is refused, and the view is kept.
+    commit_in(&view, "outside.txt", "out\n", "Outside");
+
+    let run = take_back(&bench, &[]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert_eq!(subjects(&bench, 1), ["First test"], "{}", err);
+    assert!(view.exists(), "{}", err);
+    let message = ended_brought(&bench, &stamp, &err);
+    assert_eq!(values_of(&message, "taken back"), [bench.head()], "{}", message);
+    assert!(
+        values_of(&message, "branch").is_empty() && values_of(&message, "head").is_empty(),
+        "{}",
+        message
+    );
+}
+
+#[test]
+fn test_WB_BUILD_466_a_take_back_of_the_planner_s_file_onto_the_plan_s_ref_writes_the_end_brought() {
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "planner", None);
+    let head = bench.head();
+    commit_in(&view, ".watchbill/plans/54.yml", "issue: '54'\n", "The file again");
+
+    let run = bench.start(&["start", "planner", "54", "--take-back"]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(0), "{}", err);
+    planner_file_on_ref(&bench, "54", &head, "issue: '54'\n");
+    let message = ended_brought(&bench, &stamp, &err);
+    // Nothing of the planner goes on the branch, so no commit is named as taken back.
+    assert!(values_of(&message, "taken back").is_empty(), "{}", message);
+}
+
+#[test]
+fn test_WB_BUILD_466_clean_that_brings_in_a_round_with_no_end_writes_its_end_brought() {
+    // Its session ended, and its end could not be recorded then. (A view cut off is kept by `wb clean`: WB-VIEW-132.)
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", Some(RAN));
+    two_tests_in(&view);
+    let head = bench.head();
+
+    let run = wb_state(&bench, &["clean"]);
+
+    let (out, err) = (text_of(&run.stdout), text_of(&run.stderr));
+    assert_eq!(code(&run), Some(0), "{}{}", out, err);
+    assert!(out.contains("Brought in 2 commits from "), "{}{}", out, err);
+    let message = ended_brought(&bench, &stamp, &err);
+    assert_eq!(values_of(&message, "branch"), ["plan-54"], "{}", message);
+    assert_eq!(
+        values_of(&message, "taken back"),
+        commits_after(&bench, &head),
+        "{}",
+        message
+    );
+    // What `wb clean` says of it is in its own words (WB-VIEW-354).
+    says_no_take_back(&format!("{}{}", out, err));
+}
+
+#[test]
+fn test_WB_BUILD_466_clean_n_says_the_end_it_would_write_and_writes_nothing() {
+    let bench = bench();
+    let (_, view) = kept_with_no_end(&bench, "tester", Some(RAN));
+    commit_in(&view, "tests/test_brake.c", "int first;\n", "First test");
+    let refs = bench.git_text(&["for-each-ref"]);
+    let pushed = pushed_plan_tip(&bench);
+
+    let run = wb_state(&bench, &["clean", "-n"]);
+
+    let out = text_of(&run.stdout);
+    assert_eq!(code(&run), Some(0), "{}{}", out, text_of(&run.stderr));
+    assert_eq!(bench.git_text(&["for-each-ref"]), refs);
+    assert_eq!(pushed_plan_tip(&bench), pushed);
+    assert!(view.exists());
+    assert!(
+        out.contains(&format!("Would bring in {}: 1 commit not taken\n", view.display())),
+        "{}",
+        out
+    );
+    assert!(
+        out.lines()
+            .any(|line| line.starts_with("Would ") && line.contains("tester round 1") && line.contains("brought")),
+        "the end is not said: {}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_BUILD_466_where_the_end_cannot_be_pushed_the_commits_stay_and_a_limit_says_it_is_not_recorded() {
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    two_tests_in(&view);
+    let hook = Path::new(&bare_of(&bench)).join("hooks/pre-receive");
+    script(&hook, "echo 'no end here' >&2\nexit 1\n");
+    let pushed = pushed_plan_tip(&bench);
+
+    let run = take_back(&bench, &[]);
+
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert_eq!(subjects(&bench, 2), ["Second test", "First test"], "{}", err);
+    assert!(
+        err.lines()
+            .any(|line| line.contains("limit: ") && line.contains("the end of the session is not recorded")),
+        "{}",
+        err
+    );
+    assert_eq!(pushed_plan_tip(&bench), pushed, "{}", err);
+    assert!(
+        !err.contains("recorded as brought"),
+        "the end of {} is said as recorded: {}",
+        stamp,
+        err
+    );
+}
+
+#[test]
+fn test_WB_BUILD_466_no_end_is_written_where_the_round_has_one_or_the_view_is_of_another_stamp() {
+    // A guard: it holds before the change too, as no take-back with commits writes an end.
+    for (case, args) in [
+        ("ended", &["start", "tester", "54", "--take-back"][..]),
+        ("ended", &["clean"][..]),
+        ("another", &["start", "tester", "54", "--take-back"][..]),
+        ("another", &["clean"][..]),
+    ] {
+        let bench = bench();
+        let (stamp, view) = kept_with_no_end(&bench, "tester", Some(RAN));
+        commit_in(&view, "tests/test_brake.c", "int first;\n", "First test");
+        end_with(&bench, &stamp, "end: failed\nseconds: 5\n");
+        if case == "another" {
+            // The round 2 has no end, and no start of it is here: it may run on another machine.
+            last_stamp_with_no_end(&bench, 2);
+        }
+        let tip = plan_tip(&bench);
+
+        let run = wb_state(&bench, args);
+
+        let err = text_of(&run.stderr);
+        assert_eq!(code(&run), Some(0), "{} {:?}: {}", case, args, err);
+        assert_eq!(subjects(&bench, 1), ["First test"], "{} {:?}: {}", case, args, err);
+        assert_eq!(plan_tip(&bench), tip, "{} {:?}: {}", case, args, err);
+    }
+}
+
+#[test]
+fn test_WB_BUILD_466_no_end_is_written_where_nothing_is_brought_or_the_session_still_runs_here() {
+    // A guard: it holds before the change too.
+    let bench = bench();
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    commit_in(&view, "outside.txt", "out\n", "Outside");
+    let head = bench.head();
+    let run = take_back(&bench, &[]);
+    let err = text_of(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", err);
+    assert_eq!(bench.head(), head, "{}", err);
+    assert_eq!(plan_tip(&bench), Some(stamp), "{}", err);
+
+    let bench = self::bench();
+    let bin = folder_named("bin");
+    let (stamp, view) = kept_with_no_end(&bench, "tester", None);
+    commit_in(&view, "tests/test_brake.c", "int first;\n", "First test");
+    let session = "2026-12-09T055100Z-tester-54";
+    let (_running, _) = runs_here(&bench, &bin, session, &message_of(&bench, &stamp));
+    for args in [&["start", "tester", "54", "--take-back"][..], &["clean"][..]] {
+        let run = wb_state(&bench, args);
+        let err = text_of(&run.stderr);
+        assert_eq!(plan_tip(&bench).as_ref(), Some(&stamp), "{:?}: {}", args, err);
+        assert!(view.exists(), "{:?}: {}", args, err);
+    }
+}

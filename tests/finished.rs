@@ -163,7 +163,7 @@ fn test_WB_TASK_43_accept_says_first_that_it_accepts_the_work_and_which_roles_di
     let folder = set_up();
     job(&folder.path, &BUILT);
     let before = head(&folder.path);
-    let run = wb(&folder.path, &["accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
     assert_eq!(
@@ -213,7 +213,7 @@ fn test_WB_TASK_43_with_every_role_run_the_words_name_no_role_left_out() {
         ],
     );
     let before = head(&folder.path);
-    let run = wb(&folder.path, &["accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert_eq!(
         out_of(&run).lines().next().unwrap(),
@@ -413,7 +413,7 @@ fn test_WB_BUILD_392_with_main_checked_out_the_work_of_the_plan_s_branch_is_acce
     let checkout = checkout_of(&folder.path);
     let branches = git_text(&folder.path, &["for-each-ref", "refs/heads"]);
 
-    let run = wb(&folder.path, &["accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}{}", out_of(&run), err_of(&run));
     let record = record(&folder.path).unwrap_or_else(|| panic!("no record: {}", err_of(&run)));
@@ -501,7 +501,7 @@ fn test_WB_BUILD_392_a_plan_s_branch_only_at_origin_is_not_accepted_as_a_local_b
     git(&folder.path, &["branch", "-q", "-D", "plan-54-work"]);
     let before = snapshot(&folder.path);
 
-    for words in [&["accept", "54", "--no-commit"][..], &["accept", "54"][..]] {
+    for words in [&["accept", "-v", "54", "--no-commit"][..], &["accept", "-v", "54"][..]] {
         let run = wb(&folder.path, words, "");
 
         assert_eq!(code(&run), Some(1), "{:?}: {}", words, out_of(&run));
@@ -605,7 +605,7 @@ fn test_WB_TASK_76_wb_accept_of_a_file_not_accepted_with_no_plan_accepts_the_fil
     git(&folder.path, &["checkout", "-q", "-b", "plan-54-work"]);
     file_on_ref(&folder.path, "54", &BARE_ISSUE.replace("{issue}", "54"));
     // Since #365 `wb accept` accepts what waits: here the plan's file, as `wb plan accept` did, and says so first.
-    let run = wb(&folder.path, &["accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
         out_of(&run).starts_with("wb accept: accepting the plan's file of 54.\n"),
@@ -1400,7 +1400,7 @@ fn test_WB_TASK_254_new_work_on_a_branch_of_the_issue_after_the_record_was_merge
 fn test_WB_TASK_43_quiet_leaves_out_the_lines_that_confirm_and_n_is_no_commit() {
     let folder = set_up();
     job(&folder.path, &BUILT);
-    let run = wb(&folder.path, &["accept", "-q", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "-q", "54"], "");
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
     assert!(out.starts_with("wb accept: accepting the work "), "{}", out);

@@ -6347,7 +6347,7 @@ fn test_WB_VIEW_73_the_planner_runs_in_a_view_of_every_file_of_head_with_no_hist
     let bench = on_99();
     bench.session("pwd > {log}/pwd\ngit ls-files > {log}/files\ngit rev-list --all --count > {log}/count\ngit remote > {log}/remotes\n");
 
-    let run = bench.start(&["start", "planner", "99"]);
+    let run = bench.start(&["start", "planner", "99", "-v"]);
 
     ok(&run);
     assert_eq!(bench.left("pwd").trim(), bench.root());
@@ -6614,7 +6614,7 @@ fn test_WB_VIEW_80_a_role_with_no_issue_s_file_runs_in_a_writable_view_of_every_
     let bench = on_99();
     bench.session("pwd > {log}/pwd\ngit ls-files > {log}/files\ngit rev-list --all --count > {log}/count\necho x > src/written.c && echo yes > {log}/written\n");
 
-    let run = bench.start(&["start", "coder", "99"]);
+    let run = bench.start(&["start", "coder", "99", "-v"]);
 
     ok(&run);
     assert_eq!(bench.left("pwd").trim(), bench.root());
@@ -6740,7 +6740,7 @@ fn test_WB_VIEW_84_before_a_view_of_the_whole_tree_starts_it_says_how_many_files
             .map(|line| line.split_whitespace().nth(3).unwrap().parse::<u64>().unwrap())
             .sum();
 
-        let run = bench.start(&["start", role, "99"]);
+        let run = bench.start(&["start", role, "99", "-v"]);
 
         ok(&run);
         let err = text_of(&run.stderr);
@@ -9557,7 +9557,7 @@ fn test_WB_PUSH_192_the_review_s_findings_are_posted_on_the_change_under_a_first
         0,
     );
 
-    let run = bench.start(&["start", "reviewer", "54"]);
+    let run = bench.start(&["start", "reviewer", "54", "-v"]);
 
     ok(&run);
     let posted = bench.left("posted-change-174");
@@ -10152,7 +10152,7 @@ fn test_WB_VIEW_149_the_stamp_the_lines_and_the_start_say_the_endpoints_the_sess
     let port = free_port();
     reaching(&bench, &format!("['127.0.0.1:{}', api.example.org:443]", port));
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     let posted = bench.posted();
@@ -10187,7 +10187,7 @@ fn test_WB_VIEW_149_a_runner_with_no_reach_is_said_to_reach_no_network() {
     }
     let bench = bench();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     assert!(bench.posted().contains("\nreach: none\n"), "{}", bench.posted());
@@ -10208,7 +10208,7 @@ fn test_WB_BUILD_196_a_runner_with_an_empty_reach_starts_and_the_start_says_it_r
     let bench = bench();
     assert!(read(&bench.organisation()).contains("    reach: []\n"));
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     assert!(bench.started(), "{:?}", bench.calls());
@@ -10324,7 +10324,7 @@ fn test_WB_VIEW_150_after_the_session_wb_says_how_many_connections_were_refused_
     )
     .unwrap();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     // A refusal does not change how the session ended.
     ok(&run);
@@ -10372,7 +10372,7 @@ fn test_WB_VIEW_376_the_last_lines_of_start_name_each_host_refused_with_its_coun
     )
     .unwrap();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     let err = text(&run.stderr);
@@ -14722,7 +14722,7 @@ fn test_WB_ANSWER_245_the_needs_person_of_a_review_of_a_change_with_no_plan_is_p
     let bench = bench();
     writing_session(&bench, "needs_person", PERSON_NEEDED, 1);
 
-    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+    let run = bench.start(&["start", "reviewer", "--change", "174", "-v"]);
 
     // Whatever the session ended with.
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
@@ -15752,4 +15752,128 @@ fn test_WB_BUILD_445_start_fixer_where_no_reviewer_s_comment_of_the_round_is_on_
         assert!(bench.started(), "{}: {}{}", what, text_of(&run.stdout), err);
         assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
     }
+}
+
+// ---- WB-CMD-404, 407 and 409 (#733): one line before the session, and the proxy's one line after it ----
+
+/// A session that asks the proxy for each of `places`, one connection to each, and ends with 0.
+fn asking_session(bench: &Bench, places: &[&str]) {
+    reaching(bench, &format!("['127.0.0.1:{}']", free_port()));
+    let asks: String = places
+        .iter()
+        .map(|place| {
+            format!(
+                "exec 3<>/dev/tcp/127.0.0.1/3128 && printf 'CONNECT {} HTTP/1.1\\r\\n\\r\\n' >&3 && read -r -t 15 status <&3; exec 3<&-\n",
+                place
+            )
+        })
+        .collect();
+    fs::write(
+        bench.at("session.sh"),
+        format!(
+            "#!/bin/bash\necho start >> {}/calls\n{}exit 0\n",
+            bench.log.path.display(),
+            asks
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn test_WB_CMD_407_the_connections_the_proxy_refused_are_one_line_and_the_hosts_are_in_wb_log() {
+    if !sandbox("test_WB_CMD_407") {
+        return;
+    }
+    for (places, said) in [
+        (
+            &["example.org:443", "example.net:443", "example.org:443"][..],
+            "wb start coder: the proxy refused 3 connections; see wb log 54",
+        ),
+        (
+            &["example.org:443"],
+            "wb start coder: the proxy refused 1 connection; see wb log 54",
+        ),
+    ] {
+        let bench = bench();
+        asking_session(&bench, places);
+
+        let run = bench.start(&["start", "coder", "54"]);
+
+        ok(&run);
+        let err = text(&run.stderr);
+        let lines: Vec<&str> = err.lines().filter(|line| line.contains("refused")).collect();
+        assert_eq!(lines, [said], "{}", err);
+        assert!(!err.contains("example."), "{}", err);
+        // What the line points to holds the hosts (WB-CMD-408).
+        let log = text(&wb(&bench.repo.path, &["log", "54"], "").stdout);
+        for place in places {
+            assert!(log.contains(&format!("      {}\n", place)), "{}: {}", place, log);
+        }
+    }
+}
+
+#[test]
+fn test_WB_CMD_407_of_a_change_with_no_plan_the_line_names_the_file_that_holds_the_hosts() {
+    if !sandbox("test_WB_CMD_407") {
+        return;
+    }
+    let bench = bench();
+    asking_session(&bench, &["example.org:443"]);
+
+    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    let lines: Vec<&str> = err.lines().filter(|line| line.contains("refused")).collect();
+    assert_eq!(
+        lines,
+        [format!(
+            "wb start reviewer: the proxy refused 1 connection; see {}",
+            bench.lines().join("refused").display()
+        )],
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_CMD_404_a_review_of_a_change_with_no_plan_names_the_change_and_says_its_posts_in_one_line_each() {
+    if !sandbox("test_WB_CMD_404") {
+        return;
+    }
+    let bench = bench();
+    writing_session(&bench, "needs_person", PERSON_NEEDED, 0);
+
+    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    let round: Vec<&str> = err.lines().filter(|line| line.contains(" round 1 of ")).collect();
+    assert_eq!(round.len(), 1, "{}", err);
+    assert!(
+        round[0].starts_with("wb start reviewer: round 1 of change 174, stand-in (")
+            && round[0].ends_with("), in a view"),
+        "{}",
+        err
+    );
+    // A change with no plan is seen whole, which is a fact for the person (WB-CMD-406).
+    assert_eq!(
+        err.lines()
+            .filter(|line| line.contains("there is no plan's file, so the session runs in a view of every file of "))
+            .count(),
+        1,
+        "{}",
+        err
+    );
+    let posted: Vec<&str> = err.lines().filter(|line| line.contains("posted ")).collect();
+    assert_eq!(
+        posted,
+        [
+            "wb start reviewer: posted [stamp] reviewer round 1 on change 174",
+            "wb start reviewer: posted [needs_person] 174.reviewer on change 174"
+        ],
+        "{}",
+        err
+    );
+    assert!(!err.contains("will post on"), "{}", err);
 }

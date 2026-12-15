@@ -744,7 +744,7 @@ fn test_WB_JOB_64_a_start_that_pushes_its_stamp_pushes_no_job_and_fetches_none()
 fn test_WB_BUILD_45_a_start_pushes_its_stamp_to_origin_before_the_session() {
     let bench = bench(false, true);
     let origin = bench._origin.as_ref().unwrap().path.clone();
-    let said = bench.start(&["tester", bench.id()]);
+    let said = bench.start(&["tester", bench.id(), "-v"]);
     ok(&said);
     // The plan's ref at origin is the local one: the stamp, and the end of the session after it (#366).
     assert_eq!(
@@ -771,7 +771,7 @@ fn test_WB_BUILD_45_a_start_pushes_its_stamp_to_origin_before_the_session() {
 #[test]
 fn test_WB_BUILD_46_with_no_remote_the_stamp_is_local_the_start_goes_on_and_says_so() {
     let bench = bench(false, false);
-    let said = bench.start(&["tester", bench.id()]);
+    let said = bench.start(&["tester", bench.id(), "-v"]);
     ok(&said);
     assert_eq!(bench.on_ref().len(), 1);
     assert!(

@@ -1428,3 +1428,40 @@ fn test_WB_STATUS_393_the_entry_of_a_stamp_started_unattended_says_started_unatt
     assert!(!entry.is_empty(), "{}", out);
     assert!(entry.iter().all(|line| !line.contains("unattended")), "{}", out);
 }
+
+// ---- WB-CMD-408 (#733): the hosts the proxy refused, from the signed end ----
+
+#[test]
+fn test_WB_CMD_408_log_names_each_host_the_proxy_refused_in_a_session_and_how_many_connections() {
+    for (count, said) in [
+        (3, "    Proxy refused: 3 connections\n"),
+        (1, "    Proxy refused: 1 connection\n"),
+    ] {
+        let folder = set_up();
+        stamps_on_ref(&folder.path, "12", &["[stamp] coder round 1"]);
+        let stamp = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/12"]);
+        let hosts = if count == 3 {
+            "refused to: example.org:443\nrefused to: example.net:443\n"
+        } else {
+            "refused to: example.org:443\n"
+        };
+        let end = format!(
+            "[end] {}\nend: completed\nseconds: 5\nrefused: {}\n{}",
+            stamp.trim(),
+            count,
+            hosts
+        );
+        stamps_on_ref(&folder.path, "12", &[&end]);
+
+        let run = wb(&folder.path, &["log", "12"], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        let out = text(&run.stdout);
+        let listed: String = hosts
+            .lines()
+            .map(|line| format!("      {}\n", line.trim_start_matches("refused to: ")))
+            .collect();
+        assert!(out.contains(&format!("{}{}", said, listed)), "{}", out);
+        assert_eq!(out.matches("Proxy refused:").count(), 1, "{}", out);
+    }
+}

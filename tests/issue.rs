@@ -1105,17 +1105,26 @@ fn accept_refused(folder: &Folder, args: &[&str]) -> String {
 fn open_line(plan: &str, n: usize) -> String {
     format!(
         "wb accept: limit: {0} has {1} question{2} open. Nothing written. Answer them with \"wb answer {0}\".\n",
-        plan,
+        said_name(plan),
         n,
         if n == 1 { "" } else { "s" }
     )
+}
+
+/// How a refusal names `plan` (WB-CMD-414): the plan of `brakes` by its name, not by its 40 hex digits.
+fn said_name(plan: &str) -> &str {
+    if plan.len() == 40 {
+        "brakes"
+    } else {
+        plan
+    }
 }
 
 /// The refusal of WB-TASK-264 of `plan`.
 fn unfolded_line(plan: &str) -> String {
     format!(
         "wb accept: limit: the answers of {0} are not folded in yet. Nothing written. Fold them in with \"wb start planner {0}\".\n",
-        plan
+        said_name(plan)
     )
 }
 
@@ -1123,7 +1132,7 @@ fn unfolded_line(plan: &str) -> String {
 fn plan_again_line(plan: &str, n: usize) -> String {
     format!(
         "wb accept: limit: the plan's file of {0} holds {1} question{2} and none is open. Nothing written. Plan again with \"wb start planner {0}\".\n",
-        plan,
+        said_name(plan),
         n,
         if n == 1 { "" } else { "s" }
     )
@@ -1345,7 +1354,12 @@ fn test_WB_TASK_266_v_adds_nothing_else_to_the_output() {
     let plain = wb(&folder.path, &["accept", &plan], "");
     let verbose = wb(&folder.path, &["accept", "-v", &plan], "");
 
-    assert_eq!(text(&verbose.stdout), text(&plain.stdout));
+    // What it accepts is said with `-v` alone (WB-CMD-412, WB-CMD-413).
+    assert_eq!(text(&plain.stdout), "");
+    assert_eq!(
+        text(&verbose.stdout),
+        format!("wb accept: accepting the plan's file of {}.\n", &plan[..12])
+    );
     assert_eq!(
         text(&verbose.stderr),
         format!("{}{}", text(&plain.stderr), names_lines(&plan, &["q1", "q2"]))

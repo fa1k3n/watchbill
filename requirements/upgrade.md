@@ -17,7 +17,7 @@ What `wb upgrade` writes to pin a repository to the installed revision.
 | WB-UPGRADE-11 | `wb upgrade` shall commit nothing, and say the command that commits its change. Issue: #174. | T | Verified |
 | WB-UPGRADE-12 | `wb upgrade` in a repository with no `watchbill.yml` shall end with 2, naming `wb init`. Issue: #174. | T | Implemented |
 | WB-UPGRADE-13 | `wb upgrade` shall add the pattern `issue_text` where `watchbill.yml` has none, as `wb init` writes it, and say so before it writes. Issue: #295. | T | Implemented |
-| WB-UPGRADE-14 | `wb upgrade` shall name each file under `.watchbill/issues/` and move none. Issue: #362. | T | Implemented |
+| WB-UPGRADE-14 | `wb upgrade` shall name each file under `.watchbill/issues/` and move none. Replaced by WB-CMD-418. Issue: #362. | T | Deprecated |
 | WB-UPGRADE-16 | `wb upgrade` shall add `.watchbill/plans/` to `.gitignore`, saying so first, and write over no line that is there. Issue: #404. | T | Implemented |
 | WB-UPGRADE-61 | `wb upgrade` shall add `tests: [tests]` to `watchbill.yml` where it has no `tests` and the branch holds a folder `tests/`, as `wb init` writes it, saying so first, and write over no line that is there. Issue: #789. | T | Draft |
 | WB-UPGRADE-62 | Where no line of `.watchbill/signers` on the default branch holds the role `unattended`, `wb upgrade` shall say that the role is there and no key holds it, with how to grant it as a hint in brackets, and write nothing for it: granting is a person's (the owner, 2026-12-14, q31 of #805). Issue: #789. | T | Draft |

@@ -52,6 +52,8 @@ struct Job {
     options: Vec<String>,
     condition: String,
     may_fail: bool,
+    /// Whether the job or the workflow has `defaults`: a folder or a shell for every step.
+    defaults: bool,
     steps: Vec<Step>,
 }
 
@@ -112,6 +114,7 @@ fn jobs(file: &str) -> Vec<Job> {
                 image,
                 condition: text(&job["if"]),
                 may_fail: may_fail(job),
+                defaults: [job, &whole].iter().any(|level| !level["defaults"].is_badvalue()),
                 steps: steps.collect(),
             });
         }
@@ -183,6 +186,12 @@ fn passes_a_failure(job: &Job, at: usize) -> Vec<String> {
     if !job.condition.is_empty() || !["", "steps.changed.outputs.build == 'yes'"].contains(&step.condition.as_str()) {
         faults.push(format!("{}: an `if` may leave the tests out", job.name));
     }
+    if job.defaults {
+        faults.push(format!(
+            "{}: `defaults` may run other tests, or drop the exit status",
+            job.name
+        ));
+    }
     faults
 }
 
@@ -236,6 +245,17 @@ fn test_WB_PKG_201_the_job_test_runs_the_whole_suite_on_both_images_with_bubblew
         }
     }
     none(faults);
+}
+
+#[test]
+fn test_WB_PKG_201_ci_runs_on_every_pull_request() {
+    let on = &workflow("ci.yml")["on"];
+    // A filter (`paths`, `branches`, `types`) is a value of the key: with none, the key is there and empty.
+    assert!(
+        on["pull_request"].is_null(),
+        "no `pull_request`, or one with a filter: {:?}",
+        on
+    );
 }
 
 #[test]
@@ -308,6 +328,34 @@ fn test_WB_PKG_202_no_workflow_gives_the_variable_another_value() {
     }
     assert!(!found.is_empty(), "no workflow sets {}", REQUIRE);
     assert!(found.iter().all(|value| value == "1"), "{:?}", found);
+}
+
+/// The lines of a file of `packaging/`, without the comments and the empty lines.
+fn packaging(name: &str) -> Vec<String> {
+    fs::read_to_string(root().join("packaging").join(name))
+        .unwrap()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn test_WB_PKG_202_the_build_of_the_rpm_runs_the_whole_suite_and_keeps_the_variable() {
+    let spec = packaging("watchbill.spec");
+    let check: Vec<&String> = spec
+        .iter()
+        .skip_while(|line| *line != "%check")
+        .skip(1)
+        .take_while(|line| *line != "%files")
+        .collect();
+    assert_eq!(check, ["%cargo_test"], "%check is not the whole suite and nothing more");
+    for line in packaging("rpm.sh") {
+        for word in [REQUIRE, "--nocheck"] {
+            assert!(!line.contains(word), "rpm.sh names {}: {}", word, line);
+        }
+    }
 }
 
 #[test]

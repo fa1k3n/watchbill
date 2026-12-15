@@ -1,7 +1,7 @@
 //! `wb status`: its command line, not the module `crate::status`.
 
 use super::color::{color_is_wanted, color_value};
-use super::shared::whole_plan_of;
+use super::shared::{a_name, whole_plan_of};
 use crate::init;
 use crate::issue;
 use crate::session_status;
@@ -93,7 +93,10 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
                 let Ok(value) = parser.value() else {
                     return used(err, "'--session' needs a hash".to_string());
                 };
-                let given = word(value.as_bytes());
+                let given = match a_name(word(value.as_bytes()), "--session") {
+                    Ok(given) => given,
+                    Err(why) => return used(err, why),
+                };
                 if !session_status::is_given_rightly(&given) {
                     return used(err, session_status::NEEDS.to_string());
                 }
@@ -103,7 +106,10 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
                 let Ok(value) = parser.value() else {
                     return used(err, "'--stage' needs a word".to_string());
                 };
-                let given = word(value.as_bytes());
+                let given = match a_name(word(value.as_bytes()), "--stage") {
+                    Ok(given) => given,
+                    Err(why) => return used(err, why),
+                };
                 match status::stage_word_of(&given) {
                     Some(word) => stage = Some(word),
                     None => {

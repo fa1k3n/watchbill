@@ -1,0 +1,16 @@
+[package]
+name = "complexity"
+# The measurement of the cyclomatic complexity of the status derivation, run by this repository's CI (#832). It is no
+# part of `wb`: no member of a workspace, `wb` does not depend on it, and the RPM does not carry it.
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+description = "The cyclomatic complexity of Rust files, for this repository's CI"
+license = "Apache-2.0"
+publish = false
+
+# No [dependencies]: the standard library alone.
+
+[[bin]]
+name = "complexity"
+path = "src/main.rs"

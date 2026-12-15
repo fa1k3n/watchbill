@@ -96,7 +96,8 @@ A person may check it out, to look at or change the work; only then are its loca
 - **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>] [-v]`** takes a text into the plan by an intake (#520), pushes the plan's ref to `origin`, and starts nothing.
   It is the only way a job is taken in (#655).
   It says first the plan and the job, then what it writes; the line `Wrote …` names the plan by its name and its first 12 hex digits, either of which a person copies to `wb start` (#766).
-  The hash of the job is printed only with `-v` (`--verbose`): it names no plan.
+  The hash of the job taken in is printed only with `-v` (`--verbose`): it names no plan.
+  Where nothing is taken in, the line that says why names the job by its hash with or without `-v`: the same text again from the same source at the same level, and a text that is a job of another plan.
   The text, its source and its level are read as [Taking a job in](#taking-a-job-in) says; `-n`, `-F -`, `-a` and a job named are used wrongly beside it (2), and so are a text with no `-b` and `wb plan` with no text.
   An intake is one signed commit on the plan's ref, whose tree holds what the tip held and the text at `jobs/<hash>`, whose message holds the line `job <hash>`, and ends with the trailers `Source:` (the `--source` address, or `none`), `Level:` and, for `--from`, `From: <adapter> <number>`.
   Its first line is `plan add <hash>`, the plan's whole hash.

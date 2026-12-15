@@ -39,8 +39,8 @@ pub(crate) fn whole_plan(values: &mut [(&'static str, String)], folder: Option<&
 }
 
 /// Why the word `plan`, as `whole_plan` left it, names no plan, as a limit says it (WB-BUILD-464, WB-BUILD-465), or why
-/// git could not be asked. `None` where the plan's ref is there, and where a check after this one ends with 2: outside a
-/// repository Watchbill is set up in, and for a word that is no plain name.
+/// git failed. `None` where git lists the plan's ref (one it passes over as broken is not listed), and where a check
+/// after this one ends with 2: outside a repository Watchbill is set up in, and for a word that is no plain name.
 pub(crate) fn no_plan_of(plan: Option<&str>, folder: Option<&Path>) -> Option<String> {
     let plan = plan.filter(|plan| crate::prompt::is_plain_name(plan))?;
     let root = match folder {

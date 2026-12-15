@@ -1401,7 +1401,7 @@ pub struct Intake {
     pub level: Option<String>,
     /// `--hash-only`, refused by name.
     pub hash_only: bool,
-    /// `-v`: the hash of the job is said (WB-JOB-304). `-q` leaves it out again, as `wb doctor -v -q` does its lines.
+    /// `-v`: the hash of the job taken in is said (WB-JOB-304). `-q` leaves it out again, as `wb doctor -v -q` does its lines.
     pub verbose: bool,
 }
 
@@ -1448,7 +1448,9 @@ fn intake_message(plan: Option<&str>, name: Option<&str>, hash: &str, took: &Too
 /// trailer `Name:`, and the plan's ref is named by its hash. The same text again, from another source or at another
 /// level, is a second intake of the same job: the plan's jobs stay, and the job's level is the most restrictive of its
 /// intakes; from the same source at the same level it writes nothing. It says first what it writes, and starts and pushes
-/// nothing. The hash of the job is said only with `-v`; the line of what was written names the plan (#766). 0 when it is taken in or nothing changes, 1 when it is refused, 2 where `--from` has no adapter.
+/// nothing. The hash of the job taken in is said only with `-v`; the line of what was written names the plan (#766).
+/// Where nothing is taken in, as the job is there already or is one of another plan, the line that says so names the job
+/// by its hash. 0 when it is taken in or nothing changes, 1 when it is refused, 2 where `--from` has no adapter.
 pub fn intake(
     root: &str,
     folder: &Path,
@@ -1749,8 +1751,9 @@ fn no_plan_said(word: &str, of: Option<(&str, &str)>) -> String {
 /// Why `wb start` refuses `word`, as `resolve` gave it back, as no plan (WB-BUILD-464): no ref under `PREFIX` is named
 /// by it. Where it is the hash of one job of a plan not removed, whole or a prefix of `SHORTEST` hex digits or more, the
 /// plan is named as `wb plan list` prints it (WB-BUILD-465). `Ok(None)` where the ref is there, of a removed plan and of
-/// an issue too; `Err` where git could not be read, which is never said as a plan that is not there. A branch with no
-/// ref makes no plan here, as it does for `no_plan`.
+/// an issue too; `Err`, with what git said, where git fails to list the refs. A loose ref that git passes over as broken
+/// is not listed, so it reads as a plan that is not there, as it does for `wb plan show`; the start is refused either
+/// way. A branch with no ref makes no plan here, as it does for `no_plan`.
 pub(crate) fn no_plan_to_start(root: &str, word: &str) -> Result<Option<String>, String> {
     if listing(root)?.refs.iter().any(|name| name == word) {
         return Ok(None);

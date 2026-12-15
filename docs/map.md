@@ -281,7 +281,7 @@ The tests that hold the repository's own files are in `tests/layout.rs` (this ma
 | `tests/issue_prompt.rs` | PROMPT, TASK |
 | `tests/issue.rs` | TASK, RES |
 | `tests/jobs.rs` | JOB, STATUS |
-| `tests/layout.rs` | CMD, REVERT |
+| `tests/layout.rs` | CMD, PUSH, REVERT |
 | `tests/log.rs` | STATUS |
 | `tests/manifest.rs` | REV |
 | `tests/manpages.rs` | CMD, PKG |

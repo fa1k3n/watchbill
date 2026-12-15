@@ -83,7 +83,8 @@ A person may check it out, to look at or change the work; only then are its loca
   Every command that takes a plan takes its whole hash, or a prefix of 7 hex digits or more that one ref under `refs/watchbill/plans/` alone has; a shorter prefix, or one two refs share, ends with 1 and names each.
   A plan's stamps, trailers and paths hold its hash: `plan: <hash>`, `.watchbill/plans/<hash>.yml`.
 - **The name** is `-b <name>` (`--name`, from `git checkout -b`, as the plan's branch is made from it).
-  It is written once, as the trailer `Name: <name>` of the plan's first commit, and names the plan to `wb plan -b` alone: any other command given the name ends with 1 as for no plan.
+  It is written once, as the trailer `Name: <name>` of the plan's first commit, and names the plan: a command that takes a plan takes its name, its whole hash, or a prefix of 7 hex digits or more that one plan alone has (#757).
+  `wb answer` and `wb accept` refuse a word that is no plan with 1 and write nothing: `there is no plan <word>. wb plan list lists the plans.` Where the word is the branch of a plan, as `plan-<name>`, the refusal names the plan (#818).
   The plan's branch is made from it once, through the pattern `branch` (`plan-<name>`); a plan with no name has its branch from its whole hash.
   A later `wb plan -b <name>` takes the text into the one plan whose first commit names it, after its own; where the first commits of two plans name it, it ends with 1 and names each by its hash.
   There is no ref of the name and no rename.
@@ -685,8 +686,8 @@ The planner runs `needs` itself before it commits the plan's file, so a list tha
 The exit status:
 
 - **0**: the file is accepted.
-- **1**: it is refused: no file, a fault of form, a question, an acceptance that is there, no git identity, a path of `changes` under `build_files`, a list that leaves out what a file needs to build, `needs` that ends with anything but 0, or a `watchbill.yml` the loader refuses.
-- **2**: `wb accept` was used wrongly (no plan, a word that is not known, a name that is not a plan), the folder is not in a git repository, or Watchbill is not set up.
+- **1**: it is refused: a word that is no plan here, no file, a fault of form, a question, an acceptance that is there, no git identity, a path of `changes` under `build_files`, a list that leaves out what a file needs to build, `needs` that ends with anything but 0, or a `watchbill.yml` the loader refuses.
+- **2**: `wb accept` was used wrongly (no plan, a word that is not known, a name that no plan can have), the folder is not in a git repository, or Watchbill is not set up.
 
 ## A plan is done
 

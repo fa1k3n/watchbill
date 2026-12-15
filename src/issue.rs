@@ -1187,8 +1187,8 @@ fn questions_refused(name: &str, root: &str, issue: &str, held: usize, verbose: 
 /// under the command `name`: 0 it is accepted,
 /// 1 it is refused, 2 Watchbill is not set up here. The plan's file is read from the plan's ref, and the acceptance is a
 /// signed tag on the commit of the ref that holds it (#404), said before it is made; nothing is written in the working
-/// tree or committed. With `commit` the `[accepted]` notice is posted; without it (`--no-commit`) it is not. With
-/// `verbose` (`-v`) a refusal of a file with questions is followed by the names of the questions it counts (#725).
+/// tree or committed. A word that is no plan is refused first (`plan::no_plan`, #818). With `commit`
+/// the `[accepted]` notice is posted; without it (`--no-commit`) it is not. With `verbose` (`-v`) a refusal of a file with questions is followed by the names of the questions it counts (#725).
 pub(crate) fn accept_as(
     name: &str,
     root: &str,
@@ -1216,6 +1216,17 @@ pub(crate) fn accept_as(
     if let Some(why) = old_place(base, issue) {
         return crate::refusal::limit(err, name, format_args!("{}. Nothing written.", why));
     }
+    // A word that is no plan is refused before anything is said to be accepted (#818).
+    if let Some(why) = crate::plan::no_plan(root, issue) {
+        return crate::refusal::limit(err, name, format_args!("{}", why));
+    }
+    let _ = writeln!(
+        out,
+        "{}: accepting the plan's file of {}.",
+        name,
+        crate::plan::shown(issue)
+    );
+    let _ = out.flush();
     // The plan's file lives on the plan's ref (#404): it is read there, whichever branch is checked out.
     let shown = shown_on_ref(issue);
     let (tip, bytes) = match on_ref(root, issue) {

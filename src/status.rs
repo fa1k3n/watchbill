@@ -496,9 +496,9 @@ struct Closed {
 }
 
 /// A branch or a remote branch: how it is read with `git show`, and the name it has.
-struct Branch {
+pub(crate) struct Branch {
     full: String,
-    name: String,
+    pub(crate) name: String,
 }
 
 /// Runs git in `root`, with no replace ref: the files, the acceptances and the commits an acceptance's tag is matched
@@ -512,8 +512,8 @@ pub(crate) fn git(root: &str, args: &[&str]) -> Option<Vec<u8>> {
 }
 
 /// The local branches and those of `origin`, local first.
-fn branches(root: &str) -> Vec<Branch> {
-    let Some(listed) = git(
+pub(crate) fn branches(root: &str) -> Vec<Branch> {
+    let Ok(listed) = crate::plan::git(
         root,
         &[
             "for-each-ref",
@@ -521,6 +521,7 @@ fn branches(root: &str) -> Vec<Branch> {
             "refs/heads",
             "refs/remotes/origin",
         ],
+        None,
     ) else {
         return Vec::new();
     };
@@ -2412,11 +2413,11 @@ pub(crate) fn read_only_as(name: &str, root: &str, err: &mut dyn Write) -> Resul
 
 /// Whether `name` is a plan here (#573): its ref is there (removed or not), or a branch of it by the pattern `branch`,
 /// here or at `origin`. An issue that the tracker knows and that has neither is no plan here, as git says of a branch
-/// it does not hold.
-fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
+/// it does not hold. `wb answer` and `wb accept` ask the same (`plan::no_plan`, #818).
+pub(crate) fn is_plan_here(root: &str, name: &str, pattern: &str, all: &[Branch]) -> bool {
     let full = crate::stamps::full(name);
-    git(root, &["for-each-ref", "--format=%(refname)", &full])
-        .is_some_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
+    crate::plan::git(root, &["for-each-ref", "--format=%(refname)", &full], None)
+        .is_ok_and(|listed| String::from_utf8_lossy(&listed).lines().any(|line| line == full))
         || all
             .iter()
             .any(|branch| is_of(pattern, &crate::plan::branch_word(root, name), &branch.name))

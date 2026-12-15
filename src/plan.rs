@@ -2342,7 +2342,77 @@ pub fn accept(
     }
 }
 
-/// `wb plan edit <name>`: opens the plan's plan's file in the editor git would use, and commits the edit alone.
+/// The plan's file of `plan` on each local branch of the plan, by the pattern `branch` (the one `wb init` writes where
+/// `watchbill.yml` has none), that holds one: the branch's name and the bytes. A plan begun before #404 has it there
+/// alone. A branch that a longer word of another plan, not removed, fits is that plan's. A branch only at `origin` is
+/// not read, as a planner round does not read it. `Err` where a file on one of them is larger than 1 MiB or cannot be
+/// read: it is never passed over for an older one.
+fn file_on_branches(root: &str, plan: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let pattern = crate::prompt::pattern_of(root, "branch")
+        .map_err(|why| crate::issue::from_root(root, &why.to_string()))?
+        .unwrap_or_else(|| crate::issue::DEFAULT_BRANCH.to_string());
+    let full = crate::stamps::full(plan);
+    if !pattern.contains(crate::issue::PLAN_WORD) {
+        return Err(format!(
+            "the plan's file of {} is not on {}, and the pattern `branch` of watchbill.yml has no {}, so the branch of the plan is not known",
+            shown(plan),
+            full,
+            crate::issue::PLAN_WORD
+        ));
+    }
+    let word = branch_word(root, plan);
+    let longer: Vec<String> = live_plans(root)?
+        .iter()
+        .map(|(other, _)| branch_word(root, other))
+        .filter(|other| other.len() > word.len())
+        .collect();
+    let (file, _) = files_of(plan);
+    let mut held = Vec::new();
+    for branch in crate::prompt::local_branches(root).map_err(|why| why.to_string())? {
+        if !crate::status::is_of(&pattern, &word, &branch)
+            || longer
+                .iter()
+                .any(|other| crate::status::is_of(&pattern, other, &branch))
+        {
+            continue;
+        }
+        let fault = |why: &str| {
+            format!(
+                "the plan's file of {} is not on {}, and the one on the branch {} {}: the planner writes it on the ref, with wb start planner {}",
+                shown(plan),
+                full,
+                crate::issue::shown(&branch),
+                why,
+                shown(plan)
+            )
+        };
+        let unread = || fault("cannot be read with git");
+        // The entry of the tree tells a branch that holds no file from one whose file git cannot read.
+        let commit = format!("refs/heads/{}", branch);
+        let entry = crate::signers::git(root, &["ls-tree", "-z", "--full-tree", &commit, "--", &file], None)
+            .map_err(|_| unread())?;
+        let entry = String::from_utf8_lossy(&entry);
+        let Some(blob) = entry
+            .split_once('\t')
+            .and_then(|(what, _)| what.split_once(" blob "))
+            .map(|(_, blob)| blob)
+        else {
+            continue;
+        };
+        // The size is checked before the file is read (the review of #548): one larger than 1 MiB is not read.
+        let bytes = match crate::issue::blob_within(root, blob) {
+            Ok(Some(bytes)) => bytes,
+            Err(crate::issue::Within::Larger) => return Err(fault("is larger than 1 MiB, and a plan's file is not")),
+            Ok(None) | Err(crate::issue::Within::Failed(_)) => return Err(unread()),
+        };
+        held.push((branch, bytes));
+    }
+    Ok(held)
+}
+
+/// `wb plan edit <name>`: opens the plan's file in the editor git would use, and commits the edit alone, on the plan's
+/// ref. Any branch may be checked out, or none: `HEAD`, the branches, the index and the working tree are left as they
+/// are (#797).
 pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     const COMMAND: &str = "wb plan edit";
     let limit = |err: &mut dyn Write, why: String| crate::refusal::limit(err, COMMAND, why);
@@ -2358,38 +2428,49 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         return limit(err, format!("{}. Nothing opened, nothing written.", why));
     }
     let (file, _) = files_of(name);
-    // The plan's file lives on the plan's ref (#404). A plan begun before has it on its branch alone: it is read from
-    // there once, and the edit goes on the ref.
+    // The plan's file lives on the plan's ref (#404), and is read there whatever branch is checked out (#797). A plan
+    // begun before has it on its branch alone: it is read from there once, and the edit goes on the ref.
     let full = crate::stamps::full(name);
     let on_ref = match crate::issue::on_ref(root, name) {
         Ok(found) => found.map(|(_, bytes)| bytes),
         Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
     };
-    let branch = crate::issue::current_branch(root).unwrap_or_default();
-    let from_branch = match &on_ref {
-        Some(_) => None,
-        // The size is checked before the branch's file is read (the review of #548): one larger than 1 MiB is not read.
-        None => crate::issue::blob_within(root, &format!("refs/heads/{}:{}", branch, file))
-            .ok()
-            .flatten(),
+    let (before, from_branch) = match on_ref {
+        Some(bytes) => (bytes, None),
+        None => {
+            let mut held = match file_on_branches(root, name) {
+                Ok(held) => held,
+                Err(why) => return limit(err, format!("{}. Nothing opened.", why)),
+            };
+            if held.len() > 1 {
+                let names: Vec<String> = held.iter().map(|(branch, _)| crate::issue::shown(branch)).collect();
+                return limit(
+                    err,
+                    format!(
+                        "the plan's file of {} is not on {}, and more than one local branch of the plan holds it: {}. wb does not choose one: the planner writes it on the ref, with wb start planner {}. Nothing opened.",
+                        shown(name),
+                        full,
+                        names.join(", "),
+                        shown(name)
+                    ),
+                );
+            }
+            match held.pop() {
+                Some((branch, bytes)) => (bytes, Some(crate::issue::shown(&branch))),
+                None => {
+                    return limit(
+                        err,
+                        format!(
+                            "the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.",
+                            shown(name),
+                            full,
+                            shown(name)
+                        ),
+                    )
+                }
+            }
+        }
     };
-    let Some(before) = on_ref.clone().or_else(|| from_branch.clone()) else {
-        return limit(
-            err,
-            format!(
-                "the plan's file of {} is not on {}: the planner writes it, with wb start planner {}. Nothing opened.",
-                shown(name),
-                full,
-                shown(name)
-            ),
-        );
-    };
-    // It is edited with the plan's branch checked out, as `wb accept` was before #404.
-    if let Err(crate::issue::NotReady::Fault(why) | crate::issue::NotReady::Guard(why)) =
-        crate::issue::ready_to_commit(root, name)
-    {
-        return limit(err, format!("{} Nothing opened, nothing written.", why.trim_end()));
-    }
     if let Some(why) = not_as_written(root, name) {
         return limit(err, format!("{}. Nothing opened, nothing written.", why));
     }
@@ -2415,7 +2496,9 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         "{}: opens the plan's file of {} from {} in {}.",
         COMMAND,
         shown(name),
-        full,
+        from_branch
+            .as_ref()
+            .map_or_else(|| full.clone(), |branch| format!("the branch {}", branch)),
         crate::issue::shown(&editor)
     );
     let _ = out.flush();
@@ -2491,7 +2574,7 @@ pub fn edit(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         Ok((commit, _)) => commit,
         Err(why) => return limit(err, format!("{}. Nothing committed.", why)),
     };
-    if from_branch.is_some() {
+    if let Some(branch) = &from_branch {
         let _ = writeln!(
             err,
             "{}: the plan's file of {} is now on {}; {} on {} is no longer read, and may be removed",

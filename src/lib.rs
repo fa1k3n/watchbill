@@ -277,9 +277,10 @@ pub const USAGE: &str = "usage:
             the acceptance's tag on the plan's ref voids it; a stamp that a
             [revert] took back counts for nothing. wb plan edit <plan> opens the
             plan's file in the editor git would use (GIT_EDITOR, core.editor,
-            VISUAL, EDITOR), with the plan's branch checked out, as a copy of the
+            VISUAL, EDITOR), whatever branch is checked out, as a copy of the
             file on the plan's ref, and commits it there as [edit] <plan>,
-            signed by the person with the role accept;
+            signed by the person with the role accept, leaving the branch and the
+            working tree as they were;
             where nothing changed it commits nothing, and where the editor fails,
             the file no longer holds its form or names another plan, it commits
             nothing, keeps the edited copy and says where. wb plan remove <plan> adds a commit with

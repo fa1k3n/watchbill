@@ -3734,7 +3734,8 @@ impl Bench {
 
     /// A planner round of `plan` whose session writes a plan's file with one question, which is then open.
     fn asked(&self, plan: &str) {
-        self.planner_writes(plan, &with_a_question(plan));
+        self.on_branch(plan);
+        self.planner_writes(plan, &with_a_question(&self.h(plan)));
         ok(&self.start(&["planner", plan]));
     }
 
@@ -4269,7 +4270,7 @@ fn refused_alone(bench: &Bench) -> String {
 fn test_WB_CMD_413_a_refused_accept_says_the_refusal_alone() {
     let bench = bench();
     bench.job("fixes", ONE);
-    bench.asked(&bench.h("fixes"));
+    bench.asked("fixes");
 
     let err = refused_alone(&bench);
 
@@ -4303,6 +4304,7 @@ fn with_setting(bench: &Bench, line: &str) {
 /// The plan `fixes` whose plan's file changes `src/brake.c`, written and waiting to be accepted.
 fn written_with_a_change(bench: &Bench) {
     bench.job("fixes", ONE);
+    bench.on_branch("fixes");
     let text = BARE_ISSUE.replace("{issue}", &bench.h("fixes"));
     bench.planner_writes("fixes", &text.replace("changes: []", "changes: ['src/brake.c']"));
     ok(&bench.start(&["planner", "fixes"]));

@@ -2402,8 +2402,9 @@ pub fn accept(
         Ok(name) => name,
         Err(why) => return crate::refusal::limit(err, ACCEPT, format_args!("{}. Nothing written.", why)),
     };
-    // Two plans of one name are each named by their hash, as the name names neither: that refusal comes below.
-    if is_hash(&name) && word_shared(root, &name).is_none() {
+    // Two plans of one name are each named by their hash, as the name names neither: that refusal comes below. A word that
+    // names no plan is said as it was given (WB-TASK-351).
+    if is_hash(&name) && tip_of(root, &format!("{}{}", PREFIX, name)).is_some() && word_shared(root, &name).is_none() {
         crate::refusal::name_plan(&name, &called(root, &name));
     }
     if verbose {

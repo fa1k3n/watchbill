@@ -3582,3 +3582,267 @@ fn test_WB_BUILD_446_a_refusal_of_the_filled_unattended_names_unattended_not_sta
     let run = bench.start(true, &["start", "planner", "54"]);
     ok(&run);
 }
+
+// ---- #766: a word that names no plan ----
+
+/// The text of the job of each test here.
+const JOB: &str = "The brakes hold the train on a slope of 4 %.\n";
+
+/// The refusal of WB-BUILD-464 after `limit: `: the words of `wb plan show` for a plan that is not there.
+fn no_plan(word: &str) -> String {
+    format!("there is no plan {}. wb plan list lists the plans.", word)
+}
+
+/// The refusal of WB-BUILD-465 after `limit: `, where the word is a job of the plan that `wb plan list` prints as `plan`.
+fn job_of_plan(word: &str, plan: &str) -> String {
+    format!(
+        "there is no plan {}; it is a job of plan {}. wb plan list lists the plans.",
+        word, plan
+    )
+}
+
+/// The hash git gives the text as a blob: the hash of the job of it.
+fn job_hash(bench: &Bench, job: &str) -> String {
+    let run = git_with(&bench.repo.path, &["hash-object", "--stdin"], &[], job.as_bytes());
+    assert!(run.status.success(), "{}", text(&run.stderr));
+    text(&run.stdout).trim().to_string()
+}
+
+/// A plan of one job whose first commit holds no name, as another clone could write it: `wb plan list` prints its first
+/// 12 hex digits. Its hash.
+fn plan_with_no_name(bench: &Bench, job: &str) -> String {
+    let path = &bench.repo.path;
+    let made = |args: &[&str], input: &str| -> String {
+        let run = git_with(path, args, &[], input.as_bytes());
+        assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+        text(&run.stdout).trim().to_string()
+    };
+    let hash = made(&["hash-object", "-w", "--stdin"], job);
+    let jobs = made(&["mktree"], &format!("100644 blob {}\t{}\n", hash, hash));
+    let tree = made(&["mktree"], &format!("040000 tree {}\tjobs\n", jobs));
+    let message = format!("plan add new\n\njob {}\n\nSource: none\nLevel: public\n", hash);
+    let plan = made(&["commit-tree", "-S", &tree, "-F", "-"], &message);
+    git(path, &["update-ref", &format!("refs/watchbill/plans/{}", plan), &plan]);
+    plan
+}
+
+/// What `wb plan list` prints, one plan to an item.
+fn listed_plans(bench: &Bench) -> Vec<String> {
+    let run = wb(&bench.repo.path, &["plan", "list"], "");
+    ok(&run);
+    text(&run.stdout).lines().map(str::to_string).collect()
+}
+
+/// Runs `wb start` with `args`, which must end with 1, run no pattern and no session, move no ref and write nothing in
+/// the state folder. What it said.
+fn ends_with_1_doing_nothing(bench: &Bench, args: &[&str]) -> Output {
+    let state = folder_named("state");
+    let refs = refs_of(bench);
+    let calls = bench.calls();
+    let run = start_at(bench, &state.path, true, args);
+    let said = format!("{:?}: {}{}", args, text(&run.stdout), text(&run.stderr));
+    assert_eq!(code(&run), Some(1), "{}", said);
+    assert_eq!(bench.calls(), calls, "a pattern was run: {}", said);
+    assert_eq!(refs_of(bench), refs, "a ref was written: {}", said);
+    assert_eq!(
+        everything(&state.path),
+        Vec::<PathBuf>::new(),
+        "the state folder was written: {}",
+        said
+    );
+    run
+}
+
+/// A start with `args` is refused with `why` as its one line, and does nothing.
+fn refused_as(bench: &Bench, args: &[&str], why: &str) {
+    let run = ends_with_1_doing_nothing(bench, args);
+    assert_eq!(text(&run.stdout), "", "{:?}", args);
+    assert_eq!(
+        text(&run.stderr),
+        format!("wb start {}: limit: {} Nothing written.\n", args[1], why),
+        "{:?}",
+        args
+    );
+}
+
+/// The dry run with `args` lists `why` on a line `blocked: limit: ` and does nothing.
+fn blocked_as(bench: &Bench, args: &[&str], why: &str) {
+    let run = ends_with_1_doing_nothing(bench, args);
+    let out = text(&run.stdout);
+    let wanted = format!("blocked: limit: {}", why);
+    assert_eq!(
+        out.lines().filter(|line| line.starts_with(&wanted)).count(),
+        1,
+        "{:?}: {}{}",
+        args,
+        out,
+        text(&run.stderr)
+    );
+    assert!(!text(&run.stderr).contains("round 1"), "{}", text(&run.stderr));
+}
+
+/// The JSON form of the dry run with `args` holds `why` once, under the check `prompt`, and does nothing.
+fn blocked_in_json_as(bench: &Bench, args: &[&str], why: &str) {
+    let run = ends_with_1_doing_nothing(bench, args);
+    let out = text(&run.stdout);
+    let lines = json::lines(&out);
+    assert_eq!(lines.len(), 1, "{:?}: {}", args, out);
+    let found: Vec<&json::Json> = lines[0]
+        .at("blocked")
+        .as_array()
+        .expect("blocked is a list")
+        .iter()
+        .filter(|check| check.at("check").as_str() == Some("prompt"))
+        .collect();
+    assert_eq!(found.len(), 1, "{:?}: {}", args, out);
+    assert_eq!(found[0].at("refusal").as_str(), Some("limit"), "{}", out);
+    assert!(found[0].at("flag").is_null(), "{}", out);
+    let words = found[0].at("words").as_str().unwrap_or_default();
+    assert!(words.starts_with(why), "{:?}: {}", args, out);
+    assert!(lines[0].at("round").is_null(), "{}", out);
+}
+
+const EVERY_ROLE: [&str; 5] = ["planner", "tester", "coder", "reviewer", "fixer"];
+
+#[test]
+fn test_WB_BUILD_464_a_word_that_names_no_plan_is_refused_for_every_role_before_a_round_a_pattern_or_a_write() {
+    let bench = bench();
+    plan_named(&bench.repo.path, "fixed-round", JOB);
+    let whole = "179f74aab48a216ed43b7ef520123456789abcde";
+
+    for role in EVERY_ROLE {
+        // A name, what looks like a prefix of a hash, and the number of an issue, with its branch there or not.
+        for word in ["11-keys", "179f74aab48a", "179f74aab48a216ed43b7ef52", "54", "999999"] {
+            refused_as(&bench, &["start", role, word], &no_plan(word));
+        }
+        // A whole hash is shown by its first 12 hex digits, as `wb plan show` shows it.
+        refused_as(&bench, &["start", role, whole], &no_plan(&whole[..12]));
+    }
+    // The words are those of `wb plan show`.
+    let shown = wb(&bench.repo.path, &["plan", "show", "11-keys"], "");
+    assert_eq!(
+        text(&shown.stderr),
+        format!("wb plan show: limit: {} Nothing written.\n", no_plan("11-keys"))
+    );
+}
+
+#[test]
+fn test_WB_BUILD_464_a_word_that_names_no_plan_is_refused_in_every_form_of_wb_start() {
+    let bench = bench();
+
+    for role in ["planner", "coder"] {
+        for form in [
+            &["--prompt", "--runner", "stand-in"][..],
+            &["--stamp", "--runner", "stand-in"],
+            &["--parts", "--runner", "stand-in"],
+            &["--take-back"],
+            &["--unattended"],
+            &["--round", "2"],
+            &["--prompt", "--runner", "stand-in", "--round", "2"],
+        ] {
+            for word in ["11-keys", "54"] {
+                let mut args = vec!["start", role, word];
+                args.extend_from_slice(form);
+                refused_as(&bench, &args, &no_plan(word));
+            }
+        }
+        refused_as(&bench, &["start", role, "--plan", "11-keys"], &no_plan("11-keys"));
+    }
+}
+
+#[test]
+fn test_WB_BUILD_464_a_dry_run_lists_the_word_that_names_no_plan_as_blocked_and_runs_no_pattern() {
+    let bench = bench();
+
+    for role in EVERY_ROLE {
+        for word in ["11-keys", "179f74aab48a", "54"] {
+            blocked_as(&bench, &["start", role, word, "-n"], &no_plan(word));
+            blocked_as(&bench, &["start", role, word, "-n", "--unattended"], &no_plan(word));
+        }
+    }
+}
+
+#[test]
+fn test_WB_BUILD_464_the_json_form_says_the_word_that_names_no_plan_under_the_check_prompt() {
+    let bench = bench();
+
+    for role in EVERY_ROLE {
+        for word in ["11-keys", "54"] {
+            blocked_in_json_as(&bench, &["start", role, word, "-n", "--format", "json"], &no_plan(word));
+        }
+    }
+}
+
+#[test]
+fn test_WB_BUILD_464_a_plan_by_its_name_its_hash_or_a_prefix_of_7_still_starts() {
+    for by in ["name", "hash", "prefix"] {
+        let bench = bench();
+        let plan = plan_named(&bench.repo.path, "fixed-round", JOB);
+        let word = match by {
+            "name" => "fixed-round",
+            "hash" => &plan,
+            _ => &plan[..7],
+        };
+
+        let run = bench.start(true, &["start", "planner", word]);
+
+        ok(&run);
+        assert!(bench.started(), "by its {}: {:?}", by, bench.calls());
+    }
+}
+
+#[test]
+fn test_WB_BUILD_465_the_hash_of_a_job_or_a_prefix_of_7_names_the_plan_as_wb_plan_list_prints_it() {
+    let bench = bench();
+    plan_named(&bench.repo.path, "fixed-round", JOB);
+    let other = "The doors close before the train moves.\n";
+    let unnamed = plan_with_no_name(&bench, other);
+    let mut plans = vec!["fixed-round".to_string(), unnamed[..12].to_string()];
+    plans.sort();
+    assert_eq!(listed_plans(&bench), plans);
+
+    for (text, plan) in [(JOB, "fixed-round"), (other, &unnamed[..12])] {
+        let job = job_hash(&bench, text);
+        for role in EVERY_ROLE {
+            for digits in [7, 12, 25] {
+                refused_as(
+                    &bench,
+                    &["start", role, &job[..digits]],
+                    &job_of_plan(&job[..digits], plan),
+                );
+            }
+            refused_as(&bench, &["start", role, &job], &job_of_plan(&job[..12], plan));
+        }
+        refused_as(
+            &bench,
+            &["start", "coder", &job[..12], "--prompt"],
+            &job_of_plan(&job[..12], plan),
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_465_a_prefix_of_a_job_shorter_than_7_hex_digits_names_no_plan_in_the_refusal() {
+    let bench = bench();
+    plan_named(&bench.repo.path, "fixed-round", JOB);
+    let job = job_hash(&bench, JOB);
+
+    for role in ["planner", "coder"] {
+        refused_as(&bench, &["start", role, &job[..6]], &no_plan(&job[..6]));
+    }
+}
+
+#[test]
+fn test_WB_BUILD_465_a_dry_run_names_the_plan_of_the_job_in_the_text_and_in_the_json_form() {
+    let bench = bench();
+    plan_named(&bench.repo.path, "fixed-round", JOB);
+    let job = job_hash(&bench, JOB);
+    let why = job_of_plan(&job[..12], "fixed-round");
+
+    for role in ["planner", "coder"] {
+        for word in [&job[..12], &job] {
+            blocked_as(&bench, &["start", role, word, "-n"], &why);
+            blocked_in_json_as(&bench, &["start", role, word, "-n", "--format", "json"], &why);
+        }
+    }
+}

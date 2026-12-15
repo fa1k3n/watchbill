@@ -2402,3 +2402,77 @@ fn test_WB_JOB_291_add_and_rm_say_gone_once_and_wb_help_of_them_says_the_same_li
     }
     assert_eq!(bench.written(), before, "wb wrote");
 }
+
+// ---- #766: what `wb plan -b` says names the plan, and the job's hash only with -v ----
+
+/// The one line of `wb plan -b` that says what it wrote.
+fn wrote_line(said: &Said) -> String {
+    let lines: Vec<&str> = said.out.lines().filter(|line| line.starts_with("Wrote ")).collect();
+    assert_eq!(lines.len(), 1, "not one line says what was written: {}", said.out);
+    lines[0].to_string()
+}
+
+/// Whether `line` holds `word` as a word of its own, apart from the punctuation around it, as a person copies it.
+fn holds_word(line: &str, word: &str) -> bool {
+    line.split_whitespace()
+        .any(|found| found.trim_matches(|c: char| !c.is_ascii_alphanumeric()) == word)
+}
+
+#[test]
+fn test_WB_JOB_303_the_line_that_says_what_plan_b_wrote_holds_the_plans_name_and_its_first_12_hex_digits() {
+    let bench = bench();
+
+    // A new plan, a job added to it, and a second intake of its first job; the last plan is of a tracker's text.
+    for args in [
+        &["-b", "10-branch-word", "-m", TEXT.trim_end()][..],
+        &["-b", "10-branch-word", "-m", OTHER.trim_end()],
+        &["-b", "10-branch-word", "-m", TEXT.trim_end(), "--source", "brake.md:42"],
+        &["-b", "11-keys", "--from", "github", "10"],
+    ] {
+        let said = bench.plan(args);
+
+        ok(&said);
+        let plan = bench.plan_hash(args[1]);
+        let line = wrote_line(&said);
+        assert!(holds_word(&line, args[1]), "{:?}: no name in: {}", args, line);
+        assert!(
+            holds_word(&line, &plan[..12]),
+            "{:?}: no {} in: {}",
+            args,
+            &plan[..12],
+            line
+        );
+    }
+}
+
+#[test]
+fn test_WB_JOB_304_plan_b_prints_the_hash_of_the_job_only_with_v() {
+    let tracker = "The text of issue 10.\n";
+    let takes: [(&[&str], &str); 4] = [
+        (&["-b", "brakes", "-m", TEXT.trim_end()], TEXT),
+        (&["-b", "brakes", "-m", OTHER.trim_end()], OTHER),
+        // A second intake of the first job.
+        (
+            &["-b", "brakes", "-m", TEXT.trim_end(), "--source", "brake.md:42"],
+            TEXT,
+        ),
+        (&["-b", "issue", "--from", "github", "10"], tracker),
+    ];
+    for flag in [None, Some("-v"), Some("--verbose")] {
+        let bench = bench();
+        for (args, text) in takes {
+            let mut args = args.to_vec();
+            args.extend(flag);
+
+            let said = bench.plan(&args);
+
+            ok(&said);
+            let hash = bench.hash_of(text);
+            let all = format!("{}{}", said.out, said.err);
+            match flag {
+                None => assert!(!all.contains(&hash[..7]), "{:?}: the job {}: {}", args, hash, all),
+                Some(_) => assert!(said.out.contains(&hash), "{:?}: no job {}: {}", args, hash, all),
+            }
+        }
+    }
+}

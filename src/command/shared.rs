@@ -111,6 +111,20 @@ pub(crate) fn used(err: &mut dyn Write, name: &str, why: &str) -> i32 {
     2
 }
 
+/// The value given to `flag`, as it was typed, where it is a name or a word (#754): one that begins with `-`, `-` alone
+/// too, is another flag in the place of the name. `Err` why it is used wrongly. A value that is no name, as a message or
+/// a path, is taken as it is and never asked here.
+pub(crate) fn a_name(value: String, flag: &str) -> Result<String, String> {
+    if value.starts_with('-') {
+        return Err(format!(
+            "'{}' is not a name for '{}': a name does not begin with '-'",
+            value.escape_debug(),
+            flag
+        ));
+    }
+    Ok(value)
+}
+
 /// The value of a placeholder among the values of a prompt.
 pub(crate) fn value_of<'a>(values: &'a [(&'static str, String)], name: &str) -> Option<&'a str> {
     values

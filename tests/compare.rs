@@ -105,6 +105,20 @@ fn test_WB_REV_27_a_repository_pinned_to_the_installed_revision_is_the_same() {
     }
 }
 
+// WB-CMD-363 holds for a name or a word alone: the path of a repository may begin with `-` (#754).
+#[test]
+fn test_WB_CMD_366_from_takes_the_path_of_a_repository_that_begins_with_a_dash() {
+    let here = folder();
+    copy_all(&pinned_with(|_| {}).path, &here.path.join("-x"));
+    for given in [&["--from", "-x"][..], &["--from=-x"]] {
+        // `PINNED` is found in the repository at `-x` and nowhere else.
+        let run = wb(&here.path, &[&["compare"], given, &[REVISION, PINNED]].concat(), "");
+        assert_eq!(code(&run), Some(0), "{:?}: {}", given, text(&run.stderr));
+        assert_eq!(text(&run.stdout), "", "{:?}", given);
+        assert_eq!(text(&run.stderr), "", "{:?}", given);
+    }
+}
+
 /// A pinned repository that changes `rules.yml` (its first line), `roles/coder.md` (a line added at the end),
 /// adds `roles/extra.md` and removes `models.yml`.
 fn changed_repo() -> Folder {

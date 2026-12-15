@@ -88,6 +88,7 @@ A person may check it out, to look at or change the work; only then are its loca
   A later `wb plan -b <name>` takes the text into the one plan whose first commit names it, after its own; where the first commits of two plans name it, it ends with 1 and names each by its hash.
   There is no ref of the name and no rename.
   A name is letters, digits, `.`, `_` and `-`; a plan is not named `list`, `show`, `edit` or `remove`, nor by 7 or more hex digits and nothing else (1).
+  A name that begins with `-` is refused with 2 and the usage, as `wb plan -b --from github 707` is, and so is the adapter of `--from` (#754).
 - **`wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>) [--source <address>] [--level <level>] [-v]`** takes a text into the plan by an intake (#520), pushes the plan's ref to `origin`, and starts nothing.
   It is the only way a job is taken in (#655).
   It says first the plan and the job, then what it writes; the line `Wrote …` names the plan by its name and its first 12 hex digits, either of which a person copies to `wb start` (#766).
@@ -264,7 +265,7 @@ An option given always wins over the derived value, and the stamp holds each val
 - The plan in the branch and in the issue's address, and the change in the change's address, are filled into text that an agent runs, so each must be plain: letters, digits, `.`, `_` and `-`, with no `..`, not starting with `.` or `-`, not ending with `.` or `.lock`.
   Anything else is refused by its option name, with 2 and nothing on standard output.
   A value that fills no pattern (the option for it is given) is taken as it is given.
-- A value is taken as it is given, also when it starts with `-` (`--plan -x` or `--plan=-x`) or holds a line break.
+- The value of a placeholder is taken as it is given, also when it starts with `-` (`--plan -x` or `--plan=-x`) or holds a line break.
 - A placeholder that the prompt uses and that got no value, given or derived, is refused by name.
   An option for one it does not use is ignored.
   An empty value (`--plan ""`, or a variable that is not set) is refused by name, as an option with no value is: a prompt is never handed over with a hole in it.
@@ -274,7 +275,7 @@ An option given always wins over the derived value, and the stamp holds each val
 - `--runner <name>` names the runner the prompt is handed to.
   The planner needs it: see [Confidentiality](#confidentiality).
   For the tester, the coder, the reviewer and the fixer it is taken without a check in this revision, and the stamp names it.
-  A value that is empty, given twice, or not one plain line is used wrongly.
+  A value that is empty, given twice, not one plain line, or that begins with `-` (#754) is used wrongly.
 - `--stamp` prints, in place of the text, the stamp of the assignment: what was handed out ([docs/revision.md](revision.md), point 12).
   It is lines of `name: value` in this order: `role`, `model`, `effort`, `runner`, `version`, `revision`, `plan`, `change`, `round`, `branch`, `checkout`, `time`, `view`, `level` (only for a role that runs in a view, #209), then one line `part: <sha256>  <path>` for each part.
   `model` and `effort` are those of the model table for the role, and for the planner those its runner is cleared with.

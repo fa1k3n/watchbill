@@ -973,7 +973,12 @@ pub fn resolve(root: &str, given: &str) -> Result<String, String> {
 
 /// Every plan that is there and not removed, by its hash, each with its jobs.
 fn live_plans(root: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
-    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", PREFIX], None)?;
+    live_plans_at(root, PREFIX)
+}
+
+/// The plans of `live_plans` among the refs `at` names: `PREFIX` for every plan, or the ref of one.
+fn live_plans_at(root: &str, at: &str) -> Result<Vec<(String, Vec<PlanJob>)>, String> {
+    let listed = git_line(root, &["for-each-ref", "--format=%(refname)", at], None)?;
     Ok(listed
         .lines()
         .filter_map(|full| full.strip_prefix(PREFIX))
@@ -2078,6 +2083,13 @@ pub(crate) fn live_names(root: &str) -> Vec<String> {
         .into_iter()
         .map(|(name, _)| name)
         .collect()
+}
+
+/// `live_names` for the plan `name` alone, which reads no other plan (#671): its name, or nothing where it is no plan or
+/// is removed. `Err` where git could not list its ref.
+pub(crate) fn live_name(root: &str, name: &str) -> Result<Vec<String>, String> {
+    let live = live_plans_at(root, &format!("{}{}", PREFIX, name))?;
+    Ok(live.into_iter().map(|(name, _)| name).collect())
 }
 
 /// The state of the plan of `name` (#365), with its plan's file where `wb status` reads it: `None` where there is no

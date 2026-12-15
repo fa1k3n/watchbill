@@ -23,7 +23,8 @@ jobs:
   test:
     name: test (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # With the sandboxes a slow run takes about 25 minutes on Enterprise Linux 9 (#828).
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -120,7 +121,8 @@ jobs:
     # The RPM takes long, and the tests already prove the code. It is built here only where a
     # pull request changes packaging/; the nightly build and the release build it every time.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # As the job test: the build runs the same tests.
+    timeout-minutes: 45
     container:
       image: registry.fedoraproject.org/fedora:45
       # As in the job test: bubblewrap makes a sandbox, orphans are reaped, and no sandbox is a failure (#828).

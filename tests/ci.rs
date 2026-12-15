@@ -132,13 +132,14 @@ fn commands(script: &str) -> Vec<Vec<&str>> {
         .collect()
 }
 
-/// Whether a step runs the tests of `wb`. The package of `ci/architecture/` is another, with its own tests.
+/// Whether a step runs the tests of `wb`. The packages of `ci/architecture/` and `ci/complexity/` are others, each
+/// with its own tests.
 fn runs_the_tests(step: &Step) -> bool {
     commands(&step.run).iter().any(|words| {
         let cargo = words.contains(&"cargo") && (words.contains(&"test") || words.contains(&"t"));
-        let another = words
-            .windows(2)
-            .any(|w| w == ["--manifest-path", "ci/architecture/Cargo.toml"]);
+        let another = words.windows(2).any(|w| {
+            w[0] == "--manifest-path" && ["ci/architecture/Cargo.toml", "ci/complexity/Cargo.toml"].contains(&w[1])
+        });
         (cargo && !another) || words.iter().any(|w| w.ends_with("packaging/rpm.sh"))
     })
 }

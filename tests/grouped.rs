@@ -3811,6 +3811,86 @@ fn test_WB_CMD_404_a_planner_round_says_one_line_before_the_session_and_one_line
     );
 }
 
+/// The last line a command said on standard error: the hint of the next step.
+fn last_line(said: &Said) -> &str {
+    said.err.lines().last().unwrap_or_default()
+}
+
+#[test]
+fn test_WB_CMD_409_the_hint_after_a_planner_round_names_the_plan_by_its_name() {
+    if !sandboxed("test_WB_CMD_409") {
+        return;
+    }
+    let bench = bench();
+
+    let said = bench.round_one("fn brake()");
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        "  (use \"wb accept fixes\" to accept the plan)",
+        "{}",
+        said.err
+    );
+
+    let plan = bench.h("fixes");
+    bench.planner_writes(&plan, &with_a_question(&plan));
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        "  (use \"wb answer fixes\" to answer them, then \"wb start planner fixes\" to plan again)",
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_409_the_hint_names_a_plan_by_its_short_hash_where_a_removed_plan_holds_its_name() {
+    if !sandboxed("test_WB_CMD_409") {
+        return;
+    }
+    let bench = bench();
+    let (first, second) = two_plans_named_fixes(&bench);
+    ok(&bench.wb(&["plan", "remove", &first]));
+    bench.planner_writes(&second, &plan_text(&second, "fn brake()"));
+
+    let said = bench.start(&["planner", &second]);
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        format!("  (use \"wb accept {}\" to accept the plan)", &second[..12]),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_409_the_hint_after_a_planner_round_names_a_plan_with_no_name_by_its_short_hash() {
+    if !sandboxed("test_WB_CMD_409") {
+        return;
+    }
+    let bench = bench();
+    let plan = bench.unnamed(ONE);
+    let short = &plan[..12];
+    bench.planner_writes(&plan, &with_a_question(&plan));
+
+    let said = bench.start(&["planner", &plan]);
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        format!(
+            "  (use \"wb answer {}\" to answer them, then \"wb start planner {}\" to plan again)",
+            short, short
+        ),
+        "{}",
+        said.err
+    );
+}
+
 #[test]
 fn test_WB_CMD_404_a_plan_with_no_name_is_said_by_its_first_12_hex_digits() {
     if !sandboxed("test_WB_CMD_404") {

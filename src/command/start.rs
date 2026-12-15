@@ -1996,7 +1996,8 @@ pub(crate) fn plan_file_on_ref(
 }
 
 /// The next step after the plan's file of a planner round of `issue`, `bytes`, came back onto the plan's ref (#299,
-/// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout. With questions
+/// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout, and the plan by
+/// its name, or by its short hash where it has none or shares it (WB-CMD-409). With questions
 /// in the file, answer them and plan again, where `asked` says their questions commit was written; with none, accept the
 /// plan. None where `status_hints: false` is in `watchbill.yml` (#284), or a value of it is refused, or the file cannot
 /// be read; none with `-q` (#285).
@@ -2008,13 +2009,14 @@ pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], asked: bool, e
         return;
     };
     let hint = if questions.is_empty() {
-        format!("  (use \"wb accept {}...\" to accept the plan)", issue)
+        format!("  (use \"wb accept {}\" to accept the plan)", plan::typed(root, issue))
     } else if !asked {
         return;
     } else {
+        let word = plan::typed(root, issue);
         format!(
-            "  (use \"wb answer {}...\" to answer them, then \"wb start planner {}\" to plan again)",
-            issue, issue
+            "  (use \"wb answer {}\" to answer them, then \"wb start planner {}\" to plan again)",
+            word, word
         )
     };
     refusal::inform(err, format_args!("{}", hint));

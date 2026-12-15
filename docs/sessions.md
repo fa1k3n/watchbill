@@ -214,7 +214,7 @@ They are worked out, never asked.
   The commit's message: `[questions] <plan> q1 q2`, then for each question its line `q<n>: <what is unclear>` and the rest under `<details>`, as the file has it.
   A file with no new question writes nothing.
 - **The next step after a planner round** (#299).
-  Where the round's file came back onto the plan's ref, at the end of the session or by `--take-back`, and the start ends with 0, `wb start` says the next step as a hint in git's form, on standard error, and names no checkout: `(use "wb answer <plan>..." to answer them, then "wb start planner <plan>" to plan again)` where the file holds questions, `(use "wb accept <plan>..." to accept the plan)` where it holds none.
+  Where the round's file came back onto the plan's ref, at the end of the session or by `--take-back`, and the start ends with 0, `wb start` says the next step as a hint in git's form, on standard error, and names no checkout: `(use "wb answer <plan>" to answer them, then "wb start planner <plan>" to plan again)` where the file holds questions, `(use "wb accept <plan>" to accept the plan)` where it holds none. The plan is named by its name, or by the first 12 hex digits of its hash where it has none or another plan holds the same name.
   A take-back writes no questions commit yet (#606), so after one whose file holds questions no hint is given.
   `status_hints: false` in `watchbill.yml` turns it off, as it turns off the hints of `wb status`, and so does `-q`.
 - **What every other role reads and writes** (#153).

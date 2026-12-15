@@ -418,6 +418,17 @@ pub(crate) fn called(root: &str, plan: &str) -> String {
     }
 }
 
+/// The word a hint gives a command for a plan (WB-CMD-409): what a person calls it, where that names it alone; else its
+/// first 12 hex digits, as where another plan, removed or not, holds the same name (WB-JOB-293).
+pub(crate) fn typed(root: &str, plan: &str) -> String {
+    let word = called(root, plan);
+    if resolve(root, &word).is_ok_and(|found| found == plan) {
+        word
+    } else {
+        shown(plan)
+    }
+}
+
 /// The trailers of a commit's message: the lines `<key>: <value>` of its last paragraph, where it has three paragraphs or
 /// more (the first line, the job, the trailers), as an intake is written.
 fn trailers_of(message: &str) -> Vec<(String, String)> {

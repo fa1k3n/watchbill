@@ -7408,10 +7408,10 @@ fn test_WB_BUILD_141_a_file_with_no_question_or_none_new_posts_nothing_after_the
 // ---- WB-BUILD-202: after a planner round, the next step as hint lines in git's form, naming no checkout ----
 
 /// The hint of a planner round whose plan's file of 54 holds questions.
-const ANSWER_HINT: &str = "  (use \"wb answer 54...\" to answer them, then \"wb start planner 54\" to plan again)";
+const ANSWER_HINT: &str = "  (use \"wb answer 54\" to answer them, then \"wb start planner 54\" to plan again)";
 
 /// The hint of a planner round whose plan's file of 54 holds none.
-const ACCEPT_HINT: &str = "  (use \"wb accept 54...\" to accept the plan)";
+const ACCEPT_HINT: &str = "  (use \"wb accept 54\" to accept the plan)";
 
 /// The plan's file of 54 as a planner writes it with no question.
 fn no_questions() -> String {

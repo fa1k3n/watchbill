@@ -30,6 +30,7 @@ It is also refused at every gate that a person would otherwise have held (#651),
 It names every gate that holds, not the first alone, each on a line of its own `wb start <role>: limit: …`, and ends with 1; `-n` lists each as `blocked: limit: …`.
 A start at a terminal is refused at none of them: the person decides.
 No role is refused because its key signed another role's stamp: each session holds its own role (`may_not_also_hold`).
+`docs/rules-held.md` says, for each key of the rule table, where it is held for such a start.
 
 Where `wb status` says that the plan waits for a person from an answer that names `person` (WB-STATUS-441), `wb start` of every role on it, at a terminal or with `--unattended`, is refused with 1 before anything is posted or written, and no line of the start is kept (#796):
 
@@ -39,7 +40,6 @@ wb start coder: limit: fixed-round waits for you: tester q1 asks to change the p
 
 `-n` lists it as `blocked: limit: …`, with the check `waits`.
 `--take-back`, `--prompt`, `--stamp` and `--parts` start no session and go on as before.
-`docs/rules-held.md` says, for each key of the rule table, where it is held for such a start.
 
 `wb start <role> <plan> -n` (`--dry-run`; `<plan>` is `--change <change>` for a reviewer or a fixer of a change with no plan) says every reason the start is refused, in one run, and writes nothing.
 Each check is made in the order of a start, and none ends the run.

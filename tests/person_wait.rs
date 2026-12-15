@@ -567,6 +567,11 @@ fn test_WB_BUILD_462_the_json_form_of_the_wait_is_the_file_waits_for_a_person() 
 #[test]
 fn test_WB_BUILD_463_after_the_person_s_edit_and_the_new_acceptance_the_role_that_follows_starts() {
     let bench = bench();
+    // A session starts here, in the test program, and only the program `wb` runs the proxy: the runner reaches no host.
+    let file = bench.org.path.join("organisation.yml");
+    let org = read(&file).replace("reach: [api.anthropic.com:443]", "reach: []");
+    assert!(org.contains("reach: []"), "{}", org);
+    fs::write(&file, org).unwrap();
     let plan = bench.plan_after(&["tester"]);
     bench.handed_to_a_person(&plan, "tester", "q1");
     let (status, out, err) = bench.start(&start_of("coder", &["--unattended"]));
@@ -691,7 +696,7 @@ fn test_WB_STATUS_441_a_round_s_stamp_or_a_planner_s_file_after_the_answer_does_
     stamps_on_ref(
         &bench.repo.path,
         &plan,
-        &["[stamp] reviewer round 1\nrole: reviewer\nunattended: yes\ntime: 2000-01-01T00:00:00Z\n"],
+        &["[stamp] reviewer round 1\nrole: reviewer\ntime: 2000-01-01T00:00:00Z\nstarted: unattended\n"],
     );
     end_of_last_stamp(&bench.repo.path, &plan);
     assert_waits(&bench, &plan, "tester.q1");

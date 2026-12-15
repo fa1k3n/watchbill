@@ -1791,7 +1791,7 @@ fn test_WB_STATUS_56_a_stamp_of_another_role_or_before_the_answer_does_not() {
 
 #[test]
 fn test_WB_STATUS_56_person_is_never_cleared_by_a_stamp() {
-    let folder = set_up();
+    let folder = set_up_as("accept,start,answer,unattended");
     open(&folder.path, &["54"]);
     comments(&folder.path, "54", &["[questions] 54.coder q3"]);
     branch(&folder.path, "54", true);
@@ -1803,6 +1803,7 @@ fn test_WB_STATUS_56_person_is_never_cleared_by_a_stamp() {
             "[answers] 54.coder q3>person",
             "[stamp] coder round 2",
             "[stamp] tester round 2",
+            "[stamp] coder round 3\ntime: 2000-01-01T00:00:00Z\nstarted: unattended\n",
         ],
     );
     let (out, _) = stdout(&folder.path, &["status", "54"]);
@@ -7064,10 +7065,11 @@ fn test_WB_STATUS_369_a_coder_round_running_comes_before_an_answer_that_waits_fo
         &[
             "[stamp] coder round 1",
             "[questions] 56.coder q3",
-            "[answers] 56.coder q3>person",
         ],
     );
     branch(&folder.path, "56", true);
+    // The answer comes after the acceptance: an acceptance after it would end the wait (WB-STATUS-441).
+    stamps_on_ref(&folder.path, "56", &["[answers] 56.coder q3>person"]);
     let state = common::folder();
     let _running = running_session(&state.path, "coder", "56", 2);
 

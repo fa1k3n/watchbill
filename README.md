@@ -82,13 +82,14 @@ git push origin plan-fixes          # this pushes the branch, and the next opens
 gh pr create --repo example/brake-controller --head plan-fixes --draft --fill --body-file -
 wb start reviewer 3f2a9c8           # a fresh session reviews the change
 wb start fixer 3f2a9c8              # and another answers the review
+git push origin plan-fixes          # a person pushes its fixes, as its last lines say
 wb status                           # where each plan stands, and what waits for a person
 wb accept 3f2a9c8                   # a person accepts the work
 ```
 
-`wb` pushes no branch and opens no change: a person runs the two commands `wb start coder` prints.
-The second reads the description of the change on standard input: paste the text the coder's session wrote, which `wb` prints after the commands, and end it with Ctrl-D on a line of its own.
-It is shown here for a repository on GitHub: `wb` takes it from `draft_change` in `.watchbill/watchbill.yml`, which holds the command of your git server ([The patterns](docs/sessions.md#the-patterns)).
+`wb` pushes no branch and opens no change: a person runs the two commands `wb start coder` prints, and the push again after the fixer.
+The command that opens the change reads its description on standard input: paste the text the coder's session wrote, which `wb` prints after the commands, and end it with Ctrl-D on a line of its own.
+It is shown here for a repository on GitHub: `wb` takes it from `draft_change` in `.watchbill/watchbill.yml`, which `wb init` writes for GitHub and GitLab, and you add for another git server ([The patterns](docs/sessions.md#the-patterns)).
 
 Then a person marks the change ready and merges the branch through the git server, as for any change.
 Each `wb start` checks the plan, posts a signed stamp of what the session is told, and starts the session in its view at the person's terminal.

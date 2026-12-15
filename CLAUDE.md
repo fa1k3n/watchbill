@@ -62,6 +62,7 @@ Watchbill: a harness for AI agents in embedded software development, deployed at
 - What `wb` prints reads as git's output. A command that writes says in one line what it wrote, as `git commit` does; with `-n` or `-v` it lists each thing it would write or wrote. A list stands under a heading, one item to a line, as `git status` lists files, and a hint is in brackets: `(use "…" to …)`; a flag that makes a list for a script still prints the list alone. The JSON forms and `--porcelain` are plumbing, and keep their own rules. A word is git's where git has one for the same meaning. The owner decided this on 2026-12-06 (#645).
 - What `wb` prints at length (a plan, a question, a session) reads as a man page: headings, the text wrapped to the terminal and indented under them, labels in brackets such as `[Suggested]`, and git's pager when it is more than a screen. `--raw` gives the stored form (#645).
 - `wb` asks nothing of the network unless the command is about a system on the network.
+- No new read of a tracker or a change in `wb`: what comes from one enters as text, by the person or their own tools (#846). The owner decided this on 2026-12-15.
 - What a team programs itself meets `wb` as a process: text on standard input and output, and the exit status. There is no API inside `wb` for it.
 
 ## Requirements

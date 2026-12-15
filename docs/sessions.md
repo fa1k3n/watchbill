@@ -32,6 +32,15 @@ A start at a terminal is refused at none of them: the person decides.
 No role is refused because its key signed another role's stamp: each session holds its own role (`may_not_also_hold`).
 `docs/rules-held.md` says, for each key of the rule table, where it is held for such a start.
 
+Where `wb status` says that the plan waits for a person from an answer that names `person` (WB-STATUS-441), `wb start` of every role on it, at a terminal or with `--unattended`, is refused with 1 before anything is posted or written, and no line of the start is kept (#796):
+
+```text
+wb start coder: limit: fixed-round waits for you: tester q1 asks to change the plan's file (wb plan edit fixed-round, then wb accept fixed-round).
+```
+
+`-n` lists it as `blocked: limit: …`, with the check `waits`.
+`--take-back`, `--prompt`, `--stamp` and `--parts` start no session and go on as before.
+
 `wb start <role> <plan> -n` (`--dry-run`; `<plan>` is `--change <change>` for a reviewer or a fixer of a change with no plan) says every reason the start is refused, in one run, and writes nothing.
 Each check is made in the order of a start, and none ends the run.
 A reason is a line on standard output, `blocked: limit: <why>` or `blocked: guard: <why>`; a guard names the flag that passes it, a limit none, and a guard that a flag given passes is not said.
@@ -56,7 +65,7 @@ Each field is always there, in this order:
 - `unattended`: true where `--unattended` is given (#650), else false;
 - `would_start`: true where no check blocks;
 - `blocked`: each check that blocks, in the order of the text, as `{"check":…,"refusal":…,"flag":…,"gate":…,"words":…}`: the check's word, `limit` or `guard`, the flag that passes a guard or null, `gate` the key of the rule table or `question`, `needs_person` or `end` for the check `gate` of an unattended start (#651) and null for every other check, and the words the text says of it, the whole refusal with its lines joined by a line feed and no label.
-  The check words are `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `held`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round`, `stamp` and `gate`, made only with `--unattended`; a client shows a word it does not know as it is;
+  The check words are `waits` (the plan waits for a person from an answer), `prompt` (what `wb prompt` checks, the acceptance among them), `signers`, `ref`, `held`, `kept`, `branch`, `rule`, `limits`, `class`, `organisation`, `runner`, `reach`, `resources`, `start`, `model`, `program`, `terminal`, `ci`, `local`, `binds`, `state`, `sandbox`, `settings`, `bring_in`, `post`, `round`, `stamp` and `gate`, made only with `--unattended`; a client shows a word it does not know as it is;
 - `not_checked`: each check a dry run does not make, as `{"check":…,"words":…}`, its words those of the text's line `not checked:`: `round`, `change`, `rule`, `ci` or `bring_in`;
 - `runner`: `{"name":…,"model":…,"reach":[…]}`, the runner, the model of its `start` (null where it is not worked out) and each entry of its `reach` as `<host>:<port>`; null for the officer, whose line is a limit `prompt`, as it has no prompt in this revision;
 - `resources`: the resources the session would take, in the order of their names, and none where it would not start;

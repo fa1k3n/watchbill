@@ -550,6 +550,69 @@ pub fn unsigned_acceptances(root: &str, plan: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a tag of an acceptance of the plan's file of `plan` is on one of `commits` and checks against `keys`
+/// (WB-STATUS-441): its body is an acceptance that names the tag, and it is signed by a key of the list with the role
+/// `accept`. Whether the file it accepts still stands is not asked here.
+pub fn accepted_at(root: &str, plan: &str, keys: &crate::signers::Keys, commits: &[&str]) -> bool {
+    let crate::signers::Keys::List(list) = keys else {
+        return false;
+    };
+    let prefix = format!("{}{}/", crate::signers::ACCEPT_TAGS, plan);
+    let Ok(listed) = crate::signers::git(
+        root,
+        &[
+            "for-each-ref",
+            "--format=%(objecttype) %(objectsize) %(refname)",
+            &prefix,
+        ],
+        None,
+    ) else {
+        return false;
+    };
+    String::from_utf8_lossy(&listed).lines().any(|line| {
+        let mut words = line.splitn(3, ' ');
+        let (Some("tag"), Some(size), Some(tag)) = (words.next(), words.next(), words.next()) else {
+            return false;
+        };
+        if !size.parse::<u64>().is_ok_and(|size| size <= crate::signers::TAG_CAP) {
+            return false;
+        }
+        let Ok(raw) = crate::signers::git(root, &["cat-file", "tag", tag], None) else {
+            return false;
+        };
+        let text = String::from_utf8_lossy(&raw);
+        let head = text.split_once("\n\n").map_or("", |(head, _)| head);
+        let header = |key: &str| {
+            head.lines()
+                .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(' ')))
+        };
+        header("type") == Some("commit")
+            && header("object").is_some_and(|commit| commits.contains(&commit))
+            && header("tag") == tag.strip_prefix("refs/tags/")
+            && acceptance_in(&text, plan, tag).is_some()
+            && matches!(
+                crate::signers::verify(&raw, "accept", list),
+                Ok(crate::signers::Verdict::Good(_))
+            )
+    })
+}
+
+/// The body of the acceptance of `plan` that the tag object `text` holds, its lines `sha256:`, `by:` and `time:`, or none
+/// where they do not give the name of the tag, `tag`: it is no acceptance that `wb accept` made.
+fn acceptance_in(text: &str, plan: &str, tag: &str) -> Option<String> {
+    let line = |key: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
+    };
+    let body = format!(
+        "sha256: {}\nby: {}\ntime: {}\n",
+        line("sha256")?,
+        line("by")?,
+        line("time")?
+    );
+    (crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) == tag).then_some(body)
+}
+
 /// The text of the newest acceptance of `plan` whose tag its body names, of the file whose SHA-256 is `hash` where one
 /// is given, else of any file: an acceptance of a file edited since is said as void, not passed over.
 ///
@@ -581,20 +644,8 @@ fn newest_acceptance(root: &str, plan: &str, hash: Option<&str>) -> Option<Strin
         .filter_map(|tag| {
             let raw = crate::signers::git(root, &["cat-file", "tag", tag], None).ok()?;
             let text = String::from_utf8_lossy(&raw).to_string();
-            let line = |key: &str| {
-                text.lines()
-                    .find_map(|line| line.strip_prefix(key).and_then(|rest| rest.strip_prefix(": ")))
-                    .map(str::to_string)
-            };
-            let body = format!(
-                "sha256: {}\nby: {}\ntime: {}\n",
-                line("sha256")?,
-                line("by")?,
-                line("time")?
-            );
-            if crate::signers::tag_of(crate::signers::ACCEPT_TAGS, plan, body.as_bytes()) != tag
-                || hash.is_some_and(|hash| line("sha256").as_deref() != Some(hash))
-            {
+            let body = acceptance_in(&text, plan, tag)?;
+            if hash.is_some_and(|hash| body.lines().next() != Some(&format!("sha256: {}", hash))) {
                 return None;
             }
             // The tag's commit, from the `object` and `type` lines of its header.

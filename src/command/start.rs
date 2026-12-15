@@ -16,6 +16,7 @@ use crate::clean;
 use crate::confidentiality;
 use crate::findings;
 use crate::hooks;
+use crate::init;
 use crate::interrupt;
 use crate::issue;
 use crate::layout;
@@ -554,6 +555,20 @@ pub(crate) fn run_start(
     {
         let why = format!("'--{}' is taken only with --prompt, --stamp or --parts: the files a session reads and writes are named by wb", given);
         return used(err, name, &why);
+    }
+    // A plan that waits for a person starts no session (WB-BUILD-461): refused before anything is posted or written,
+    // so no line of this start is kept either. A dry run says it among its checks, below.
+    if !words.dry_run && (role == "planner" || issue::ROLES.contains(&role)) {
+        let waits = words.get("plan").filter(|plan| issue::is_name(plan)).and_then(|plan| {
+            let root = match folder {
+                None => init::repository_root(None),
+                Some(folder) => init::repository_root_of(folder),
+            };
+            crate::status::waits_for_a_person(&root.ok().flatten()?, plan)
+        });
+        if let Some(why) = waits {
+            return refusal::limit(err, name, why);
+        }
     }
     // The stamp's first line is read back by the next start: the round is a whole number.
     if let Some(round) = words.get("round") {

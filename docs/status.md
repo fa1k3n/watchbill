@@ -25,6 +25,8 @@ Plans in the flow:
 
 - **Two headings, by whose move it is.**
   `Plans waiting for you` lists a plan whose next move is a person's: a question is open, a session ended needing a person, an answer waits for a person (`[answers]` names `person`), or the plan is not accepted (`planned`).
+  A wait from an answer that names `person` ends with the person's signed `[edit]` (`wb plan edit`) or acceptance of the plan's file (`wb accept`) after that answer, and with nothing else: no round's stamp ends it (WB-STATUS-441).
+  While it holds, `wb start` of every role on the plan is refused ([Sessions](sessions.md), WB-BUILD-461).
   `Plans in the flow` lists the rest: an agent's move.
   A heading with no plan is not printed, and with no plan at all nothing is.
   The plans come by stage (`planned` first, `fixed` last, a plan with no stage before them), and by number within a stage, as the example shows; and the columns (the number, the branch, the open change) are as wide as the widest plan on either heading; a column no plan has is left out.

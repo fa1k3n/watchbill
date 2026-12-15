@@ -218,9 +218,14 @@ pub fn copy_without(copy: &str, names: &[String]) -> Option<String> {
     Some(text)
 }
 
+/// Whether the first line `[answers] …` names a role after one of its questions.
+pub fn names_a_role(issue: &str, line: &str) -> bool {
+    roles_after(issue, line).iter().any(|(_, role)| role.is_some())
+}
+
 /// The role and the question the newest answer names (#226): the last word `q<n>>role` of the last first line
 /// `[answers] …` that has one, from the lines that still count. A `[stamp] <role>` after it clears it (the role has
-/// acted since); `person` has no stamp.
+/// acted since); `person` has no stamp, and what ends its wait is `status::waits_of` (WB-STATUS-441).
 pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)> {
     let (at, role, name) = lines.iter().enumerate().rev().find_map(|(at, line)| {
         roles_after(issue, line)
@@ -236,7 +241,8 @@ pub fn waits_for(issue: &str, lines: &[String]) -> Option<(String, String)> {
 
 /// The role and the question of every answer that waits (#333): each word `q<n>>role` of a first line `[answers] …`
 /// that names a role, from the lines that still count, that no `[stamp] <role>` after it has cleared. `person` has no
-/// stamp, so it always waits. In the order the answers were written.
+/// stamp, so it is always among them here: what ends its wait is `status::waits_of` (WB-STATUS-441). In the order the
+/// answers were written.
 pub fn waiting(issue: &str, lines: &[String]) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for (at, line) in lines.iter().enumerate() {

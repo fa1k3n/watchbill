@@ -12,7 +12,7 @@ cargo run --quiet --manifest-path ci/complexity/Cargo.toml -- src/status.rs src/
 
 It prints one integer, the same each time for the same files. With `--pill` before the files it prints the JSON that shields.io reads.
 
-It ends with 0 where it printed the number, 1 where a file cannot be read, or not as Rust, and 2 where it was used wrongly.
+It ends with 0 where it printed the number, 1 where a file cannot be read or a comment, a literal or a bracket in it does not close, and 2 where it was used wrongly. It does not check that a file is Rust in any other way: the compiler does.
 
 ## The tool and the files
 
@@ -35,9 +35,13 @@ The number is the sum over all the functions of the files. So it grows with the 
 
 These count nothing: the `else` of an `if`, a `loop`, a closure itself, and the `|` of a pattern. What a closure or a macro's argument decides counts for the function it stands in. Code under `#[cfg(test)]` and what is decided outside a function are left out.
 
-The tool reads tokens, not types, and expands no macro.
+The tool reads tokens, not types, and expands no macro. So it has known limits, none of which the two files meet today:
+
+- A `&&` or a `||` right after a `>`, as in `a::<T> && b`, is not counted.
+- A `&&` or a `||` that starts a statement right after a block, as in `if a {} || 1`, is a reference or a closure, and is counted.
+- An arm of a `match` under `#[cfg(test)]` is left out only up to the first `{ … }` that no `=>` follows. What is after that in the arm is counted.
 
 ## Where the number is shown
 
-- `.github/workflows/ci.yml` prints it on each pull request and each push to `main`.
+- `.github/workflows/ci.yml` prints it on each pull request and each push to `main`, before it builds and tests `wb`.
 - `.github/workflows/stories.yml` writes the file the pill reads, at night or when it is started by hand. So the pill can be a day behind `main`. Where the tool fails, there is no file, the pill is broken, and the night fails.

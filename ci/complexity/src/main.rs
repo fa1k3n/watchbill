@@ -1,7 +1,8 @@
 //! `complexity [--pill] <file>...`, run by this repository's CI (#832): the cyclomatic complexity of Rust files, one
 //! integer, the sum of McCabe's number of each function (`count.rs` says what counts). With `--pill` it prints the JSON
 //! that shields.io reads for the pill of the README. It writes nothing. Ends with 0 where the number is printed, 1
-//! where a file cannot be read, or not as Rust, and 2 where it was used wrongly.
+//! where a file cannot be read, or a comment, a literal or a bracket in it does not close, and 2 where it was used
+//! wrongly.
 
 mod count;
 mod tokens;

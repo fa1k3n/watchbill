@@ -169,7 +169,8 @@ fn is_cfg_test(tokens: &[Token]) -> bool {
 }
 
 /// Where the item that starts at `at`, its other attributes first, has ended. It ends with its block or with a `;`; a
-/// `use`, a constant or a `let`, which may hold a block, only with the `;`; and an arm of a `match` with a `,` too.
+/// `use`, a constant or a `let`, which may hold a block, only with the `;`; and an arm of a `match` with a `,` too, but
+/// not with the braces of its pattern, which the arrow follows.
 fn after_the_item(tokens: &[Token], mut at: usize) -> usize {
     while is_sign(tokens.get(at), '#') {
         at += 2;
@@ -193,7 +194,9 @@ fn after_the_item(tokens: &[Token], mut at: usize) -> usize {
             Token::Other(';') => return at + 1,
             Token::Other(',') if arm => return at + 1,
             Token::Sign("=>") => arm = true,
-            Token::Group('{', _) if !to_the_semicolon => return at + 1,
+            Token::Group('{', _) if !to_the_semicolon && tokens.get(at + 1) != Some(&Token::Sign("=>")) => {
+                return at + 1
+            }
             _ => {}
         }
         at += 1;

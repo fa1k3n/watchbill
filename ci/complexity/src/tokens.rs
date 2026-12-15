@@ -203,10 +203,14 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Goes past a number. The dot of `1.5` is of it, those of `0..9` and `1.max(2)` are not.
+    /// Goes past a number. The dot of `1.5` and of `1.` is of it, those of `0..9` and `1.max(2)` are not.
     fn number(&mut self) {
         self.take_while(is_of_a_name);
-        if self.peek(0) == Some('.') && self.peek(1).is_some_and(|letter| letter.is_ascii_digit()) {
+        if self.peek(0) == Some('.')
+            && !self
+                .peek(1)
+                .is_some_and(|letter| letter == '.' || starts_a_name(letter))
+        {
             self.at += 1;
             self.take_while(is_of_a_name);
         }

@@ -7949,7 +7949,8 @@ fn test_WB_STATUS_431_a_command_names_a_plan_by_its_hash_where_a_removed_plan_ho
         "{}",
         out
     );
-    assert!(!out.contains("wb start planner 54"), "{}", out);
+    // The plan's own hash may begin with 54, so it is taken out before the name is looked for.
+    assert!(!out.replace(&plan, "").contains("wb start planner 54"), "{}", out);
 }
 
 // ---- #810: a plan with no file or a stale one waits for the planner in the JSON form ----

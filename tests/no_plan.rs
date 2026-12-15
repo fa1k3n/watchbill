@@ -203,6 +203,67 @@ fn test_WB_TASK_351_a_word_with_a_branch_here_or_at_origin_and_no_ref_is_a_plan_
     a_branch_makes_a_plan("accept", 1);
 }
 
+/// `line` in the place of the line `branch` of `watchbill.yml`, committed; the number of that line.
+fn branch_line(folder: &Path, line: &str) -> usize {
+    let held = read(&config(folder));
+    let at = held.lines().position(|held| held.starts_with("branch:")).unwrap();
+    let mut lines: Vec<&str> = held.lines().collect();
+    lines[at] = line;
+    fs::write(config(folder), format!("{}\n", lines.join("\n"))).unwrap();
+    git(
+        folder,
+        &["commit", "-q", "-m", "The pattern", "--", ".watchbill/watchbill.yml"],
+    );
+    at + 1
+}
+
+/// Where the pattern `branch` cannot be read, a word with no ref is refused by each of `forms` with the fault of the
+/// file, its path from the root, and is not said to be no plan, though a branch of it is there. The plan with a ref is
+/// still a plan: the command ends with `ends` for it, and says `says`.
+fn a_pattern_that_cannot_be_read(command: &str, forms: &[&[&str]], ends: i32, says: &str) {
+    let (folder, _) = with_plan();
+    let path = &folder.path;
+    git(path, &["branch", "issue-54", "main"]);
+    for (line, fault) in [
+        ("branch: 'issue-{issue}'", "{issue}"),
+        ("branch: 5", "branch"),
+        ("branch: !word 'issue-{plan}'", "tag"),
+    ] {
+        let at = branch_line(path, line);
+        let before = held(path);
+        for form in forms {
+            let mut args = vec![command, "54"];
+            args.extend(*form);
+            let run = wb(path, &args, "1\n1\n");
+            let said = text(&run.stderr);
+            assert_eq!(code(&run), Some(1), "{}, {:?}: {}", line, args, said);
+            assert_eq!(text(&run.stdout), "", "{}, {:?}", line, args);
+            let start = format!("wb {}: limit: .watchbill/watchbill.yml, line {}", command, at);
+            assert!(said.starts_with(&start), "{}, {:?}: {}", line, args, said);
+            assert!(said.contains(fault), "{}, {:?}: {}", line, args, said);
+            assert!(said.ends_with(". Nothing written.\n"), "{}, {:?}: {}", line, args, said);
+            assert_eq!(said.lines().count(), 1, "{}, {:?}: {}", line, args, said);
+            assert!(!said.contains("there is no plan"), "{}, {:?}: {}", line, args, said);
+            assert_eq!(held(path), before, "{}, {:?} wrote", line, args);
+            assert_eq!(calls(path), "", "{}, {:?} ran a pattern", line, args);
+        }
+        let run = wb(path, &[command, "person-wait"], "");
+        let said = format!("{}{}", text(&run.stdout), text(&run.stderr));
+        assert_eq!(code(&run), Some(ends), "{}: {}", line, said);
+        assert!(said.contains(says), "{}: {}", line, said);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_331_a_word_with_no_ref_is_refused_with_the_fault_where_the_pattern_branch_cannot_be_read() {
+    a_pattern_that_cannot_be_read("answer", &ANSWERS, 0, "no open question");
+}
+
+#[test]
+fn test_WB_TASK_351_a_word_with_no_ref_is_refused_with_the_fault_where_the_pattern_branch_cannot_be_read() {
+    a_pattern_that_cannot_be_read("accept", &ACCEPTS, 1, "its state is no file");
+}
+
 // ---- WB-ANSWER-332 and WB-TASK-352: the branch of a plan ----
 
 /// The branch of a plan by the pattern, first while no branch of it is there, then while it is.

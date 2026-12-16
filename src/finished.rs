@@ -494,7 +494,8 @@ pub fn accept(
             crate::plan::called(root, issue),
             left
         );
-        return issue::push_tag(NAME, root, &accepted, made, out, err);
+        let record = crate::stamps::full(issue);
+        return issue::push_tag(NAME, root, &accepted, made, Some(&record), out, err);
     }
     0
 }

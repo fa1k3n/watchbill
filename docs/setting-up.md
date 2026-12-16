@@ -408,7 +408,7 @@ Nothing is committed. Commit the change alone, with nothing else in the commit; 
   A plan's file, accepted on its branch, is never rewritten, and one whose `reads` has the old names is refused, as a key is not known (#656).
   Nothing on a plan's ref under an old name is read as the new (#656): a stamp, a marker or an answer under one is kept as a role not known, and a `[needs_person] <plan>.review` (or `.build`, `.fix`) is no needs_person of a role, so the whole ref is not as `wb` writes it ([The stamp on the plan's ref](sessions.md#the-stamp-on-the-plans-ref)), and nothing on it counts until a person repairs it, as by deleting the ref.
 - **What it leaves** (#362, #733): the files under `.watchbill/issues/`, the folder of the plans' files before revision 0.13.0, the refs under `refs/watchbill/jobs/`, those of 0.12.0, and the plans of the old form.
-  Each kind is one line `warning:` on standard error, with how many, and one line `hint:` with what to do; with `-v` (`--verbose`) each file and ref is named with its own command, and the revisions are whole.
+  Each kind is one line `warning:` on standard error, with how many, and one line `hint:` with what to do, and a last `hint:` names `wb upgrade -n -v`; with `-v` (`--verbose`) each file and ref is named with its own command, and the revisions are whole.
   None is moved or deleted: a plan's files are on its branch, which `wb upgrade` does not touch.
   It is said with `--dry-run` and with nothing to do as well.
 - **Nothing to do:** a repository at the installed revision, its files, its manifest, its two lines, its patterns and the fetch line, ends with 0 and writes nothing.

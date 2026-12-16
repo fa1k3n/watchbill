@@ -640,6 +640,8 @@ pub(crate) fn run_start(
         };
         return super::dry::dry_start(&dry, out, err);
     }
+    // What another command on this thread wrote on a plan's ref is not this start's to say (WB-CMD-409).
+    stamps::take_wrote();
     // One line for each write, and the detail only with `-v` (#733): for a start of a session alone.
     if !words.verbose {
         refusal::set_terse();
@@ -1464,7 +1466,7 @@ pub(crate) fn run_start(
     if refused_by_proxy.count > 0 && refusal::terse() {
         // The hosts are in the signed end (#680), which `wb log` says (WB-CMD-408); a change with no plan has no end.
         let see = match (&job, &refused_file) {
-            (Some(_), _) => format!("see wb log {}", on_said),
+            (Some(issue), _) => format!("see wb log {}", plan::typed(root, issue)),
             (None, Some(file)) => format!("see {}", file.display()),
             (None, None) => "the lines of this start were not written, so they are not named".to_string(),
         };
@@ -1996,8 +1998,8 @@ pub(crate) fn plan_file_on_ref(
 }
 
 /// The next step after the plan's file of a planner round of `issue`, `bytes`, came back onto the plan's ref (#299,
-/// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout, and the plan by
-/// its name, or by its short hash where it has none or shares it (WB-CMD-409). With questions
+/// WB-CMD-421): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout, and the plan by
+/// its name, or by its short hash where it has none or shares it. With questions
 /// in the file, answer them and plan again, where `asked` says their questions commit was written; with none, accept the
 /// plan. None where `status_hints: false` is in `watchbill.yml` (#284), or a value of it is refused, or the file cannot
 /// be read; none with `-q` (#285).

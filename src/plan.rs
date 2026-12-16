@@ -205,8 +205,9 @@ pub fn fetch_said(root: &str, lines: &[&str]) -> String {
 
 /// The refs of 0.12.0 under `refs/watchbill/`, which no command reads: each that is not a plan's, with how to take its
 /// text in again. A ref under `refs/watchbill/jobs/`, a job of `wb add` before #655, is read here alone, to say how to
-/// move it into a plan, and never written on (#655).
-pub fn old_refs(root: &str) -> Vec<(String, String)> {
+/// move it into a plan, and never written on (#655). With each, whether there is a job in it still to be taken into a
+/// plan: not of a job that a plan holds already, or that was taken out (WB-CMD-418).
+pub(crate) fn old_refs(root: &str) -> Vec<(String, String, bool)> {
     let listed = git_line(root, &["for-each-ref", "--format=%(refname)", OLD_PREFIX], None).unwrap_or_default();
     // The plans not removed, read once, only where there is a job of before #655 to look for in them.
     let live = if listed.lines().any(|full| full.starts_with(take::JOBS_PREFIX)) {
@@ -219,15 +220,16 @@ pub fn old_refs(root: &str) -> Vec<(String, String)> {
         .filter(|full| !full.starts_with(PREFIX))
         .map(|full| {
             let shown = crate::issue::shown(full);
-            let why = if full.starts_with(take::JOBS_PREFIX) {
+            let (why, to_take) = if full.starts_with(take::JOBS_PREFIX) {
                 job_of_before(root, &shown, &live)
             } else {
-                format!(
+                let why = format!(
                     "a ref of 0.12.0, which no command reads: write the text of each of its jobs to a file with `git cat-file blob {}:sources/<hash> > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d {}`",
                     shown, shown
-                )
+                );
+                (why, true)
             };
-            (full.to_string(), why)
+            (full.to_string(), why, to_take)
         })
         .collect()
 }
@@ -269,12 +271,21 @@ pub(crate) fn old_form_refs(root: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// What the long form of `wb status` says of a plan of the old form.
+const OLD_FORM: &str = "a plan of the old form (before #521)";
+
+/// Whether `wb upgrade -v` names the ref `full`, of which the long form of `wb status` says `short`, with its own command:
+/// a ref of `old_refs`, or a plan of the old form.
+pub(crate) fn upgrade_names(full: &str, short: &str) -> bool {
+    !full.starts_with(PREFIX) || short == OLD_FORM
+}
+
 /// What the long form of `wb status` says of a ref of `not_plans` whose whole words are `why` (WB-CMD-420): a plan of
 /// the old form shortly, as `wb upgrade -v` says how to mend it; a symbolic ref or a copy with its repair, and without
 /// the ref, which the line names.
 pub(crate) fn not_plan_short(full: &str, why: &str) -> String {
     if why == old_form_said(full) {
-        return "a plan of the old form (before #521)".to_string();
+        return OLD_FORM.to_string();
     }
     why.strip_prefix(&format!("{} is not as wb writes it: it is ", full))
         .unwrap_or(why)
@@ -285,13 +296,15 @@ pub(crate) fn not_plan_short(full: &str, why: &str) -> String {
 /// out by `wb rm` or `wb add -e` has the marker `removed` and is only deleted; a job whose text is a job of a plan of
 /// `live` already (planned by `wb plan <job>`) is only deleted; any other is taken into a plan with what its `job.yml`
 /// holds, by `--from` where it was taken in by `--from`, and by its text in a file otherwise, where the text was kept.
-fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> String {
+/// With it, whether the job is to be taken into a plan, and not only deleted.
+fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> (String, bool) {
     let delete = format!("delete the ref with `git update-ref -d {}`", shown);
     if git(root, &["cat-file", "-e", &format!("{}:removed", shown)], None).is_ok() {
-        return format!(
+        let why = format!(
             "a job of wb add before #655, taken out by wb rm or wb add -e, which no command reads: there is nothing to move, so {}",
             delete
         );
+        return (why, false);
     }
     let yml = git(root, &["cat-file", "blob", &format!("{}:job.yml", shown)], None)
         .ok()
@@ -304,12 +317,13 @@ fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> St
             .iter()
             .find_map(|(plan, jobs)| jobs.iter().find(|job| job.hash == *hash).map(|job| (plan, job)))
         {
-            return format!(
+            let why = format!(
                 "a job of wb add before #655, which no command reads: its text is the job {} of the plan {} already, so there is nothing to move: {}",
                 job.shown(),
                 self::shown(plan),
                 delete
             );
+            return (why, false);
         }
     }
     let mut flags = String::new();
@@ -322,7 +336,7 @@ fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> St
     if let Some(level) = field("level") {
         flags.push_str(&format!(" --level {}", quoted(&level)));
     }
-    if from.is_some() {
+    let why = if from.is_some() {
         format!(
             "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Take it in again from its issue with `wb plan -b <plan>{}`, then {}",
             flags, delete
@@ -337,7 +351,8 @@ fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> St
             "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob {}:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>{}`, then {}",
             shown, flags, delete
         )
-    }
+    };
+    (why, true)
 }
 
 /// A word as a shell takes it: as it is where it holds only letters, digits and `-_.,:/@+#`, in single quotes otherwise.
@@ -408,7 +423,8 @@ pub fn shown(name: &str) -> String {
     }
 }
 
-/// What a person calls a plan (#733): its name, or its first 12 hex digits where it has none.
+/// What a person calls a plan in a sentence (#733): its name, or its first 12 hex digits where it has none. A command
+/// that is printed takes `typed`, as two plans may hold one name.
 pub(crate) fn called(root: &str, plan: &str) -> String {
     let word = branch_word(root, plan);
     if word == plan {
@@ -418,8 +434,9 @@ pub(crate) fn called(root: &str, plan: &str) -> String {
     }
 }
 
-/// The word a hint gives a command for a plan (WB-CMD-409): what a person calls it, where that names it alone; else its
-/// first 12 hex digits, as where another plan, removed or not, holds the same name (WB-JOB-293).
+/// The word every command that is printed gives for a plan (#733), one that `resolve` takes: what a person calls it,
+/// where that names it alone; else its first 12 hex digits, as where another plan, removed or not, holds the same name
+/// (WB-JOB-293).
 pub(crate) fn typed(root: &str, plan: &str) -> String {
     let word = called(root, plan);
     if resolve(root, &word).is_ok_and(|found| found == plan) {
@@ -1801,7 +1818,10 @@ pub fn intake(
         err,
     );
     if code == 0 {
-        crate::refusal::inform(out, format_args!("  (use \"wb start planner {}\" to plan it)", name));
+        crate::refusal::inform(
+            out,
+            format_args!("  (use \"wb start planner {}\" to plan it)", typed(root, &made)),
+        );
     }
     code
 }
@@ -2402,10 +2422,10 @@ pub fn accept(
         Ok(name) => name,
         Err(why) => return crate::refusal::limit(err, ACCEPT, format_args!("{}. Nothing written.", why)),
     };
-    // Two plans of one name are each named by their hash, as the name names neither: that refusal comes below. A word that
-    // names no plan is said as it was given (WB-TASK-351).
-    if is_hash(&name) && tip_of(root, &format!("{}{}", PREFIX, name)).is_some() && word_shared(root, &name).is_none() {
-        crate::refusal::name_plan(&name, &called(root, &name));
+    // Named by the word its commands take: by its short hash where another plan, removed or not, holds its name
+    // (WB-CMD-414). A word that names no plan is said as it was given (WB-TASK-351).
+    if is_hash(&name) && tip_of(root, &format!("{}{}", PREFIX, name)).is_some() {
+        crate::refusal::name_plan(&name, &typed(root, &name));
     }
     if verbose {
         return accept_named(root, &name, commit, verbose, state, out, err);
@@ -2954,13 +2974,6 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
     )
 }
 
-/// Pushes `commit` to the plan's ref `full` at `origin`, with no force, before the local ref moves to it from `old` (or
-/// is made, where `old` is none), as `stamps::write` pushes a stamp (#790 and its review): 0 where origin took it or there
-/// is no remote at all, 1 where it did not. Where origin holds a commit on the ref that this repository does not, the
-/// local ref is not moved and nothing is written that stays: a fetch would undo it. Where the push fails otherwise, the
-/// local ref moves all the same and the command that pushes it is said. `command` is the command that wrote; `wrote` is the line of what was written; `said`
-/// is the sentence that the write holds here and the one that it is not written. The line of a push that holds only
-/// confirms, and `-q` leaves it out; every other line is said with `-q` too.
 /// The line of what `push_plan` pushes, and how its push is said.
 enum Said {
     /// A sentence, after which the push is another.
@@ -2969,6 +2982,13 @@ enum Said {
     Short(String),
 }
 
+/// Pushes `commit` to the plan's ref `full` at `origin`, with no force, before the local ref moves to it from `old` (or
+/// is made, where `old` is none), as `stamps::write` pushes a stamp (#790 and its review): 0 where origin took it or there
+/// is no remote at all, 1 where it did not. Where origin holds a commit on the ref that this repository does not, the
+/// local ref is not moved and nothing is written that stays: a fetch would undo it. Where the push fails otherwise, the
+/// local ref moves all the same and the command that pushes it is said. `command` is the command that wrote; `wrote` is the line of what was written; `said`
+/// is the sentence that the write holds here and the one that it is not written. The line of a push that holds only
+/// confirms, and `-q` leaves it out; every other line is said with `-q` too.
 #[allow(clippy::too_many_arguments)]
 fn push_plan(
     command: &str,

@@ -699,6 +699,7 @@ The two never wait at once, and the line says which it accepted.
 Where nothing waits, it ends with 1 and says the plan's state.
 Where the plan's file is accepted as it stands, and a role has committed work on the branch of the plan, a person says that the work is as wanted, at any stage: after the coder alone, or after the reviewer and the fixer.
 It says `accepted the work <short> of <plan> (not run: <roles>): tag <tag>, pushed`, the commit being the head of the plan's branch, and the roles whose stamp does not count (#733).
+Where there is no remote, the record on the plan's ref is local as the tag is: the line names both, and its hint is the command that pushes both.
 The branch is the one `wb status <plan>` shows, read whatever branch is checked out (#299); where it is checked out, a file of the checkout that differs from its head stops the acceptance with 1, each named.
 It then writes the record on the plan's ref as one commit `[finished] <plan>`, signed by the person with the role `accept`, and nothing on the branch (#404): the lines `commit:`, `by:`, `time:` and, where a role did not run, `not run:`.
 An acceptance that holds is not made again: `wb accept` refuses with 1.

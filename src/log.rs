@@ -404,6 +404,10 @@ pub fn run(root: &str, issue: &str, oneline: bool, out: &mut dyn Write, err: &mu
                 for host in &said.refused_to {
                     text.push_str(&format!("      {}\n", shown(host)));
                 }
+                // The end names no more than this, and does not say whether it left any out.
+                if said.refused_to.len() >= crate::stamps::MOST_PLACES {
+                    text.push_str(&format!("      (at most {} are named)\n", crate::stamps::MOST_PLACES));
+                }
             }
         }
         if let Some(named) = named {

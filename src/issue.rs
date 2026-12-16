@@ -1455,7 +1455,7 @@ pub(crate) fn accept_as(
         );
         return 0;
     }
-    let pushed = push_tag(name, root, &crate::plan::called(root, issue), &made, out, err);
+    let pushed = push_tag(name, root, &crate::plan::called(root, issue), &made, None, out, err);
     // The commit of the acceptance, which the notice names (#240).
     notice(name, root, issue, &hash, &made, Some(&tip), &body, out, err);
     pushed
@@ -1466,12 +1466,15 @@ pub(crate) fn accept_as(
 /// failed. The line of a push that holds only confirms, and `-q` leaves it out; where the tag is not pushed, the command
 /// that pushes it is said, with `-q` too. The tag stays made either way.
 ///
-/// Without `-v` the one line says all that was accepted, `accepted`, with its tag and its push (WB-CMD-410, 411).
+/// Without `-v` the one line says all that was accepted, `accepted`, with its tag and its push (WB-CMD-410, 411). `record`
+/// is the ref that holds the record of the acceptance, where `wb accept` wrote one: with no remote it is local as the tag
+/// is, so the line names it, and the command pushes both.
 pub(crate) fn push_tag(
     name: &str,
     root: &str,
     accepted: &str,
     tag: &str,
+    record: Option<&str>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -1488,10 +1491,14 @@ pub(crate) fn push_tag(
             0
         }
         crate::stamps::Pushed::Local if terse => {
+            let (and, refs) = match record {
+                Some(full) => (format!(" and the acceptance on {}", full), format!("{} {}", full, tag)),
+                None => (String::new(), tag.to_string()),
+            };
             let _ = writeln!(
                 out,
-                "{}, not pushed: there is no remote\n  (use \"git push origin {}\" once origin is set up)",
-                one, tag
+                "{}{}, not pushed: there is no remote\n  (use \"git push origin {}\" once origin is set up)",
+                one, and, refs
             );
             0
         }

@@ -1764,6 +1764,9 @@ impl Held<'_> {
     }
 }
 
+/// The most places refused that the end of a session names (#680); the count goes on.
+pub const MOST_PLACES: usize = 20;
+
 /// A commit written on a plan's ref, as `wb start` names it after the session (WB-CMD-409).
 pub(crate) struct Wrote {
     word: &'static str,

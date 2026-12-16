@@ -2806,7 +2806,7 @@ pub fn status(
     // What the long form says of each, in one line (WB-CMD-420).
     let mut added_short: Vec<String> = Vec::new();
     if only.is_none() {
-        for (full, why) in crate::plan::old_refs(root) {
+        for (full, why, _) in crate::plan::old_refs(root) {
             added_short.push(crate::plan::OldRef::of(&full).said().to_string());
             added_failed.push((full.clone(), why, full));
         }
@@ -3003,7 +3003,17 @@ pub fn status(
                     .map(|((shown, _, _), short)| format!("  {}  {}\n", shown, issue::shown(short))),
             )
             .collect();
-        sections.push(format!("{}:\n{}", NOT_READ, lines));
+        // What `wb upgrade` names with its own command; any other line says its repair itself (WB-CMD-420).
+        let mended = added_failed
+            .iter()
+            .zip(&added_short)
+            .any(|((full, _, _), short)| crate::plan::upgrade_names(full, short));
+        let hint = if hints && mended {
+            "  (use \"wb upgrade -n -v\" to see what to do with each old ref)\n"
+        } else {
+            ""
+        };
+        sections.push(format!("{}:\n{}{}", NOT_READ, hint, lines));
     }
     if show_failed && !diagnosis.is_empty() {
         let lines: String = diagnosis.iter().map(|line| format!("  {}\n", line)).collect();

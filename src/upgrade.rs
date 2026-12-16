@@ -822,6 +822,23 @@ fn left_over(err: &mut dyn Write, count: usize, what: &str, place: &str, since: 
     crate::refusal::hint(err, hint);
 }
 
+/// What to do with `count` refs of one kind, of which `to_take` hold a job still to be taken into a plan: the others are
+/// only to be deleted, as a plan holds their job already or it was taken out.
+fn left_hint(count: usize, to_take: usize) -> String {
+    const DELETE: &str = "\"git update-ref -d <ref>\"";
+    let each = if count == 1 { "it" } else { "each" };
+    if to_take == 0 {
+        format!("{} is in a plan already or was taken out: {}", each, DELETE)
+    } else if to_take == count {
+        format!("take {} into a plan with \"wb plan -b\", then {}", each, DELETE)
+    } else {
+        format!(
+            "take {} of them into a plan with \"wb plan -b\", then {} for each of the {}",
+            to_take, DELETE, count
+        )
+    }
+}
+
 fn refused(err: &mut dyn Write, why: &str) -> i32 {
     crate::refusal::limit(err, "wb upgrade", format_args!("{}. Nothing written.", why))
 }
@@ -1002,18 +1019,6 @@ pub fn upgrade(
         Ok(found) => found,
         Err(why) => return refused(err, &why),
     };
-    // The line of the pin holds both revisions, short without `-v` (WB-CMD-418); every other line is as it is written.
-    let short = |line: String| {
-        if verbose || !line.contains(" revision: ") {
-            return line;
-        }
-        [Some(&pin.hash), pinned_hash.as_ref()]
-            .into_iter()
-            .flatten()
-            .filter(|hash| hash.len() == 64)
-            .fold(line, |line, hash| line.replace(hash.as_str(), &manifest::short(hash)))
-    };
-    let set: Vec<String> = set.into_iter().map(short).collect();
     // What is renamed is said first (#406).
     let lines: Vec<String> = roles.into_iter().chain(limits_said).chain(set).collect();
     // The fetch line of the jobs (#234, point 15), where the remote `origin` is there and lacks it.
@@ -1026,7 +1031,7 @@ pub fn upgrade(
     let refs = crate::plan::old_refs(root);
     let old_form = crate::plan::old_form_refs(root);
     if verbose {
-        for (full, why) in &refs {
+        for (full, why, _) in &refs {
             let _ = writeln!(err, "wb upgrade: {} is {}. It is left as it is.", full, why);
         }
         for (_, why) in &old_form {
@@ -1035,32 +1040,34 @@ pub fn upgrade(
     } else {
         let of = |kind: crate::plan::OldRef| {
             refs.iter()
-                .filter(|(full, _)| crate::plan::OldRef::of(full) == kind)
+                .filter(|(full, _, _)| crate::plan::OldRef::of(full) == kind)
                 .count()
         };
-        for (count, place, since) in [
+        let jobs = of(crate::plan::OldRef::Job);
+        let to_take = refs
+            .iter()
+            .filter(|(full, _, to_take)| *to_take && crate::plan::OldRef::of(full) == crate::plan::OldRef::Job)
+            .count();
+        for (count, to_take, place, since) in [
+            (jobs, to_take, format!("under {}", crate::plan::JOBS_PREFIX), "0.14.0"),
             (
-                of(crate::plan::OldRef::Job),
-                format!("under {}", crate::plan::JOBS_PREFIX),
-                "0.14.0",
-            ),
-            (
+                of(crate::plan::OldRef::Of0120),
                 of(crate::plan::OldRef::Of0120),
                 "of 0.12.0 under refs/watchbill/".to_string(),
                 "0.13.0",
             ),
             (
                 old_form.len(),
+                old_form.len(),
                 format!("of the old form under {}", crate::plan::PREFIX),
                 "0.14.0",
             ),
         ] {
-            let each = if count == 1 { "it" } else { "each" };
-            let take = format!(
-                "take {} into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"",
-                each
-            );
-            left_over(err, count, "ref", &place, since, &take);
+            let hint = left_hint(count, to_take);
+            left_over(err, count, "ref", &place, since, &hint);
+        }
+        if !(left.is_empty() && refs.is_empty() && old_form.is_empty()) {
+            crate::refusal::hint(err, "\"wb upgrade -n -v\" names each with its own command");
         }
     }
     // The line of `.gitignore` that keeps a plan's file out of a commit (#404), where it is not there.

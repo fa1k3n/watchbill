@@ -93,7 +93,7 @@ The functions named are the main ones, not all.
 - `src/compare.rs`: `wb compare`: what changed between the installed revision and the one a repository is pinned to; no revision is read from git history (#658).
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
-- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404), and says first what it will write; what it leaves is said by kind, or each with `-v` (#733).
+- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404) and `tests: [tests]` to `watchbill.yml` (#789), and says first what it will write; it says where no key holds the role `unattended` (#789); what it leaves is said by kind, or each with `-v` (#733).
   Functions: `upgrade`, `compare`.
   Areas: UPGRADE. Tests: `tests/upgrade.rs`.
 - `src/init.rs`: `wb init`: sets Watchbill up in a repository: `.watchbill/watchbill.yml`, the revision, and the line `.watchbill/plans/` in `.gitignore` (#404).

@@ -416,42 +416,62 @@ pub(crate) fn gates(
     // the existing tests: a plan's file, and `tests` of `watchbill.yml` naming at least one path that the commit the
     // view is made of holds, as `frozen_why` holds only a path that the commit at the start holds. What cannot be read
     // holds none, the restrictive side.
-    let tests_held = || {
-        let Ok(commit) = view::source_of(root, onto).map(|source| source.commit) else {
-            return false;
-        };
-        crate::starter::settings(root)
-            .ok()
-            .and_then(|settings| crate::issue::tests_of(&settings).ok().flatten())
-            .unwrap_or_default()
-            .iter()
-            .any(|path| {
+    if matches!(role, "tester" | "coder" | "fixer") {
+        let commit = view::source_of(root, onto).ok().map(|source| source.commit);
+        let tests = crate::starter::settings(root).and_then(|settings| crate::issue::tests_of(&settings));
+        // WB-BUILD-508: the key is not there. A file that cannot be read is not this (WB-BUILD-509).
+        let no_key = matches!(tests, Ok(None));
+        let held = commit.as_deref().is_some_and(|commit| {
+            tests.ok().flatten().unwrap_or_default().iter().any(|path| {
                 let at = format!("{}:{}", commit, crate::starter::parts(path).join("/"));
                 plan::git(root, &["cat-file", "-e", &at], None).is_ok()
             })
-    };
-    let mut why = Vec::new();
-    if role == "coder" || role == "fixer" {
-        if !plan_file {
-            why.push("it has no plan's file, so the take-back does not know the tester's paths");
+        });
+        let mut why = Vec::new();
+        if role != "tester" {
+            if !plan_file {
+                why.push("it has no plan's file, so the take-back does not know the tester's paths");
+            }
+            if !held && !no_key {
+                why.push("`tests` of watchbill.yml names no path that the branch holds, so the take-back holds none of the project's tests");
+            }
         }
-        if !tests_held() {
-            why.push("`tests` of watchbill.yml names no path that the branch holds, so the take-back holds none of the project's tests");
-        }
-    }
-    if role == "tester" || !why.is_empty() {
-        let why = if why.is_empty() {
-            String::new()
-        } else {
-            format!(", as {}", why.join(", and "))
-        };
-        found.push(Gate {
-            gate: "change_to_an_existing_test",
-            words: format!(
+        let mut said = Vec::new();
+        if role == "tester" || !why.is_empty() {
+            let why = if why.is_empty() {
+                String::new()
+            } else {
+                format!(", as {}", why.join(", and "))
+            };
+            said.push(format!(
                 "the {} may change an existing test{}, and change_to_an_existing_test of always_to_a_person keeps that for a person: a person starts it",
                 role, why
-            ),
-        });
+            ));
+        }
+        // Last, so that a role with a reason of its own is not told that the key alone would let it start.
+        if no_key {
+            let add = if commit.is_some_and(|commit| init::holds_tests_folder(root, &commit)) {
+                format!("{} (the folder this repository has)", init::TESTS_LINE)
+            } else {
+                "tests: with the paths of the project's tests".to_string()
+            };
+            let key = format!(
+                "watchbill.yml has no tests: wb cannot hold the {} off the project's tests; add {}",
+                role, add
+            );
+            // Alone, it names the gate itself, as every line of a gate does (WB-BUILD-416).
+            said.push(if said.is_empty() {
+                format!("change_to_an_existing_test: {}", key)
+            } else {
+                key
+            });
+        }
+        if !said.is_empty() {
+            found.push(Gate {
+                gate: "change_to_an_existing_test",
+                words: said.join("; "),
+            });
+        }
     }
     // WB-BUILD-418: a role with no plan's file, whose commits nothing holds out of `.watchbill/`. The planner is
     // outside it: its commit is held to the plan's file alone.

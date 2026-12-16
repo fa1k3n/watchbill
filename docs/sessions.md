@@ -529,11 +529,13 @@ classed: [src/brake, firmware/safety.c]
 **Claude Code**, a hosted model:
 
 ```yaml
-    start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']
+    start: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
+`env` sets two variables before it: in a view the install of Claude Code is read-only and only `reach` is reached, so its updater and its other traffic only fail, and the variables turn them off.
+`wb` reads past `env` and its `NAME=value` words to the program, `claude` ([Confidentiality](plans.md#confidentiality)).
 For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end.
 With no person present, the runner's own prompts would refuse every tool.
 So `--permission-mode bypassPermissions` turns them off.
@@ -541,7 +543,7 @@ The fence is `wb`'s view: bubblewrap, the files the role reads, and the reach of
 The attended `start` keeps the runner's prompts:
 
 ```yaml
-    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
+    unattended: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 **goose with a model of Ollama**, on the machine.

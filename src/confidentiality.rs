@@ -86,6 +86,29 @@ impl Runner {
     }
 }
 
+/// The program of a runner, from the words of its `start` or `unattended` (#666): the first word; where its file name
+/// is `env`, the first word after it that is not of the form `NAME=value`, and `env` itself where there is none. An
+/// option of `env` is not read past: it is taken as the program. `written` is the list as the organisation's file has
+/// it, and says which word is the program; `run` is the same list as it is run, filled or not, and gives the word.
+/// So what fills a placeholder never changes which word is the program. What is run stays the whole list.
+pub fn program_in<'a>(written: &[String], run: &'a [String]) -> &'a str {
+    // `env` takes a word that holds `=` as a variable, whatever its name, but for an option (`--unset=NAME`).
+    let variable = |word: &String| !word.starts_with('-') && word.find('=').is_some_and(|at| at > 0);
+    let env = written
+        .first()
+        .is_some_and(|word| std::path::Path::new(word).file_name().is_some_and(|name| name == "env"));
+    let at = if env {
+        written
+            .iter()
+            .skip(1)
+            .position(|word| !variable(word))
+            .map_or(0, |at| at + 1)
+    } else {
+        0
+    };
+    run.get(at).map(String::as_str).unwrap_or_default()
+}
+
 /// A path a runner needs for itself, put in the view at the same path (#126): read-only unless it is marked
 /// writable. It starts with `/`, or with `~/` for the home folder of the person who runs `wb`.
 #[derive(Clone, Debug, PartialEq, Eq)]

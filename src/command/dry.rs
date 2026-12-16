@@ -478,18 +478,18 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                                 filled[index].len()
                             ));
                         }
-                        if let Some(first) = filled.first().filter(|first| first.starts_with('/')) {
-                            if !Path::new(first).is_file() {
-                                report.limit("program", format!(
-                                    "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
-                                    first.escape_debug(),
-                                    key,
-                                    runner,
-                                    organisation.display()
-                                ));
-                            }
+                        // Past `env` and its variables, as `wb start` takes it (#666).
+                        let named = confidentiality::program_in(start, &filled);
+                        if named.starts_with('/') && !Path::new(named).is_file() {
+                            report.limit("program", format!(
+                                "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
+                                named.escape_debug(),
+                                key,
+                                runner,
+                                organisation.display()
+                            ));
                         }
-                        program = filled.first().cloned();
+                        program = Some(named.to_string());
                     }
                 }
                 binds_of = Some(chosen.binds.clone());

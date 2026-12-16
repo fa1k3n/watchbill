@@ -431,8 +431,8 @@ runners:
       up_to: public                        # the highest level of an assignment it may break down
       model: claude-opus-5-5
       effort: high
-    start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start <role>` starts a session
-    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start --unattended` starts one
+    start: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start <role>` starts a session
+    unattended: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']   # how `wb start --unattended` starts one
     binds: ['~/.local/bin/claude', '~/.local/share/claude', {writable: '~/.claude'}, {writable: '~/.claude.json'}]
     reach: [api.anthropic.com:443, platform.claude.com:443]   # what a session in a view reaches, and nothing else
     uses: [gpu-0]                          # the resources a session on it takes
@@ -450,6 +450,10 @@ resources:                                 # what a session needs besides a mode
 - `start` is there only when `wb start <role>` may start sessions on the runner ([Starting a session](sessions.md#starting-a-session)).
   It is a list of one word or more, each a text of one line.
   `{model}`, `{effort}` and `{prompt}` are the only placeholders, and the first word, the program, holds none.
+  Where the first word is `env`, by its file name, `wb` takes as the program the first word after it that is not of the form `NAME=value` (#666): in the example, `claude`.
+  An option of `env`, such as `-i`, is not read past, and is taken as the program; where nothing but `NAME=value` follows, the program is `env` itself.
+  `wb doctor` and `wb start` look at that program; what is run is the whole list, `env` first.
+  The example sets `DISABLE_AUTOUPDATER=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` because in a view the install of Claude Code is read-only and only `reach` is reached, so its updater and its other traffic only fail.
 - `unattended` is there only when `wb start --unattended` may start sessions on the runner with no person present (#788): a command that runs the session to its end with no prompt, such as `claude -p --permission-mode bypassPermissions` ([Two runners, worked](sessions.md#two-runners-worked)).
   It has the form of `start`, and the runner needs `start` too.
   `wb start --unattended` on a runner with no `unattended` is refused with 1, as a limit; at a terminal `start` is run, whether the runner has `unattended` or not.

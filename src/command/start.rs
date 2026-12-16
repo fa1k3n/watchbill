@@ -947,19 +947,19 @@ pub(crate) fn run_start(
         );
         return refused(&mut lines, err, "start", &why);
     }
+    // The runner's program, past `env` and its variables as `wb doctor` reads it (#666). What is run is `filled`, whole.
+    let program = confidentiality::program_in(start, &filled);
     // In the sandbox a program that is not there is said only on the terminal, by `env`: one named by its path is
     // looked for first, before anything is posted (#202).
-    if let Some(program) = filled.first().filter(|program| program.starts_with('/')) {
-        if !Path::new(program).is_file() {
-            let why = format!(
-                "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
-                program.escape_debug(),
-                key,
-                runner,
-                organisation.display()
-            );
-            return refused(&mut lines, err, "start", &why);
-        }
+    if program.starts_with('/') && !Path::new(program).is_file() {
+        let why = format!(
+            "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
+            program.escape_debug(),
+            key,
+            runner,
+            organisation.display()
+        );
+        return refused(&mut lines, err, "start", &why);
     }
     // 5. A terminal: no session is started out of a person's sight before the sandbox (#65), unless it is asked for by
     // name with `--unattended` (#650).
@@ -1074,10 +1074,7 @@ pub(crate) fn run_start(
     };
     // A program named by its path lies under what the sandbox holds, as it is there: the system's folders and the
     // runner's binds, once they are made sure of (#202).
-    if let Some(why) = filled
-        .first()
-        .and_then(|program| outside_the_sandbox(program, &prepared.binds))
-    {
+    if let Some(why) = outside_the_sandbox(program, &prepared.binds) {
         discard(&prepared);
         let why = format!(
             "{}. Bind it in `binds` of the runner '{}' in the organisation's file {}",
@@ -1338,7 +1335,7 @@ pub(crate) fn run_start(
             covered: &covered,
             path: path.as_deref(),
         };
-        hooks::said(filled.first().map(String::as_str).unwrap_or_default(), root, &sandbox)
+        hooks::said(program, root, &sandbox)
     };
     let began = std::time::Instant::now();
     // The signals stay held until the commits are taken back and `back` and `outcome` are written (#221).

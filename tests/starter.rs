@@ -3973,3 +3973,120 @@ fn test_WB_VIEW_428_what_is_run_is_the_whole_list_and_the_variables_reach_the_se
         );
     }
 }
+
+/// As `after_env`, with each program the one of the bench and `env` named by the path given, in `start` or in
+/// `unattended` as `key` says; the other names `/usr/bin/env`.
+fn with_env_at(bench: &Bench, key: &str, env: &Path) {
+    after_env(bench, &bench.at("start.sh"), &bench.at("start.sh"));
+    let file: String = read(&bench.org)
+        .lines()
+        .map(|line| {
+            let env = if line.starts_with(&format!("    {}: ", key)) {
+                env
+            } else {
+                Path::new("/usr/bin/env")
+            };
+            format!("{}\n", line.replace("['env', ", &format!("['{}', ", env.display())))
+        })
+        .collect();
+    assert!(file.contains(env.to_str().unwrap()), "{}", file);
+    bench.organisation(&file);
+}
+
+#[test]
+fn test_WB_VIEW_428_env_named_by_a_path_that_is_not_there_is_refused_with_1_before_anything_is_posted() {
+    let bench = bench();
+    let gone = bench.at("env");
+    with_env_at(&bench, "start", &gone);
+
+    for role in ["coder", "planner"] {
+        let run = bench.start(true, &["start", role, "54"]);
+        refused(
+            &bench,
+            &run,
+            1,
+            &[gone.to_str().unwrap(), "is not there", "change `start`"],
+        );
+    }
+}
+
+#[test]
+fn test_WB_VIEW_428_env_named_by_a_path_that_is_not_there_is_a_limit_of_the_dry_run_said_once() {
+    let bench = bench();
+    let gone = bench.at("env");
+    let named = gone.to_str().unwrap();
+
+    // With nothing but variables after it, `env` is the program itself.
+    for alone in [false, true] {
+        with_env_at(&bench, "start", &gone);
+        if alone {
+            let file: String = read(&bench.org)
+                .lines()
+                .map(|line| match line.starts_with("    start: ") {
+                    true => format!("    start: ['{}', 'A=1']\n", named),
+                    false => format!("{}\n", line),
+                })
+                .collect();
+            bench.organisation(&file);
+        }
+        for role in ["coder", "planner"] {
+            let run = bench.start(true, &["start", role, "54", "-n"]);
+            blocked_dry(&bench, &run, &[named, "is not there", "change `start`"]);
+            assert_eq!(text(&run.stdout).matches(named).count(), 1, "{}", text(&run.stdout));
+        }
+    }
+}
+
+#[test]
+fn test_WB_VIEW_428_env_named_by_a_path_outside_what_the_sandbox_holds_is_refused_with_1_before_anything_is_posted() {
+    let bench = bench();
+    let elsewhere = folder_named("elsewhere");
+    let env = elsewhere.path.join("env");
+    script(&env, "exec /usr/bin/env \"$@\"\n");
+    with_env_at(&bench, "start", &env);
+
+    for role in ["coder", "planner"] {
+        let run = bench.start(true, &["start", role, "54"]);
+        refused(
+            &bench,
+            &run,
+            1,
+            &[env.to_str().unwrap(), "outside what the sandbox holds"],
+        );
+    }
+}
+
+#[test]
+fn test_WB_VIEW_428_env_named_by_a_path_outside_what_the_sandbox_holds_is_a_limit_of_the_dry_run() {
+    let bench = bench();
+    let elsewhere = folder_named("elsewhere");
+    let env = elsewhere.path.join("env");
+    script(&env, "exec /usr/bin/env \"$@\"\n");
+    with_env_at(&bench, "start", &env);
+
+    for role in ["coder", "planner"] {
+        let run = bench.start(true, &["start", role, "54", "-n"]);
+        blocked_dry(&bench, &run, &[env.to_str().unwrap(), "outside what the sandbox holds"]);
+    }
+}
+
+#[test]
+fn test_WB_VIEW_428_with_unattended_env_named_by_a_path_is_that_of_unattended_and_one_that_is_there_passes() {
+    let bench = bench();
+    listed_as(&bench, "accept,start,unattended");
+    let gone = bench.at("env");
+    let dry = ["start", "planner", "54", "-n", "--unattended"];
+    let words = ["start", "planner", "54", "--unattended"];
+
+    with_env_at(&bench, "unattended", &gone);
+    let named = [gone.to_str().unwrap(), "is not there", "change `unattended`"];
+    blocked_dry(&bench, &bench.start(false, &dry), &named);
+    refused(&bench, &bench.start(false, &words), 1, &named);
+
+    // The `env` of `start` is not looked at, and `/usr/bin/env` passes.
+    with_env_at(&bench, "start", &gone);
+    let run = bench.start(false, &dry);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    ok(&bench.start(false, &words));
+    assert!(bench.started(), "{:?}", bench.calls());
+}

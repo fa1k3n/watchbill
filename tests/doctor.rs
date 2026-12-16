@@ -2425,3 +2425,103 @@ fn test_WB_CONF_309_a_first_word_that_is_not_env_is_the_program_whatever_follows
         assert_eq!(status_of(&line_of(&run, "hooks")), "ok");
     }
 }
+
+#[test]
+fn test_WB_CONF_309_env_named_by_a_path_that_is_not_there_is_a_fault_besides_the_program_after_it() {
+    let bench = bench();
+    let gone = format!("{}/env", bench.tools.path.display());
+    let words = [gone.as_str(), "A=1", "session", "{prompt}"];
+    bench.starts(&words, &words);
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+        let lines = lines_of(&run, "default runner");
+        assert_eq!(lines.len(), 1, "{:?}", lines);
+        assert!(
+            lines[0].starts_with("fault: ") && lines[0].contains(&gone) && lines[0].contains("is not there"),
+            "{:?}",
+            lines
+        );
+        // The same `env` in `unattended` is not said again.
+        assert_eq!(text(&run.stdout).matches(&gone).count(), 1, "{}", text(&run.stdout));
+    }
+
+    // Both are wrong: each is said.
+    fs::remove_file(bench.tools.path.join("session")).unwrap();
+    let lines = lines_of(&bench.doctor(), "default runner");
+    assert_eq!(lines.len(), 2, "{:?}", lines);
+    assert!(lines.iter().all(|line| line.starts_with("fault: ")), "{:?}", lines);
+    assert!(
+        lines[0].contains(&gone) && lines[1].contains("program session "),
+        "{:?}",
+        lines
+    );
+
+    // With nothing but variables after it `env` is the program, and is said once.
+    bench.starts(&[&gone, "A=1"], &[&gone, "A=1"]);
+    let run = bench.doctor();
+    assert_eq!(text(&run.stdout).matches(&gone).count(), 2, "{}", text(&run.stdout));
+    assert_eq!(lines_of(&run, "default runner").len(), 1, "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_CONF_309_env_named_by_a_path_outside_what_the_sandbox_holds_is_a_fault() {
+    let bench = bench();
+    let outside = folder_named("outside");
+    script(&outside.path.join("env"), "exec /usr/bin/env \"$@\"\n");
+    let env = format!("{}/env", outside.path.display());
+    let words = [env.as_str(), "A=1", "session", "{prompt}"];
+    bench.starts(&words, &words);
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let lines = lines_of(&run, "default runner");
+    assert_eq!(lines.len(), 1, "{:?}", lines);
+    assert!(
+        lines[0].starts_with("fault: ")
+            && lines[0].contains(&env)
+            && lines[0].contains("outside what the sandbox holds"),
+        "{:?}",
+        lines
+    );
+}
+
+#[test]
+fn test_WB_CONF_309_env_of_unattended_named_by_a_path_is_looked_at_where_the_program_is_that_of_start() {
+    let bench = bench();
+    let outside = folder_named("outside");
+    script(&outside.path.join("env"), "exec /usr/bin/env \"$@\"\n");
+    let gone = format!("{}/env", bench.tools.path.display());
+    let free = format!("{}/env", outside.path.display());
+    for (env, why) in [(&gone, "is not there"), (&free, "outside what the sandbox holds")] {
+        for start in [
+            &["session", "{prompt}"][..],
+            &["/usr/bin/env", "A=1", "session", "{prompt}"],
+        ] {
+            bench.starts(start, &[env, "A=1", "session", "{prompt}"]);
+
+            let run = bench.doctor();
+
+            assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+            let line = line_of(&run, "unattended");
+            assert!(
+                line.starts_with("fault: ") && line.contains(env.as_str()) && line.contains(why),
+                "{:?}: {}",
+                start,
+                line
+            );
+            assert_eq!(status_of(&line_of(&run, "default runner")), "ok");
+        }
+    }
+
+    // An `env` that is there and that the sandbox holds passes.
+    bench.starts(
+        &["session", "{prompt}"],
+        &["/usr/bin/env", "A=1", "session", "{prompt}"],
+    );
+    let run = bench.doctor();
+    all_hold(&run);
+    let line = line_of(&run, "unattended");
+    assert!(line.starts_with("ok: ") && line.contains("with session"), "{}", line);
+}

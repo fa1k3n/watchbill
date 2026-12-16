@@ -1660,9 +1660,10 @@ class WbLibrary:
             raise AssertionError(f"the line of the base does not say `as last fetched, <time>`: {rest!r}")
 
     def no_check_should_block_the_start_for_its_base(self):
-        """No line `blocked: …` of `wb start -n` speaks of the base: a start is said to be behind, and not refused for it."""
+        """No line `blocked: …` of `wb start -n` speaks of the base, nor of a branch of origin that the plan is behind: a
+        start is said to be behind, and not refused for it."""
         blocked = [line for line in self.result.stdout.splitlines()
-                   if line.startswith("blocked:") and re.search(r"\b(base|behind)\b", line)]
+                   if line.startswith("blocked:") and re.search(r"\b(base|behind)\b|\borigin/", line)]
         if blocked:
             raise AssertionError(f"the start is blocked for its base: {blocked}")
 
@@ -1673,12 +1674,30 @@ class WbLibrary:
             raise AssertionError(f"no line `blocked: limit: …` holds {list(texts)}: {blocked}")
 
     def the_start_should_be_blocked_as_main_and_origin_have_parted(self):
-        """A line `blocked: limit: …` names main and origin/main, each by its name, and a step of git. The words of the
-        step wait for the owner (#857)."""
-        blocked = [line for line in self.result.stdout.splitlines() if line.startswith("blocked: limit: ")]
-        if not any(re.search(r"(?<![/\w])main\b", line) and "origin/main" in line and re.search(r"\bgit [a-z]", line)
-                   for line in blocked):
+        """A line `blocked: limit: …` names main and origin/main, each by its name, and that line, or the one after it,
+        a step of git. The words of the step, and which of the two lines holds it, wait for the owner (#857)."""
+        lines = self.result.stdout.splitlines()
+        blocked = [line for line in lines if line.startswith("blocked: limit: ")]
+        if not any(line.startswith("blocked: limit: ") and re.search(r"(?<![/\w])main\b", line) and "origin/main" in line
+                   and re.search(r"\bgit [a-z]", line + " " + after) for line, after in zip(lines, lines[1:] + [""])):
             raise AssertionError(f"no line `blocked: limit: …` names main, origin/main and a step of git: {blocked}")
+
+    def the_start_as_json_should_be_blocked_saying(self, role, plan, *texts):
+        """`wb start -n <role> <plan> --format json` lists under `blocked` a refusal that is a limit, with no flag and no
+        gate, whose words hold every text. Its `check`, a new word, is not looked at: it waits for the owner (#857)."""
+        self.run_wb("start", "-n", role, plan, "--format", "json")
+        self.exit_status_should_be(1)
+        blocked = json.loads(self.result.stdout)["blocked"]
+        if not any(entry["refusal"] == "limit" and entry["flag"] is None and entry["gate"] is None
+                   and all(text in entry["words"] for text in texts) for entry in blocked):
+            raise AssertionError(f"no limit under `blocked` holds {list(texts)}: {blocked}")
+
+    def main_of_origin_is_merged_into(self, branch):
+        """A person brings `origin`'s main in on the branch, `git merge origin/main`, and leaves it checked out."""
+        self._git("checkout", "-q", branch)
+        self._git("merge", "-q", "-m", "Bring main in", "origin/main")
+        if self._git_text("merge-base", branch, "origin/main") != self._git_text("rev-parse", "origin/main"):
+            raise AssertionError(f"{branch} does not hold origin/main")
 
     def the_line_of_the_plan_should_say(self, plan, text):
         """The plan's line in the list of `wb status`, one tab in and starting with the plan's name, holds the text

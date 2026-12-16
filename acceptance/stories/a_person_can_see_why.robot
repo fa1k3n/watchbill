@@ -35,6 +35,7 @@ A plan with no branch yet is not started where main and origin's main have parte
     Ask Whether The Role Would Start    planner    brakes
     Exit Status Should Be    1
     The Start Should Be Blocked As Main And Origin Have Parted
+    The Start As Json Should Be Blocked Saying    planner    brakes    origin/main
 
 wb status says what a plan's work started from and how far behind it is, as wb start says it
     [Documentation]    Ongoing: #821 adds the line base: to wb status <plan>, and behind <n> to the plan's line in the list.
@@ -64,7 +65,7 @@ The JSON form of wb status gives the base of a plan and how far behind it is
 
 wb doctor warns of a main behind origin's, and the step it names mends it
     [Documentation]    Ongoing: #822 adds the warning. main is checked out nowhere, as on 2026-12-14, so git takes the fetch into it.
-    [Tags]    ongoing    WB-STORY-145    WB-STORY-146    WB-CMD-423    WB-CMD-427
+    [Tags]    ongoing    WB-STORY-145    WB-STORY-146    WB-CMD-423
     A Repository Set Up, With A Runner And A Person Who May Sign
     Origin Has Gone On By Commits That Main Does Not Have    4
     Look At The Machine
@@ -83,7 +84,7 @@ wb doctor warns of a plan whose base is behind origin's main, with the step that
     The Machine Should Be Warned On One Line Of    brakes    plan-brakes    4 commits    git merge origin/main
 
 wb doctor warns of a plan's file that names a requirement main holds with other words
-    [Documentation]    Ongoing: #822 adds the warning. BRK-1 came to origin's main, for another issue, after the plan was written; BRK-2 is as it was, and is not warned of.
+    [Documentation]    Ongoing: #822 adds the warning. BRK-1 came to origin's main, for another issue, after the plan was written; BRK-2 is as it was, and is not warned of. Bringing main in does not mend the plan's file: the warning stays until the plan is planned again.
     [Tags]    ongoing    WB-STORY-145    WB-CMD-426
     A Repository Set Up, With A Runner And A Person Who May Sign
     The Team Keeps Its Requirements In    requirements/*.md
@@ -100,6 +101,9 @@ wb doctor warns of a plan's file that names a requirement main holds with other 
     Look At The Machine
     The Machine Should Be Warned On One Line Of    brakes    BRK-1    wb start planner brakes
     The Machine Should Not Be Warned Of    BRK-2
+    Main Of Origin Is Merged Into    plan-brakes
+    Look At The Machine
+    The Machine Should Be Warned On One Line Of    brakes    BRK-1    wb start planner brakes
 
 A plan that waits for a person from an answer says the step in wb status, and wb takes it
     [Documentation]    Ongoing: #823 adds the hint. #796 and #799 built the wait and its end; the list says the wait and no step.
@@ -142,7 +146,7 @@ wb accept of a plan that waits for a person names the person's step, not a start
     A Plan That Waits For A Person From An Answer, Brakes
     Run Wb    accept    brakes
     Exit Status Should Be    1
-    The Refusal Of Should Say    accept    wb plan edit brakes
+    Wb Should Say    wb plan edit brakes
     Wb Should Not Say    wb start planner
 
 After the fix of the last round of review, wb status says a step that goes on
@@ -160,23 +164,26 @@ After the fix of the last round of review, wb status says a step that goes on
     Wb Should Hint At A Step That Goes On
 
 An existing test that the accepted plan names is said as a person's step until a commit changes it
-    [Documentation]    Ongoing: #823. A tester never changes an existing test, so a person does, and wb status says which and where.
+    [Documentation]    Ongoing: #823. A tester never changes an existing test, so a person does, and wb status says which and where. Two tests are in one file, and a commit changes the first alone.
     [Tags]    ongoing    WB-STORY-146    WB-STATUS-530    WB-STATUS-531
     A Plan Of One Job, Brakes, In A Repository With A Test
     ${plan}=    The Plan Named    brakes
     The Planner Wrote The File Of The Plan With    ${plan}    existing_tests_changed
     ...    'test_the_brake_holds: the torque it holds is another'
+    ...    'test_the_brake_releases: the time it takes is another'
     Run Wb    accept    brakes
     Exit Status Should Be    0
     The Branch Of The Plan Is Made From Main As It Is    brakes
     Run Wb    status    brakes
     Exit Status Should Be    0
     One Line Should Hold    tests/test_brakes.c    test_the_brake_holds
+    One Line Should Hold    tests/test_brakes.c    test_the_brake_releases
     Wb Should Say    wb start tester brakes
-    A Person Commits On The Branch    plan-brakes    tests/test_brakes.c    void test_the_brake_holds(void) { hold(20); }\\n
+    A Person Commits On The Branch    plan-brakes    tests/test_brakes.c    void test_the_brake_holds(void)\\n{\\n\ \ hold(20);\\n}\\n\\nvoid test_the_brake_releases(void)\\n{\\n\ \ release(100);\\n}\\n
     Run Wb    status    brakes
     Exit Status Should Be    0
     No Line Should Hold    test_the_brake_holds
+    One Line Should Hold    tests/test_brakes.c    test_the_brake_releases
 
 wb status says that the work of a round has left the plan's branch, before a role is started
     [Documentation]    Ongoing: #826. Today the plan's line says that the coder is next, and nothing of the round. The command of the step is proposed, and waits for the owner (#857).
@@ -196,6 +203,7 @@ The coder is refused where a tester's work has left the branch, with the step th
     Exit Status Should Be    1
     The Start Should Be Blocked On One Line Saying    tester round 1    no longer    plan-brakes
     The Step Should Take The Round Back    brakes    tester    1
+    The Start As Json Should Be Blocked Saying    coder    brakes    tester round 1    plan-brakes
 
 One round taken back alone no longer stops the coder, and the round after it still counts
     [Documentation]    Ongoing: #826 takes one round back with a signed record. The words of the command are proposed, and wait for the owner (#857).
@@ -235,7 +243,7 @@ A Plan Of One Job, Brakes
 
 A Plan Of One Job, Brakes, In A Repository With A Test
     A Repository Set Up, With A Runner And A Person Who May Sign
-    The Team Has The File    tests/test_brakes.c    void test_the_brake_holds(void) { hold(10); }\\n
+    The Team Has The File    tests/test_brakes.c    void test_the_brake_holds(void)\\n{\\n\ \ hold(10);\\n}\\n\\nvoid test_the_brake_releases(void)\\n{\\n\ \ release(100);\\n}\\n
     A Plan Of One Job    brakes
 
 A Plan That Waits For A Person From An Answer, Brakes

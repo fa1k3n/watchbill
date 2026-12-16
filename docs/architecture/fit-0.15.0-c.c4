@@ -44,6 +44,10 @@ model {
     -> wb.workBase 'makes the view from the commit given by'
   }
 
+  extend wb.work {
+    -> wb.roundTakenBack 'takes one round of a plan back, on the word of a person, with'
+  }
+
   extend wb.roundTakenBack {
     -> wb.records 'reads the ends of the rounds, and signs and pushes its record, with'
   }

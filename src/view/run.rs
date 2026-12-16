@@ -257,13 +257,20 @@ fn wait_watched(
     }
 }
 
-/// The time of the newest change in a view that a session runs in (#267), as `wb status` reads it: in seconds since
-/// 1970, the newer of the time of the commit its `HEAD` names, where that is not the commit it was made with, and the
-/// newest time of the entries under `paths`. The commit is read as `work_left` reads a view: through the checkout's
-/// own repository with the view's objects as alternates, each git run within its bound; the entries by their metadata
-/// alone (`watchdog::files_of`), within its deadline. None where nothing was found; an
-/// error where a time is after now.
-pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u64>, String> {
+/// What a read of a view that a session runs in finds of its last change (#267).
+pub struct LastChange {
+    /// The time of the newest change, in seconds since 1970, or none where nothing was found.
+    pub newest: Option<u64>,
+    /// Whether a commit of the session is in the view: its `HEAD` is not the commit it was made with (#770).
+    pub committed: bool,
+}
+
+/// The last change in a view that a session runs in (#267), as `wb status` reads it: its time is the newer of the time
+/// of the commit its `HEAD` names, where that is not the commit it was made with, and the newest time of the entries
+/// under `paths`. The commit is read as `work_left` reads a view: through the checkout's own repository with the view's
+/// objects as alternates, each git run within its bound; the entries by their metadata alone (`watchdog::files_of`),
+/// within its deadline. An error where a time is after now.
+pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<LastChange, String> {
     let _bound = bounded(test_seconds("WB_TEST_RUN_BOUND").unwrap_or(std::time::Duration::from_secs(3)));
     let _deadline = deadline(
         test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE),
@@ -271,7 +278,8 @@ pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u
     );
     let head = head_of(&view.folder.join(".git"))?;
     let mut newest: Option<u64> = None;
-    if head != view.base {
+    let committed = head != view.base;
+    if committed {
         let size: u64 = line(&on_view(root, view, &["cat-file", "-s", &head], None)?)
             .parse()
             .map_err(|_| format!("the size of the commit {} is not a number", short(&head)))?;
@@ -284,12 +292,12 @@ pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u
         }
         let bytes = on_view(root, view, &["cat-file", "commit", &head], None)?;
         let header = &bytes[..bytes.windows(2).position(|two| two == b"\n\n").unwrap_or(bytes.len())];
-        let committed = String::from_utf8_lossy(header)
+        let time = String::from_utf8_lossy(header)
             .lines()
             .find_map(|line| line.strip_prefix("committer "))
             .and_then(|rest| rest.rsplit(' ').nth(1).and_then(|seconds| seconds.parse::<u64>().ok()))
             .ok_or_else(|| format!("the commit {} names no time it was committed", short(&head)))?;
-        newest = Some(committed);
+        newest = Some(time);
     }
     let files = crate::watchdog::newest_within(&view.folder, paths)?;
     if let Some(seconds) = files
@@ -306,7 +314,7 @@ pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<Option<u
     if newest.is_some_and(|newest| newest > now) {
         return Err("a time in the view is after now".to_string());
     }
-    Ok(newest)
+    Ok(LastChange { newest, committed })
 }
 
 /// `env` of the system, which the sandbox has read-only under `/usr`.

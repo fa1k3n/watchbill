@@ -88,6 +88,20 @@ struct Place {
 }
 
 impl Session {
+    /// The last change in the view of the session, read with the paths its lines name in `view`, or why it was not read.
+    fn last_change(&self, root: &str) -> Result<view::LastChange, String> {
+        let place = self
+            .place
+            .as_ref()
+            .ok_or_else(|| "its session left no file `folder`".to_string())?;
+        let paths: Vec<String> = small(&self.folder.join("view"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_string)
+            .collect();
+        view::last_change(root, &place.view, &paths)
+    }
+
     /// Whether the start was for `issue`.
     fn is_for(&self, issue: &str) -> bool {
         if let Some(place) = &self.place {
@@ -788,15 +802,50 @@ impl Starts {
         Starts(sessions(state, None))
     }
 
-    /// The sessions of `issue` that run, as `running` finds them (its `wb` alive), each as its role and round, oldest
-    /// first: at most the newest `MOST_CUT_OFF` (#704). Only the lines of each start are read, never its view. A
-    /// session cut off is not running.
+    /// The sessions of `issue` that run, oldest first: at most the newest `MOST_CUT_OFF`. The view of each is read for
+    /// when it last changed (`view::last_change`), with the paths its lines name in `view`, within the bounds of a read
+    /// of a view; nothing is written. A session whose view cannot be read is given with why, and never left out.
+    pub fn running(&self, root: &str, issue: &str) -> Vec<Running> {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs())
+            .unwrap_or(0);
+        let mut found: Vec<Running> = self
+            .that_run(issue)
+            .map(|session| {
+                let outcome = small(&session.folder.join("outcome")).unwrap_or_default();
+                let since = value(&outcome, "since").and_then(|since| since.parse::<u64>().ok());
+                let change = since.map(|_| session.last_change(root));
+                Running {
+                    role: session.role.clone(),
+                    round: session.round(),
+                    ran: since.map(|since| now.saturating_sub(since)),
+                    since,
+                    committed: matches!(&change, Some(Ok(change)) if change.committed),
+                    quiet: since.zip(change).map(|(since, change)| {
+                        change.map(|change| now.saturating_sub(change.newest.map_or(since, |newest| newest.max(since))))
+                    }),
+                }
+            })
+            .collect();
+        found.reverse();
+        found
+    }
+
+    /// The newest `MOST_CUT_OFF` sessions of `issue` that run, their `wb` alive, newest first. A session cut off is not
+    /// running.
+    fn that_run<'a>(&'a self, issue: &'a str) -> impl Iterator<Item = &'a Session> {
+        self.0
+            .iter()
+            .filter(move |session| session.is_for(issue) && session.running() == Some(true))
+            .take(MOST_CUT_OFF)
+    }
+
+    /// The sessions of `issue` that run, as `running` finds them, each as its role and round, oldest first (#704). Only
+    /// the lines of each start are read, never its view.
     pub fn running_of(&self, issue: &str) -> Vec<(String, String)> {
         let mut found: Vec<(String, String)> = self
-            .0
-            .iter()
-            .filter(|session| session.is_for(issue) && session.running() == Some(true))
-            .take(MOST_CUT_OFF)
+            .that_run(issue)
             .map(|session| (session.role.clone(), session.round()))
             .collect();
         found.reverse();
@@ -1082,49 +1131,22 @@ pub struct Running {
     pub since: Option<u64>,
     /// How long since its view last changed, in seconds, or why it was not read; none where `ran` is none.
     pub quiet: Option<Result<u64, String>>,
+    /// Whether a commit of the role is in its view (#770): false where the view was not read.
+    pub committed: bool,
 }
 
-/// The sessions of `issue` that run, oldest first: at most the newest `MOST_CUT_OFF`. The view of each is read for when
-/// it last changed (`view::last_change`), with the paths its lines name in `view`, within the bounds of a read of a
-/// view; nothing is written.
-pub fn running(root: &str, state: &Path, issue: &str) -> Vec<Running> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.as_secs())
-        .unwrap_or(0);
-    let mut found: Vec<Running> = sessions(state, Some(issue))
-        .iter()
-        .filter(|session| session.running() == Some(true))
-        .take(MOST_CUT_OFF)
-        .map(|session| {
-            let outcome = small(&session.folder.join("outcome")).unwrap_or_default();
-            let since = value(&outcome, "since").and_then(|since| since.parse::<u64>().ok());
-            let quiet = since.map(|since| match &session.place {
-                None => Err("its session left no file `folder`".to_string()),
-                Some(place) => {
-                    let paths: Vec<String> = small(&session.folder.join("view"))
-                        .unwrap_or_default()
-                        .lines()
-                        .map(str::to_string)
-                        .collect();
-                    view::last_change(root, &place.view, &paths)
-                        .map(|newest| now.saturating_sub(newest.map_or(since, |newest| newest.max(since))))
-                }
-            });
-            Running {
-                role: session.role.clone(),
-                round: session.round(),
-                ran: since.map(|since| now.saturating_sub(since)),
-                since,
-                quiet,
-            }
-        })
-        .collect();
-    found.reverse();
-    found
-}
+/// How long a session whose role's commit is in its view is quiet before it is done, in seconds: five minutes, fixed in
+/// `wb` (#770). At this time it still runs, and past it it is done.
+pub const DONE_AFTER: u64 = 5 * 60;
 
 impl Running {
+    /// Whether the session is done and waits for a person to exit it (#770): a commit of its role is in its view, and it
+    /// has been quiet for longer than `DONE_AFTER`. One whose quiet could not be read is not. Every form of `wb status`
+    /// asks this, and nothing else decides it.
+    pub fn is_done(&self) -> bool {
+        self.committed && matches!(self.quiet, Some(Ok(quiet)) if quiet > DONE_AFTER)
+    }
+
     /// The line of `wb status <plan>`: `running: <role> round <n>, <run time>, quiet <quiet time>`.
     pub fn line(&self) -> String {
         let mut line = format!("running: {} round {}", crate::issue::shown(&self.role), self.round);

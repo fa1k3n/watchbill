@@ -10,7 +10,7 @@
 //! adds fields.
 
 use super::situation::{Waits, Whose, Why};
-use super::Plan;
+use super::{Found, Plan};
 use crate::json::Value;
 use std::path::Path;
 
@@ -147,7 +147,7 @@ fn plan_of(gathered: &Gathered, plan: &Plan) -> Value {
     let (root, number_of) = (gathered.root, found.number.as_str());
     // Where no state folder is known, nothing of the sessions is: null, not an empty list.
     let (running, kept) = match gathered.state {
-        Some(state) => (running_of(root, state, number_of), kept_of(root, state, number_of)),
+        Some(state) => (running_of(found), kept_of(root, state, number_of)),
         None => (Value::Null, Value::Null),
     };
     let mut fields = vec![
@@ -224,9 +224,10 @@ fn jobs_of(root: &str, number_of: &str) -> Value {
 }
 
 /// The sessions of this machine that run on the plan.
-fn running_of(root: &str, state: &Path, number_of: &str) -> Value {
+fn running_of(found: &Found) -> Value {
     Value::Array(
-        crate::clean::running(root, state, number_of)
+        found
+            .running
             .iter()
             .map(|running| {
                 Value::object(vec![
@@ -242,6 +243,8 @@ fn running_of(root: &str, state: &Path, number_of: &str) -> Value {
                             _ => Value::Null,
                         },
                     ),
+                    // Whether it is done and waits for a person to exit it (#770): format 1, with a field added.
+                    ("done", Value::Bool(running.is_done())),
                 ])
             })
             .collect(),

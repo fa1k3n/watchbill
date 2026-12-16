@@ -88,6 +88,8 @@ pub(super) enum Says {
     Nothing,
     /// The sessions that run (#704).
     Running,
+    /// That a session is done, and that the person exits it (#770).
+    DoneWaiting,
     /// The next step (#557, #722).
     Next,
     /// The needs_person, where one is open (#368).
@@ -161,10 +163,10 @@ const fn agent(waits_for: fn(&Found) -> Option<Waits>, next: fn(&Found) -> Optio
 }
 
 /// The rules, in the order they are asked: the first that holds decides, and the last always holds. A rule may take it
-/// that none before it holds. The plan that is done comes first, then the two of a session that runs, which leave the
-/// plan in the flow. Then come those that put a plan under `Plans waiting for you`, together, and last the others that
-/// leave it in the flow.
-static RULES: [Rule; 18] = [
+/// that none before it holds. The plan that is done comes first. Then come the three of a session that runs: the one
+/// that is done puts the plan under `Plans waiting for you`, and the two others leave it in the flow. Then come the
+/// others that put a plan under `Plans waiting for you`, together, and last those that leave it in the flow.
+static RULES: [Rule; 19] = [
     // The plan is done: nobody moves (#531).
     Rule {
         row: "WB-STATUS-151",
@@ -176,6 +178,21 @@ static RULES: [Rule; 18] = [
             waits_for: nobody,
             next: no_step,
             says: Says::Nothing,
+            hint: None,
+        },
+    },
+    // A session of the plan is done and quiet: the plan waits for the person to exit it. The move stays the agent's, whose
+    // session still runs, and the short forms have no letter for it (#770).
+    Rule {
+        row: "WB-STATUS-491",
+        holds: has_a_session_done,
+        gives: Outcome {
+            heading: Heading::Waiting,
+            whose: Some(Whose::Agent),
+            why: None,
+            waits_for: the_role_that_runs,
+            next: no_step,
+            says: Says::DoneWaiting,
             hint: None,
         },
     },
@@ -399,6 +416,11 @@ fn runs(found: &Found) -> bool {
     !found.running.is_empty()
 }
 
+/// Whether any session that runs is done and waits for a person to exit it (#770).
+fn has_a_session_done(found: &Found) -> bool {
+    found.running.iter().any(crate::clean::Running::is_done)
+}
+
 /// Whether a session runs, and a rule that puts the plan under `Plans waiting for you` would hold without it.
 fn holds_a_person_back(found: &Found) -> bool {
     runs(found)
@@ -540,7 +562,7 @@ fn nobody(_: &Found) -> Option<Waits> {
 
 /// The role of the newest session that runs, with no reason (#704).
 fn the_role_that_runs(found: &Found) -> Option<Waits> {
-    waits(&found.running.last()?.0, None, None)
+    waits(&found.running.last()?.role, None, None)
 }
 
 fn person_for_a_question(found: &Found) -> Option<Waits> {

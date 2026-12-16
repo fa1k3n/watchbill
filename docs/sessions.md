@@ -379,6 +379,9 @@ There is no other command and no daemon.
   That is read from the newer of the time of the commit its `HEAD` names, where it is not the commit the view was made with, and the newest time of the entries under the paths of its `view`, by their metadata alone: no file of the view is opened, no link is followed in any part of a path, at most 20000 entries are read, within 5 seconds, each git run on the view within 3 seconds, as a kept view is read; `quiet not read` where it could not be, or where a time is after now.
   A time is `12m` under an hour, else `7h05m`.
   A session whose `outcome` has no `since:` is shown as `running: coder round 2`.
+- **A session that is done** still runs: nothing but the person ends it, and its work comes back when they exit it.
+  Where its role's commit is in its view and it has been quiet for longer than five minutes, `wb status` lists its plan under `Plans waiting for you`, with `done, waiting for you: exit the session to bring its work back` ([Following the work](status.md), #770).
+  Once its view changes again, the plan is shown as running.
 - **A session started by hand** has no `wb` waiting for it: nothing ends it, and `wb status` shows only what its lines say.
 - **The tests** set the length of a minute by `WB_TEST_MINUTE` and the grace by `WB_TEST_GRACE`, in seconds; only a build with debug assertions reads them, which the RPM's build does not.
 

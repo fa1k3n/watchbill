@@ -6494,6 +6494,12 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
             change_with(&path, "3", &[]);
             (vec!["3"], vec![])
         }
+        "session_done_waiting" => {
+            open(&path, &["3"]);
+            comments(&path, "3", &["[stamp] planner round 1"]);
+            branch(&path, "3", false);
+            (vec!["3"], vec![])
+        }
         "needs_person_no_question" => {
             open(&path, &["54"]);
             comments(&path, "54", &["[stamp] coder round 1"]);
@@ -6609,7 +6615,7 @@ q2: Which unit?
 ";
 
 /// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
-const GOLDEN_PLANS: [&str; 18] = [
+const GOLDEN_PLANS: [&str; 19] = [
     "brought",
     "answer_amended",
     "named",
@@ -6619,6 +6625,7 @@ const GOLDEN_PLANS: [&str; 18] = [
     "in_the_flow",
     "session_ends",
     "running",
+    "session_done_waiting",
     "needs_a_person",
     "waiting_on_a_person",
     "waits",
@@ -6677,7 +6684,11 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
         for plan in &plans {
             end_of_last_stamp(&folder.path, plan);
         }
-        let (out, _, run) = json_of(&folder.path, None, &args);
+        // The planner of `session_done_waiting` is named only while its session runs: with none, a person accepts (#770).
+        let state = common::folder();
+        let session =
+            (case == "session_done_waiting").then(|| session_in_view(&folder.path, &state.path, "planner", "3", 1));
+        let (out, _, run) = json_of(&folder.path, session.as_ref().map(|_| state.path.as_path()), &args);
         let lines = json::lines(&out);
         for (file_line, plan) in held.iter().zip(&plans) {
             let line = plan_line(&lines, plan);
@@ -6724,8 +6735,8 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
     // answer_amended, in_the_flow, session_ends and running name a role to start; since #722 (WB-STATUS-396)
     // needs_person_no_question and review_findings_open name a person. Since #810 (WB-STATUS-521) named_by_its_job,
     // no_file and stale, plans of `wb plan` with no file or a stale one, name the planner. Since #773 named, a plan of
-    // `wb plan -b` tested, names the coder.
-    assert_eq!(started, 8);
+    // `wb plan -b` tested, names the coder. Since #770 session_done_waiting names the planner that runs.
+    assert_eq!(started, 9);
     // needs_person_no_question (the coder asked) and review_findings_open (the reviewer asked) are checked for the order.
     assert_eq!(after_needs_person, 2);
 }

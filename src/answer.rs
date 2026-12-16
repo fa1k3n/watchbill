@@ -66,11 +66,11 @@ pub struct Question {
     pub short: String,
     /// The rest of the question, as it is shown: without its details and its line `replaces:` where it is in the form.
     pub lines: Vec<String>,
-    /// Its details, from its line `Details:` to its end (#732): none where it is not in the form, as it is shown whole.
+    /// Its details, from its line `Details:` to its end, or to its choices where they are below it (#732): none where it is not in the form, as it is shown whole.
     pub details: Vec<String>,
     /// What it lacks of the form of WB-ROLE-341, `Decide:` or `Why it comes up:`: none where it is in the form.
     pub missing: Vec<&'static str>,
-    /// The number of the question of the same role that its line `replaces: q<n>` names (#732).
+    /// The number of the question of the same role that its line `replaces:` names (#732, `replaced_by`).
     pub replaces: Option<u64>,
     /// The numbers of its choices.
     pub choices: Vec<u64>,
@@ -221,7 +221,7 @@ fn asked_back_after(issue: &str, line: &str) -> Vec<String> {
 const REPLACES: &str = "replaces:";
 
 /// The first line of `copy`, a commit in the form of its copy, as `open_names` reads it: for a commit of questions, with
-/// a word `replaces:q<n>` for each question that a line `replaces: q<n>` of one of them names (#732).
+/// a word `replaces:q<n>` for each question that a line `replaces:` of one of them names (#732).
 pub fn first_read(issue: &str, copy: &str) -> String {
     let mut first = first_line(copy);
     for number in questions_of(issue, copy)
@@ -512,15 +512,48 @@ fn shown_lines(lines: &[&str]) -> Vec<String> {
     kept
 }
 
+/// The number and the text of a line that is a choice, `1. <text>`.
+fn choice_of(bare: &str) -> Option<(u64, &str)> {
+    let (digits, text) = bare.split_once(". ")?;
+    (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
+        .then(|| Some((digits.parse().ok()?, text.trim_start())))
+        .flatten()
+}
+
+/// The number of the question that a line `replaces: <name>` of a question of `prefix` names (#732): `q2` alone, or a name
+/// as `wb answer` reads one (`whole_name`) where it is of the role that asks, in backticks or not. None for any other
+/// name, and for a line that holds more than one name.
+fn replaced_by(prefix: &str, name: &str) -> Option<u64> {
+    let name = name.trim().trim_end_matches([',', '.', ';']).trim_matches('`');
+    let plan = prefix.split_once('.').map_or(prefix, |(plan, _)| plan);
+    number_of(name).or_else(|| {
+        split_name(plan, &whole_name(plan, name))
+            .filter(|(of, _)| of == prefix)
+            .map(|(_, number)| number)
+    })
+}
+
 /// Reads the parts of a question from its lines: whether it is in the form, its details, the question it replaces, its
 /// choices, its suggestion and the line on the plan's file. Of a question in the form the choices and the suggestion are
-/// those above the details (#732); one that is not is read whole, as before.
+/// those above the details, or, where none is, those that end them (#732); one that is not is read whole, as before.
 fn read_parts(prefix: &str, number: u64, short: String, mut lines: Vec<String>) -> Question {
     let starts = |line: &String, word: &str| line.trim().starts_with(word);
     let above = lines
         .iter()
         .position(|line| starts(line, "Details:"))
         .unwrap_or(lines.len());
+    // The choices that stand below the details alone, the first with its role, are the question's still (WB-ANSWER-251):
+    // the details end before them. With a choice or a suggestion above, what is below is the details' own.
+    let is_choice = |line: &String| choice_of(line.trim()).is_some();
+    let below = match lines[..above]
+        .iter()
+        .any(|line| is_choice(line) || starts(line, "Suggested:"))
+    {
+        true => None,
+        false => lines[above..]
+            .iter()
+            .position(|line| choice_of(line.trim()).is_some_and(|(_, text)| role_of_choice(text).is_some())),
+    };
     let mut missing = Vec::new();
     if !short.starts_with("Decide:") && !lines[..above].iter().any(|line| starts(line, "Decide:")) {
         missing.push("Decide:");
@@ -531,10 +564,15 @@ fn read_parts(prefix: &str, number: u64, short: String, mut lines: Vec<String>) 
     let replaces = lines[..above]
         .iter()
         .find_map(|line| line.trim().strip_prefix("replaces:"))
-        .and_then(|name| number_of(name.trim()));
+        .and_then(|name| replaced_by(prefix, name));
     let mut details = Vec::new();
     if missing.is_empty() {
+        let options = below.map_or(Vec::new(), |at| lines.split_off(above + at));
         details = lines.split_off(above);
+        while details.last().is_some_and(|last| last.is_empty()) {
+            details.pop();
+        }
+        lines.extend(options);
         lines.retain(|line| !starts(line, "replaces:"));
     }
     let mut choices: Vec<u64> = Vec::new();
@@ -543,14 +581,11 @@ fn read_parts(prefix: &str, number: u64, short: String, mut lines: Vec<String>) 
     let mut roles: Vec<(u64, String)> = Vec::new();
     for line in &lines {
         let bare = line.trim();
-        let digits: String = bare.chars().take_while(char::is_ascii_digit).collect();
-        if !digits.is_empty() && bare[digits.len()..].starts_with(". ") {
-            if let Ok(n) = digits.parse::<u64>() {
-                if !choices.contains(&n) {
-                    choices.push(n);
-                    if let Some(role) = role_of_choice(bare[digits.len() + 2..].trim_start()) {
-                        roles.push((n, role));
-                    }
+        if let Some((n, text)) = choice_of(bare) {
+            if !choices.contains(&n) {
+                choices.push(n);
+                if let Some(role) = role_of_choice(text) {
+                    roles.push((n, role));
                 }
             }
         }
@@ -900,8 +935,8 @@ pub fn read_by(entries: &[&crate::stamps::Entry], at: usize, on: &str, name: &st
 }
 
 /// The answers to the questions the pairs name, as `--amend` takes them (#553), or why none is: a question open or
-/// never asked, an answer that a round of the role that asked has read, or an answer that is not taken. One pair
-/// refused holds back them all.
+/// never asked, one that another replaced, an answer that a round of the role that asked has read, or an answer that is
+/// not taken. One pair refused holds back them all.
 fn to_amend(ledger: &crate::stamps::Ledger, on: &str, pairs: &[(String, String)]) -> Result<Vec<Amending>, String> {
     use crate::stamps::Kind;
     let entries = ledger.counting();
@@ -942,6 +977,16 @@ fn to_amend(ledger: &crate::stamps::Ledger, on: &str, pairs: &[(String, String)]
             return Err(format!("there is no question {} on {}", issue::shown(&name), on));
         };
         let Some((_, at)) = answered.iter().find(|(known, _)| *known == name) else {
+            let replaced = each_question(on, &starter::counted(&ledger.lines()))
+                .iter()
+                .any(|(known, stands)| *known == name && *stands == Stands::Replaced);
+            if replaced {
+                return Err(format!(
+                    "the question {} was replaced by a later question, and has no answer to amend: wb answer {} --show shows the open questions",
+                    issue::shown(&name),
+                    issue::shown(on)
+                ));
+            }
             return Err(format!(
                 "the question {} is open, and has no answer to amend: answer it with wb answer, with no --amend",
                 issue::shown(&name)

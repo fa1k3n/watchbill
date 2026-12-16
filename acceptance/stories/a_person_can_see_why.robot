@@ -179,16 +179,37 @@ wb accept of a plan's file with questions says what is wrong in one line and the
     Exit Status Should Be    1
     Wb Should Refuse With The Step On The Next Line    accept    the answers of brakes are not folded in yet. Nothing written.    wb start planner brakes
 
+A plan with no file, and one not accepted, are refused in one line, with the step on the next
+    [Documentation]    Ongoing: #823. Today each names its step inside the one line.
+    [Tags]    ongoing    WB-STORY-146    WB-TASK-360    WB-BUILD-529    WB-CMD-430
+    A Plan Of One Job, Brakes
+    ${plan}=    The Plan Named    brakes
+    Run Wb    accept    brakes
+    Exit Status Should Be    1
+    Wb Should Refuse With The Step On The Next Line    accept    the plan brakes waits for a person: its state is no file. Nothing written.    wb start planner brakes
+    The Planner Wrote The File Of The Plan With No Questions    ${plan}
+    Run Wb    start    tester    brakes
+    Exit Status Should Be    1
+    Wb Should Refuse With The Step On The Next Line    start    is not accepted. No prompt is handed out.    wb accept brakes
+
 A plan with no file that waits for a person from an answer names the answer to amend, and wb takes it
     [Documentation]    Ongoing: #823. Today wb start names wb plan edit, which is refused as there is no file, and wb accept names wb start planner, which is refused as the plan waits.
     [Tags]    ongoing    WB-STORY-146    WB-STATUS-533    WB-ANSWER-336    WB-BUILD-527    WB-TASK-359    WB-CMD-428
     A Plan Of One Job, Brakes
     ${plan}=    The Plan Named    brakes
     The Planner Asked A Question That A Person Took On And Wrote No File    ${plan}
-    FOR    ${words}    IN    status brakes    answer brakes    start planner brakes    accept brakes    plan edit brakes
+    FOR    ${words}    IN    status brakes    answer brakes
         @{words}=    Evaluate    $words.split()
         Run Wb    @{words}
         Wb Should Hint At    wb answer brakes --amend <question> <answer>
+    END
+    FOR    ${words}    IN    start planner    accept    plan edit
+        @{words}=    Evaluate    $words.split()
+        Run Wb    @{words}    brakes
+        Exit Status Should Be    1
+        Wb Should Refuse With The Step On The Next Line    ${words}[0]    brakes waits for you    wb answer brakes --amend <question> <answer>
+        Wb Should Not Say    wb start planner brakes
+        No Line That Holds Should Show Git    brakes waits for you
     END
     Run Wb    answer    brakes    --amend    q1    1    q2    1
     Exit Status Should Be    0

@@ -28,6 +28,8 @@ With `--prompt`, `--stamp`, `--parts`, `--show-origin` or `--take-back` it ends 
 Every role, the form with no role and `-n` take it.
 It is also refused at every gate that a person would otherwise have held (#651), after the checks up to the terminal's and before the CI's, or, where the last stamp on the plan's ref has no end, in the place of the check `held` (#718), before the rule, the class and the runner and before anything is posted or written: a reviewer or a fixer round past `review_rounds`, each open question of the plan of any role, a last round that ended with a `needs_person` that is not `none`, a last stamp with no record of its end or one that ended `failed` or `interrupted`, the tester, and the coder and the fixer with no plan's file or where `tests` of `watchbill.yml` names no path that the branch holds (`change_to_an_existing_test`, #758), and every role but the planner with no plan's file (`change_under_watchbill_folder`).
 It names every gate that holds, not the first alone, each on a line of its own `wb start <role>: limit: …`, and ends with 1; `-n` lists each as `blocked: limit: …`.
+Where `watchbill.yml` has no `tests` at all, the line of `change_to_an_existing_test` says that the key is missing and what to add (#789): `tests: [tests]` where the branch holds a folder `tests/`, else `tests:` with the paths of the project's tests.
+Where the gate holds for another reason too, as it always does for the tester, that reason is said first: the key alone does not let the role start.
 A start at a terminal is refused at none of them: the person decides.
 No role is refused because its key signed another role's stamp: each session holds its own role (`may_not_also_hold`).
 `docs/rules-held.md` says, for each key of the rule table, where it is held for such a start.
@@ -211,7 +213,7 @@ They are worked out, never asked.
   The tracker is not read for them (#333, #659): the plan's ref alone is read.
   It reads the plan's file from the last commit it took back, not from the working tree.
   A question that holds a control character (but a line break or a tab), a line separator or a bidirectional control is written by no one: `wb` names it escaped, as a limit, and ends with 1.
-  The commit's message: `[questions] <plan> q1 q2`, then for each question its line `q<n>: <what is unclear>` and the rest under `<details>`, as the file has it.
+  The commit's message: `[questions] <plan> q1 q2`, then for each question its line `q<n>: Decide: <one line>` and the rest under `<details>`, as the file has it.
   A file with no new question writes nothing.
 - **The next step after a planner round** (#299).
   Where the round's file came back onto the plan's ref, at the end of the session or by `--take-back`, and the start ends with 0, `wb start` says the next step as a hint in git's form, on standard error, and names no checkout: `(use "wb answer <plan>" to answer them, then "wb start planner <plan>" to plan again)` where the file holds questions, `(use "wb accept <plan>" to accept the plan)` where it holds none. The plan is named by its name, or by the first 12 hex digits of its hash where it has none or another plan holds the same name.
@@ -228,7 +230,7 @@ They are worked out, never asked.
   Without `change_text`, the reviewer and the fixer are refused, naming the line, which `wb upgrade` adds.
 - **What `wb` posts for a session** (#153).
   A session posts nothing.
-  It writes in `/run/watchbill/`, beside `{description}`: `{questions}`, each question in full, from a line `q<n>: <what is unclear>`; `{change_comment}`, the reviewer's findings or the fixer's answers; and `{needs_person}`, what only a person can settle.
+  It writes in `/run/watchbill/`, beside `{description}`: `{questions}`, each question in full, from a line `q<n>: Decide: <one line>`; `{change_comment}`, the reviewer's findings or the fixer's answers; and `{needs_person}`, what only a person can settle.
   After the commits are taken back, `wb` reads each as it reads the description (a plain file of 64 KiB at most, never through a link, UTF-8, with no control character but a line break or a tab, no line separator and no bidirectional control) and says on standard error what it will write or post, then does so, as the person, outside the sandbox.
   The questions of the tester, the coder, the reviewer and the fixer that the plan's ref does not hold yet are written as one questions commit on the ref after the stamp (#238), its first line `[questions] <plan>.<role> q1 q2`, then each question's line and the rest under `<details>`, and `wb` says `wrote the questions as the commit <c> on <ref>`, but for a plan, of which only `wb start -v` says it, as `questions <short> recorded on <ref> (not posted to the tracker)` (#708); nothing is posted (#659).
   A reviewer or a fixer of a change with no plan has no ref, and so no place for questions (#659): its questions are written nowhere, but said whole on standard error as a limit, with how to go on (plan the change with `wb plan`, and start the role of the plan), and the start ends with 1.
@@ -376,9 +378,14 @@ There is no other command and no daemon.
 - **Past `max_minutes`:** `wb` says the limit (`limit:`) and ends the session as a termination of `wb` does (#221): the termination is sent on to it, and after 10 seconds it and bubblewrap are killed.
   Its commits are taken back, `outcome` says `limit: max_minutes`, nothing is pushed or posted as after a session that ended well, and `wb` ends with 1.
 - **`wb status <plan>`** shows a session that runs, its `wb` alive: `running: coder round 2, 7h12m, quiet 6h50m`, how long since `since:` of its `outcome`, and how long since its view last changed.
-  That is read from the newer of the time of the commit its `HEAD` names, where it is not the commit the view was made with, and the newest time of the entries under the paths of its `view`, by their metadata alone: no file of the view is opened, no link is followed in any part of a path, at most 20000 entries are read, within 5 seconds, each git run on the view within 3 seconds, as a kept view is read; `quiet not read` where it could not be, or where a time is after now.
+  That is read from the newer of the time of the commit its `HEAD` names, where it is not the commit the view was made with, and the newest time of the entries under the paths of its `view`, by their metadata alone. Where the view is of the whole tree, and the start so left no `view` (the planner's, and that of a role with no plan's file), it is every entry of the view but its `.git` (#770). No file of the view is opened, no link is followed in any part of a path, at most 20000 entries are read, within 5 seconds, each git run on the view within 3 seconds, as a kept view is read; `quiet not read` where it could not be, where a view of the whole tree has more entries than that, or where a time is after now.
+  The views of all the sessions that run are given 5 seconds together in one run of `wb status`: past them no further one is read, and its session is `quiet not read` (#770).
   A time is `12m` under an hour, else `7h05m`.
   A session whose `outcome` has no `since:` is shown as `running: coder round 2`.
+- **A session that is done** still runs: nothing but the person ends it, and its work comes back when they exit it.
+  Where its role's commit is in its view and it has been quiet for longer than five minutes, `wb status` lists its plan under `Plans waiting for you`, with `done, waiting for you: exit the session to bring its work back` ([Following the work](status.md), #770).
+  Once its view changes again, the plan is shown as running.
+  Where not every entry of its view could be read, it is not said to be done: one that was not read may have changed.
 - **A session started by hand** has no `wb` waiting for it: nothing ends it, and `wb status` shows only what its lines say.
 - **The tests** set the length of a minute by `WB_TEST_MINUTE` and the grace by `WB_TEST_GRACE`, in seconds; only a build with debug assertions reads them, which the RPM's build does not.
 
@@ -529,11 +536,14 @@ classed: [src/brake, firmware/safety.c]
 **Claude Code**, a hosted model:
 
 ```yaml
-    start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']
+    start: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
+`env` sets two variables before it: in a view the install of Claude Code is read-only and only `reach` is reached, so its updater and its telemetry only fail, and the variables turn those two off.
+Other connections may still be refused and named at the end of the session, such as those to `mcp-proxy.anthropic.com`.
+`wb` reads past `env` and its `NAME=value` words to the program, `claude` ([Confidentiality](plans.md#confidentiality)).
 For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end.
 With no person present, the runner's own prompts would refuse every tool.
 So `--permission-mode bypassPermissions` turns them off.
@@ -541,7 +551,7 @@ The fence is `wb`'s view: bubblewrap, the files the role reads, and the reach of
 The attended `start` keeps the runner's prompts:
 
 ```yaml
-    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
+    unattended: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 **goose with a model of Ollama**, on the machine.

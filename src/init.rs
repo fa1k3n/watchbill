@@ -18,6 +18,16 @@ pub const CONFIG_FOLDER: &str = ".watchbill";
 pub const CONFIG_FILE: &str = "watchbill.yml";
 const REVISION_FOLDER: &str = "revision";
 
+/// The line of `watchbill.yml` that freezes the folder `tests` (WB-VIEW-182), where the repository has one: as `wb init`
+/// writes it, `wb upgrade` adds it (WB-UPGRADE-61), and the refusal of an unattended start says it (WB-BUILD-508).
+pub(crate) const TESTS_LINE: &str = "tests: [tests]";
+
+/// Whether `commit` holds a folder `tests`: a file or a link of that name is none, and neither is what git cannot read.
+pub(crate) fn holds_tests_folder(root: &str, commit: &str) -> bool {
+    crate::signers::git(root, &["cat-file", "-t", &format!("{}:tests", commit)], None)
+        .is_ok_and(|kind| kind.trim_ascii() == b"tree")
+}
+
 const QUESTIONS: [(&str, &str); 6] = [
     ("project", "project"),
     ("git_server", "git server (github, gitlab, gerrit, bitbucket or none)"),
@@ -565,7 +575,7 @@ pub fn init(
             .find_map(|key| text.lines().position(|line| line.starts_with(key)));
         if let Some(index) = after {
             let at: usize = text.split_inclusive('\n').take(index + 1).map(str::len).sum();
-            text.insert_str(at, "tests: [tests]\n");
+            text.insert_str(at, &format!("{}\n", TESTS_LINE));
         }
     }
     talk.say(&format!("\nAbout to write {}:\n\n{}", file, text));

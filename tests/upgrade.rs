@@ -153,11 +153,12 @@ fn upgrade(folder: &Path, args: &[&str]) -> Output {
     wb(folder, &all, "")
 }
 
-/// The lines of the plan: those that say a write, indented by two spaces.
+/// The lines of the plan: those that say a write, indented by two spaces. A hint in brackets, `  (use "…" to …)`, says
+/// none (WB-UPGRADE-62).
 fn plan(run: &Output) -> Vec<String> {
     text(&run.stdout)
         .lines()
-        .filter(|line| line.starts_with("  ") && !line.starts_with("  git "))
+        .filter(|line| line.starts_with("  ") && !line.starts_with("  git ") && !line.starts_with("  ("))
         .map(str::to_string)
         .collect()
 }
@@ -1239,4 +1240,522 @@ fn test_WB_CMD_418_with_v_each_path_and_ref_has_its_own_command_and_the_revision
         "{}",
         text(&run.stderr)
     );
+}
+
+// ---- WB-UPGRADE-61: wb upgrade adds `tests: [tests]` where the key is missing and the branch holds tests/ (#789) ----
+
+/// The line the upgrade says for the key.
+const ADD_TESTS: &str = "  add     .watchbill/watchbill.yml: tests: [tests]";
+
+/// Commits a test in the folder `tests/`.
+fn commit_tests(folder: &Path) {
+    put(folder, "tests/brake_test.c", "int test_brake(void) { return 0; }\n");
+    git(folder, &["add", "--", "tests/brake_test.c"]);
+    git(folder, &["commit", "-q", "-m", "The project's tests"]);
+}
+
+/// How many times the run says it adds the key.
+fn adds_tests(run: &Output) -> usize {
+    text(&run.stdout).lines().filter(|line| *line == ADD_TESTS).count()
+}
+
+/// The paths of `tests`, as the loader reads the file.
+fn tests_read(folder: &Path) -> Vec<String> {
+    let place = config(folder);
+    let document = watchbill::yamlfile::load_bytes(&place, fs::read(&place).unwrap()).unwrap();
+    document
+        .texts(&[watchbill::yamlfile::Part::from("tests")], true)
+        .unwrap_or_else(|why| panic!("{}: {}", why, read(&place)))
+}
+
+#[test]
+fn test_WB_UPGRADE_61_tests_is_added_as_wb_init_writes_it_said_first_and_every_other_line_is_kept() {
+    let (folder, _) = older();
+    let path = &folder.path;
+    commit_tests(path);
+    let mut old = read(&config(path));
+    old.push_str("# A line of the team's own.\nneeds: 'true'\n");
+    fs::write(config(path), &old).unwrap();
+    commit_all(path, "The team's lines");
+    let before = snapshot(path);
+
+    let dry = upgrade(path, &["-n"]);
+
+    assert_eq!(code(&dry), Some(0), "{}{}", text(&dry.stdout), text(&dry.stderr));
+    assert_eq!(adds_tests(&dry), 1, "{}", text(&dry.stdout));
+    assert_eq!(snapshot(path), before);
+
+    let run = upgrade(path, &[]);
+
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    let out = text(&run.stdout);
+    assert_eq!(adds_tests(&run), 1, "{}", out);
+    assert!(
+        out.find(ADD_TESTS).unwrap() < out.find("\nWritten.").unwrap(),
+        "{}",
+        out
+    );
+    assert_eq!(plan(&run), plan(&dry));
+    // Every line that was there is there still, in its place, but the two of the pin; the new ones come after them.
+    let new = read(&config(path));
+    let (old, lines): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    for (at, line) in old.iter().enumerate() {
+        if !line.starts_with("watchbill:") && !line.starts_with("revision:") {
+            assert_eq!(lines[at], *line, "{}", new);
+        }
+    }
+    assert!(lines[old.len()..].contains(&"tests: [tests]"), "{}", new);
+    assert_eq!(new.matches("tests: [tests]").count(), 1, "{}", new);
+    assert_eq!(tests_read(path), ["tests"]);
+    // It is the line `wb init` writes in a repository with the folder.
+    let fresh = repository(Some(GITHUB));
+    put(
+        &fresh.path,
+        "tests/brake_test.c",
+        "int test_brake(void) { return 0; }\n",
+    );
+    assert_eq!(code(&wb(&fresh.path, &["init", "--yes"], "")), Some(0));
+    assert_eq!(line_of(&read(&config(&fresh.path)), "tests"), line_of(&new, "tests"));
+
+    // Committed, `wb check` holds, and a second run has nothing to do.
+    commit_all(path, "Upgraded");
+    let check = wb(path, &["check"], "");
+    assert_eq!(code(&check), Some(0), "{}{}", text(&check.stdout), text(&check.stderr));
+    let before = snapshot(path);
+    let again = upgrade(path, &[]);
+    assert_eq!(code(&again), Some(0), "{}{}", text(&again.stdout), text(&again.stderr));
+    assert!(text(&again.stdout).contains("Nothing to do"), "{}", text(&again.stdout));
+    assert_eq!(snapshot(path), before);
+}
+
+#[test]
+fn test_WB_UPGRADE_61_tests_is_added_at_the_installed_revision_as_well_and_nothing_else_is() {
+    // With a last line that ends with LF, and with one that does not: the key gets a line of its own.
+    for ended in [true, false] {
+        let folder = set_up(GITHUB);
+        let path = &folder.path;
+        commit_tests(path);
+        let whole = read(&config(path));
+        if !ended {
+            fs::write(config(path), whole.trim_end_matches('\n')).unwrap();
+            commit_all(path, "No LF at the end");
+        }
+        let before = snapshot(path);
+
+        let dry = upgrade(path, &["--dry-run"]);
+
+        assert_eq!(code(&dry), Some(0), "{}{}", text(&dry.stdout), text(&dry.stderr));
+        assert_eq!(plan(&dry), [ADD_TESTS], "{}", text(&dry.stdout));
+        assert_eq!(snapshot(path), before);
+
+        let run = upgrade(path, &[]);
+
+        assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        assert_eq!(plan(&run), [ADD_TESTS], "{}", text(&run.stdout));
+        assert_eq!(read(&config(path)), format!("{}tests: [tests]\n", whole));
+        assert_eq!(tests_read(path), ["tests"]);
+        let mut after = snapshot(path);
+        after.insert(
+            ".watchbill/watchbill.yml".to_string(),
+            before[".watchbill/watchbill.yml"].clone(),
+        );
+        assert_eq!(after, before, "another file was written");
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_61_tests_is_not_added_where_the_key_is_there_or_the_branch_holds_no_folder_tests() {
+    // Each case, at the older revision and at the installed one: what makes it, and how its `watchbill.yml` ends.
+    type Make = fn(&Path);
+    let cases: [(&str, Make, &str); 7] = [
+        ("another path", commit_tests, "tests: [src]\n"),
+        ("no path", commit_tests, "tests: []\n"),
+        ("no folder", |_| {}, ""),
+        (
+            "not tracked",
+            |path| put(path, "tests/brake_test.c", "int test_brake(void) { return 0; }\n"),
+            "",
+        ),
+        (
+            "staged alone",
+            |path| {
+                put(path, "tests/brake_test.c", "int test_brake(void) { return 0; }\n");
+                git(path, &["add", "--", "tests/brake_test.c"]);
+            },
+            "",
+        ),
+        (
+            "a file",
+            |path| {
+                put(path, "tests", "Run them by hand.\n");
+                git(path, &["add", "--", "tests"]);
+                git(path, &["commit", "-q", "-m", "A file named tests", "--", "tests"]);
+            },
+            "",
+        ),
+        (
+            "a link to a folder",
+            |path| {
+                put(path, "src/brake_test.c", "int test_brake(void) { return 0; }\n");
+                std::os::unix::fs::symlink("src", path.join("tests")).unwrap();
+                git(path, &["add", "--", "src/brake_test.c", "tests"]);
+                git(path, &["commit", "-q", "-m", "A link named tests"]);
+            },
+            "",
+        ),
+    ];
+    for (name, make, line) in cases {
+        for old in [true, false] {
+            let folder = if old { older().0 } else { set_up(GITHUB) };
+            let path = &folder.path;
+            if !line.is_empty() {
+                fs::write(config(path), format!("{}{}", read(&config(path)), line)).unwrap();
+                commit_all(path, "The project's paths");
+            }
+            make(path);
+
+            for args in [&["-n"][..], &[][..]] {
+                let run = upgrade(path, args);
+
+                assert_eq!(
+                    code(&run),
+                    Some(0),
+                    "{}: {}{}",
+                    name,
+                    text(&run.stdout),
+                    text(&run.stderr)
+                );
+                let out = text(&run.stdout);
+                assert!(!out.contains("tests: ["), "{}: {}", name, out);
+            }
+            let yml = read(&config(path));
+            let lines: Vec<&str> = yml.lines().filter(|line| line.starts_with("tests:")).collect();
+            assert_eq!(lines, line.lines().collect::<Vec<_>>(), "{}: {}", name, yml);
+        }
+    }
+    // The folder committed and no key: added. The line is left out above for what each case is, not because no upgrade
+    // writes it.
+    let folder = set_up(GITHUB);
+    commit_tests(&folder.path);
+    assert_eq!(adds_tests(&upgrade(&folder.path, &[])), 1);
+}
+
+/// What `wb upgrade` says it refused for, on one line.
+fn refused_for(run: &Output) -> String {
+    assert_eq!(code(run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+    let lines: Vec<String> = text(&run.stderr)
+        .lines()
+        .filter(|line| line.starts_with("wb upgrade: limit: "))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", text(&run.stderr));
+    lines[0].clone()
+}
+
+#[test]
+fn test_WB_UPGRADE_61_where_the_line_cannot_be_added_the_refusal_names_it_and_the_pin_only_where_it_is_to_be_set() {
+    // A line put after the end of the document, by its marker or by its bracket, is not in it.
+    let marked = |yml: &str| format!("{}...\n", yml);
+    let flow = |yml: &str| {
+        let lines: Vec<&str> = yml
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        format!("{{{}}}\n", lines.join(",\n "))
+    };
+    let forms: [(&str, &dyn Fn(&str) -> String); 2] = [("marker", &marked), ("flow", &flow)];
+    for (name, form) in forms {
+        for old in [false, true] {
+            let folder = set_up(GITHUB);
+            let path = &folder.path;
+            if old {
+                make_older(path, &[]);
+            }
+            fs::write(config(path), form(&read(&config(path)))).unwrap();
+            commit_all(path, "Another form");
+            if !old {
+                // With no folder there is no line to add, and nothing to do.
+                let run = upgrade(path, &[]);
+                assert_eq!(
+                    code(&run),
+                    Some(0),
+                    "{}: {}{}",
+                    name,
+                    text(&run.stdout),
+                    text(&run.stderr)
+                );
+                assert!(
+                    text(&run.stdout).contains("Nothing to do"),
+                    "{}: {}",
+                    name,
+                    text(&run.stdout)
+                );
+            }
+            commit_tests(path);
+            let before = snapshot(path);
+
+            for args in [&["-n"][..], &[][..], &["-q"][..]] {
+                let said = refused_for(&upgrade(path, args));
+
+                let end = if old {
+                    "; set the lines watchbill: and revision:, and add tests: [tests], by hand. Nothing written."
+                } else {
+                    "; add tests: [tests] by hand. Nothing written."
+                };
+                assert!(said.ends_with(end), "{} {:?}: {}", name, args, said);
+                assert_eq!(snapshot(path), before, "{} {:?}", name, args);
+            }
+        }
+    }
+}
+
+// ---- WB-UPGRADE-62: wb upgrade says that no key holds the role `unattended`, and grants nothing (#789) ----
+
+/// What the upgrade says where no key of the list on `branch` holds `unattended`: a line, and its hint in brackets.
+fn no_key_holds(branch: &str) -> String {
+    format!(
+        "the role unattended is there, and no key of .watchbill/signers on {} holds it\n  (use \"unattended\" in the roles of a key of .watchbill/signers to grant it)\n",
+        branch
+    )
+}
+
+/// How many times the run says that no key holds the role, on any branch; on standard output alone.
+fn says_no_key(run: &Output) -> usize {
+    assert!(!text(&run.stderr).contains("unattended"), "{}", text(&run.stderr));
+    text(&run.stdout).matches("the role unattended is there").count()
+}
+
+/// The default branch of a repository of these tests, as a person writes it.
+fn branch_name(folder: &Path) -> String {
+    let full = default_branch(folder).expect("there is a default branch");
+    full.trim_start_matches("refs/heads/")
+        .trim_start_matches("refs/remotes/")
+        .to_string()
+}
+
+const SIGNERS: &str = ".watchbill/signers";
+
+/// Commits `list` as `.watchbill/signers` on the branch checked out.
+fn commit_signers(folder: &Path, list: &str) {
+    put(folder, SIGNERS, list);
+    git(folder, &["add", "--", SIGNERS]);
+    git(folder, &["commit", "-q", "-m", "The project's keys"]);
+}
+
+#[test]
+fn test_WB_UPGRADE_62_where_no_key_holds_unattended_it_is_said_with_the_hint_after_the_writes_and_nothing_is_granted() {
+    // An older revision; the installed one; the installed one with a line of .gitignore alone to write.
+    for case in ["older", "installed", "gitignore"] {
+        let folder = match case {
+            "older" => older().0,
+            _ => set_up(GITHUB),
+        };
+        let path = &folder.path;
+        if case == "gitignore" {
+            fs::write(path.join(".gitignore"), "build/\n").unwrap();
+            git(path, &["commit", "-q", "-m", "What git ignores", "--", ".gitignore"]);
+        }
+        let signers = fs::read(path.join(SIGNERS)).unwrap();
+        let wanted = no_key_holds(&branch_name(path));
+
+        // The last run but one writes, so the last has nothing to do in any case.
+        for args in [&["-n"][..], &["-n", "-v"][..], &[][..], &[][..]] {
+            let before = snapshot(path);
+            let run = upgrade(path, args);
+
+            let out = text(&run.stdout);
+            assert_eq!(code(&run), Some(0), "{} {:?}: {}{}", case, args, out, text(&run.stderr));
+            assert_eq!(says_no_key(&run), 1, "{} {:?}: {}", case, args, out);
+            let at = out
+                .find(&wanted)
+                .unwrap_or_else(|| panic!("{} {:?}: {}", case, args, out));
+            // After the pin, which is the first line, and after each write that is said.
+            assert!(at > 0, "{} {:?}: {}", case, args, out);
+            for line in plan(&run) {
+                assert!(out.find(&line).unwrap() < at, "{} {:?}: {}", case, args, out);
+            }
+            if args.contains(&"-n") {
+                assert_eq!(snapshot(path), before, "{} {:?}", case, args);
+            }
+            assert_eq!(fs::read(path.join(SIGNERS)).unwrap(), signers, "{} {:?}", case, args);
+        }
+        assert_eq!(git_text(path, &["status", "--porcelain", "--", SIGNERS]), "");
+        // It only informs: -q leaves it out.
+        let quiet = upgrade(path, &["-q"]);
+        assert_eq!(code(&quiet), Some(0), "{}{}", text(&quiet.stdout), text(&quiet.stderr));
+        assert_eq!(says_no_key(&quiet), 0, "{}", text(&quiet.stdout));
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_62_where_a_key_on_the_default_branch_holds_unattended_it_is_not_said() {
+    for old in [true, false] {
+        let folder = if old { older().0 } else { set_up(GITHUB) };
+        let path = &folder.path;
+        assert_eq!(says_no_key(&upgrade(path, &["-n"])), 1);
+
+        // Any line of the list may hold it: here the second.
+        let list = format!(
+            "{}grace@example.org roles=\"unattended\" {}\n",
+            ada_line(path),
+            test_public(path, "grace")
+        );
+        commit_signers(path, &list);
+        // Another branch that is checked out, whose list does not hold it, does not count against it.
+        for branch in ["", "other"] {
+            if !branch.is_empty() {
+                git(path, &["checkout", "-q", "-b", branch]);
+                commit_signers(path, &ada_line(path));
+            }
+            for args in [&["-n"][..], &["-n", "-v"][..], &[][..]] {
+                let run = upgrade(path, args);
+
+                assert_eq!(
+                    code(&run),
+                    Some(0),
+                    "{:?}: {}{}",
+                    args,
+                    text(&run.stdout),
+                    text(&run.stderr)
+                );
+                assert_eq!(says_no_key(&run), 0, "{:?}: {}", args, text(&run.stdout));
+            }
+            // What the last run wrote is taken back, so that the next has the same to write.
+            git(path, &["checkout", "-q", "--", ".watchbill"]);
+            git(path, &["clean", "-fdq", "--", ".watchbill"]);
+        }
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_62_a_key_that_holds_unattended_in_the_working_tree_or_on_another_branch_alone_does_not_count() {
+    let granted = |path: &Path| ada_line_with(path, "accept,start,unattended");
+    let said_on = |path: &Path, branch: &str, list: &str| {
+        for args in [&["-n"][..], &[][..]] {
+            let run = upgrade(path, args);
+            let out = text(&run.stdout);
+            assert_eq!(code(&run), Some(0), "{:?}: {}{}", args, out, text(&run.stderr));
+            assert_eq!(says_no_key(&run), 1, "{:?}: {}", args, out);
+            assert!(out.contains(&no_key_holds(branch)), "{:?}: {}", args, out);
+            assert_eq!(read(&path.join(SIGNERS)), list, "{:?}", args);
+        }
+    };
+
+    // In the working tree alone.
+    let folder = set_up(GITHUB);
+    let path = &folder.path;
+    let name = branch_name(path);
+    let list = granted(path);
+    put(path, SIGNERS, &list);
+    said_on(path, &name, &list);
+
+    // Committed on another branch, which is checked out.
+    let folder = set_up(GITHUB);
+    let path = &folder.path;
+    git(path, &["checkout", "-q", "-b", "grants"]);
+    let list = granted(path);
+    commit_signers(path, &list);
+    said_on(path, &name, &list);
+
+    // Committed here and not on the branch of origin, which is the default one.
+    let folder = set_up(GITHUB);
+    let path = &folder.path;
+    git(path, &["branch", "-M", "main"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    let list = granted(path);
+    commit_signers(path, &list);
+    said_on(path, "origin/main", &list);
+}
+
+#[test]
+fn test_WB_UPGRADE_62_with_no_signers_on_the_default_branch_it_is_said_and_with_a_list_that_cannot_be_read_it_is_not() {
+    // No list: no line of it holds the role. None is written.
+    let folder = set_up(GITHUB);
+    let path = &folder.path;
+    git(path, &["rm", "-q", "--", SIGNERS]);
+    git(path, &["commit", "-q", "-m", "No keys"]);
+    for args in [&["-n"][..], &[][..]] {
+        let run = upgrade(path, args);
+
+        assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        assert_eq!(says_no_key(&run), 1, "{}", text(&run.stdout));
+        assert!(
+            text(&run.stdout).contains(&no_key_holds(&branch_name(path))),
+            "{}",
+            text(&run.stdout)
+        );
+        assert!(!path.join(SIGNERS).exists());
+    }
+
+    // A list with a fault: wb cannot tell, says nothing of the role, and ends as without it.
+    commit_signers(path, "ada@example.org\n");
+    let run = upgrade(path, &[]);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(says_no_key(&run), 0, "{}", text(&run.stdout));
+    assert_eq!(read(&path.join(SIGNERS)), "ada@example.org\n");
+
+    // A run that is refused says the refusal alone.
+    let (folder, _) = older();
+    put(&folder.path, ".watchbill/revision/models.yml", "changed\n");
+    let run = upgrade(&folder.path, &[]);
+    assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert_eq!(says_no_key(&run), 0, "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_UPGRADE_62_after_the_writes_an_empty_line_sets_the_role_apart_and_q_leaves_out_both() {
+    // The whole upgrade, which ends with the command that commits it; a line of .gitignore alone, which ends with
+    // "Written.".
+    for old in [true, false] {
+        let make = || {
+            let folder = if old { older().0 } else { set_up(GITHUB) };
+            fs::write(folder.path.join(".gitignore"), "build/\n").unwrap();
+            git(
+                &folder.path,
+                &["commit", "-q", "-m", "What git ignores", "--", ".gitignore"],
+            );
+            folder
+        };
+        let folder = make();
+        let run = upgrade(&folder.path, &[]);
+
+        let out = text(&run.stdout);
+        assert_eq!(code(&run), Some(0), "{}{}", out, text(&run.stderr));
+        let wanted = no_key_holds(&branch_name(&folder.path));
+        let before = out
+            .strip_suffix(wanted.as_str())
+            .unwrap_or_else(|| panic!("the role is not last: {}", out));
+        assert!(before.ends_with("\n\n") && !before.ends_with("\n\n\n"), "{}", out);
+
+        let folder = make();
+        let quiet = upgrade(&folder.path, &["-q"]);
+        let out = text(&quiet.stdout);
+        assert_eq!(code(&quiet), Some(0), "{}{}", out, text(&quiet.stderr));
+        assert!(!out.ends_with("\n\n"), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_62_with_no_default_branch_it_is_not_said() {
+    for old in [true, false] {
+        let folder = if old { older().0 } else { set_up(GITHUB) };
+        let path = &folder.path;
+        assert_eq!(says_no_key(&upgrade(path, &["-n"])), 1);
+        git(path, &["branch", "-M", "trunk"]);
+        assert_eq!(default_branch(path), None);
+
+        for args in [&["-n"][..], &[][..]] {
+            let run = upgrade(path, args);
+
+            assert_eq!(
+                code(&run),
+                Some(0),
+                "{:?}: {}{}",
+                args,
+                text(&run.stdout),
+                text(&run.stderr)
+            );
+            assert_eq!(says_no_key(&run), 0, "{:?}: {}", args, text(&run.stdout));
+        }
+    }
 }

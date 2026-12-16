@@ -1271,6 +1271,190 @@ fn test_WB_BUILD_417_an_unattended_coder_or_fixer_is_refused_naming_change_to_an
     assert_eq!(bench.calls(), "");
 }
 
+// ---- WB-BUILD-508, 509: the gate `change_to_an_existing_test` says where the key `tests` is missing (#789) ----
+
+/// The end of the refusal where the branch holds a folder `tests/`, and where it holds none.
+const ADD_THE_FOLDER: &str = "add tests: [tests] (the folder this repository has)";
+const ADD_THE_PATHS: &str = "add tests: with the paths of the project's tests";
+
+/// What the gate says of `role` where `watchbill.yml` has no `tests`, without the gate's name, with `end` as its end.
+fn no_tests_key(role: &str, end: &str) -> String {
+    format!(
+        "watchbill.yml has no tests: wb cannot hold the {} off the project's tests; {}",
+        role, end
+    )
+}
+
+/// What the gate says of `role`, with `why` after its first words: the words of before #789.
+fn may_change_a_test(role: &str, why: &str) -> String {
+    format!(
+        "the {} may change an existing test{}, and change_to_an_existing_test of always_to_a_person keeps that for a person: a person starts it",
+        role, why
+    )
+}
+
+/// A test in the folder `tests/`, committed on `main` and `origin/main`, with `watchbill.yml` as it is.
+fn tests_folder(bench: &Bench) {
+    let path = &bench.repo.path;
+    put(path, "tests/brake_test.c", "int test_brake(void) { return 0; }\n");
+    git(path, &["add", "--", "tests/brake_test.c"]);
+    git(path, &["commit", "-q", "-m", "The project's tests"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+}
+
+/// `wb start` with `args` and `--unattended` is refused with 1 at the gate `change_to_an_existing_test` in exactly
+/// `words`: in the start itself, with `-n` and with `-n --format json`, each time on one line or in one entry alone.
+/// Nothing is posted or started.
+fn refused_at_the_tests(bench: &Bench, args: &[&str], words: &str) {
+    let mut all = vec!["start"];
+    all.extend_from_slice(args);
+    all.push("--unattended");
+    let (status, out, err) = bench.start(&all);
+    assert_eq!(status, 1, "{:?}: {}{}", all, out, err);
+    assert_eq!(
+        naming_the_gate(&err),
+        [format!("wb start {}: limit: {}", args[0], words)],
+        "{}",
+        err
+    );
+    blocked_at_the_tests(bench, args, words, &[]);
+}
+
+/// The lines of `said` that name the gate.
+fn naming_the_gate(said: &str) -> Vec<String> {
+    said.lines()
+        .filter(|line| line.contains("change_to_an_existing_test"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The same of the two dry forms alone, `-n` and `-n --format json`; `others` are the gates that hold beside it, after
+/// it.
+fn blocked_at_the_tests(bench: &Bench, args: &[&str], words: &str, others: &[&str]) {
+    let mut all = vec!["start"];
+    all.extend_from_slice(args);
+    all.push("--unattended");
+    all.push("-n");
+    let (status, out, err) = bench.start(&all);
+    assert_eq!(status, 1, "{:?}: {}{}", all, out, err);
+    assert_eq!(naming_the_gate(&out), [format!("blocked: limit: {}", words)], "{}", out);
+
+    all.extend_from_slice(&["--format", "json"]);
+    let (status, out, err) = bench.start(&all);
+    assert_eq!(status, 1, "{:?}: {}{}", all, out, err);
+    let lines = start_lines(&out);
+    assert_eq!(lines.len(), 1, "{}", out);
+    let mut expected = vec!["change_to_an_existing_test"];
+    expected.extend_from_slice(others);
+    assert_eq!(gates(&lines[0]), expected, "{}", out);
+    let said: Vec<&str> = lines[0]
+        .at("blocked")
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry.at("gate").as_str() == Some("change_to_an_existing_test"))
+        .filter_map(|entry| entry.at("words").as_str())
+        .collect();
+    assert_eq!(said, [words], "{}", out);
+    assert_eq!(bench.calls(), "");
+}
+
+/// The coder, then the fixer, of a plan of `bench` refused at the gate, each in the words `words` gives for its role.
+fn coder_and_fixer_refused(bench: &Bench, plan: &str, words: &dyn Fn(&str) -> String) {
+    round(bench, plan, "tester", 1, Some("completed"));
+    refused_at_the_tests(bench, &["coder", plan], &words("coder"));
+    round(bench, plan, "coder", 1, Some("completed"));
+    round(bench, plan, "reviewer", 1, Some("completed"));
+    refused_at_the_tests(bench, &["fixer", plan, "--change", "7"], &words("fixer"));
+}
+
+#[test]
+fn test_WB_BUILD_508_with_no_tests_key_and_a_folder_tests_the_refusal_says_the_key_is_missing_and_the_line_to_add() {
+    let bench = bench();
+    tests_folder(&bench);
+    let plan = plan_ended(&bench, "keyless");
+
+    coder_and_fixer_refused(&bench, &plan, &|role| {
+        format!("change_to_an_existing_test: {}", no_tests_key(role, ADD_THE_FOLDER))
+    });
+}
+
+#[test]
+fn test_WB_BUILD_508_with_no_tests_key_and_no_folder_tests_on_the_branch_the_refusal_asks_for_the_paths() {
+    let wanted = |role: &str| format!("change_to_an_existing_test: {}", no_tests_key(role, ADD_THE_PATHS));
+    // No `tests` anywhere.
+    let none = bench();
+    let plan = plan_ended(&none, "bare");
+    coder_and_fixer_refused(&none, &plan, &wanted);
+
+    // A file with the name `tests` is no folder.
+    let file = bench();
+    put(&file.repo.path, "tests", "Run them by hand.\n");
+    git(&file.repo.path, &["add", "--", "tests"]);
+    git(&file.repo.path, &["commit", "-q", "-m", "A file named tests"]);
+    let plan = plan_ended(&file, "a-file");
+    coder_and_fixer_refused(&file, &plan, &wanted);
+
+    // A folder that `main` got after the plan's branch was made, and that the checkout has: the branch the view is made
+    // of holds none.
+    let later = bench();
+    let plan = plan_ended(&later, "later");
+    tests_folder(&later);
+    coder_and_fixer_refused(&later, &plan, &wanted);
+}
+
+#[test]
+fn test_WB_BUILD_508_the_tester_and_a_role_with_no_plan_s_file_are_told_their_own_reason_first_then_the_missing_key() {
+    for (folder, end) in [(true, ADD_THE_FOLDER), (false, ADD_THE_PATHS)] {
+        let bench = bench();
+        if folder {
+            tests_folder(&bench);
+        }
+        let plan = plan_ended(&bench, "tests-first");
+
+        // The tester's work is to change tests: the key alone would not let it start, so that is said first.
+        let words = format!("{}; {}", may_change_a_test("tester", ""), no_tests_key("tester", end));
+        refused_at_the_tests(&bench, &["tester", &plan], &words);
+
+        // A fixer of a change with no plan has no plan's file. With `-n`, as in the test of WB-BUILD-417: the start itself
+        // reads the change's comments first, and finds no review there.
+        git(&bench.repo.path, &["branch", "fix-7"]);
+        let words = format!(
+            "{}; {}",
+            may_change_a_test(
+                "fixer",
+                ", as it has no plan's file, so the take-back does not know the tester's paths"
+            ),
+            no_tests_key("fixer", end)
+        );
+        blocked_at_the_tests(
+            &bench,
+            &["fixer", "--change", "7", "--branch", "fix-7"],
+            &words,
+            &["change_under_watchbill_folder"],
+        );
+    }
+}
+
+#[test]
+fn test_WB_BUILD_509_where_tests_is_there_and_names_no_path_the_branch_holds_the_refusal_keeps_its_words() {
+    // The folder `tests/` is there each time: the key is there, so the line to add is not said.
+    for line in ["tests: [nothere]", "tests: []"] {
+        let bench = bench();
+        tests_folder(&bench);
+        bench.with_line(line);
+        let plan = plan_ended(&bench, "named");
+
+        refused_at_the_tests(&bench, &["tester", &plan], &may_change_a_test("tester", ""));
+        coder_and_fixer_refused(&bench, &plan, &|role| {
+            may_change_a_test(
+                role,
+                ", as `tests` of watchbill.yml names no path that the branch holds, so the take-back holds none of the project's tests",
+            )
+        });
+    }
+}
+
 #[test]
 fn test_WB_BUILD_419_no_role_is_refused_because_its_key_signed_the_stamp_of_another_role_of_the_plan() {
     // Every stamp of the plan is signed with Ada's key: the planner's, the tester's and the coder's. Under

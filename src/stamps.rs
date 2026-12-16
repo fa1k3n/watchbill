@@ -262,13 +262,18 @@ impl Ledger {
         self.entries.iter().filter(|entry| entry.counts.is_ok())
     }
 
-    /// The first lines of the commits that count, one to a line, in the order they were written.
+    /// The first lines of the commits that count, one to a line, in the order they were written: of a commit of
+    /// questions with the questions it replaces (`answer::first_read`, #732).
     pub fn lines(&self) -> String {
+        let job = self.full.rsplit('/').next().unwrap_or_default();
         let amended = self.amended();
         self.live()
             .map(
                 |entry| match amended.iter().find(|(commit, _)| *commit == entry.commit) {
                     Some((_, names)) => format!("{}\n", crate::answer::first_without(&entry.first, names)),
+                    None if entry.kind == Kind::Questions => {
+                        format!("{}\n", crate::answer::first_read(job, &copy_of(&entry.message)))
+                    }
                     None => format!("{}\n", entry.first),
                 },
             )

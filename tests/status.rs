@@ -6494,6 +6494,12 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
             change_with(&path, "3", &[]);
             (vec!["3"], vec![])
         }
+        "session_done_waiting" => {
+            open(&path, &["3"]);
+            comments(&path, "3", &["[stamp] planner round 1"]);
+            branch(&path, "3", false);
+            (vec!["3"], vec![])
+        }
         "needs_person_no_question" => {
             open(&path, &["54"]);
             comments(&path, "54", &["[stamp] coder round 1"]);
@@ -6609,7 +6615,7 @@ q2: Which unit?
 ";
 
 /// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
-const GOLDEN_PLANS: [&str; 18] = [
+const GOLDEN_PLANS: [&str; 19] = [
     "brought",
     "answer_amended",
     "named",
@@ -6619,6 +6625,7 @@ const GOLDEN_PLANS: [&str; 18] = [
     "in_the_flow",
     "session_ends",
     "running",
+    "session_done_waiting",
     "needs_a_person",
     "waiting_on_a_person",
     "waits",
@@ -6677,7 +6684,11 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
         for plan in &plans {
             end_of_last_stamp(&folder.path, plan);
         }
-        let (out, _, run) = json_of(&folder.path, None, &args);
+        // The planner of `session_done_waiting` is named only while its session runs: with none, a person accepts (#770).
+        let state = common::folder();
+        let session =
+            (case == "session_done_waiting").then(|| session_in_view(&folder.path, &state.path, "planner", "3", 1));
+        let (out, _, run) = json_of(&folder.path, session.as_ref().map(|_| state.path.as_path()), &args);
         let lines = json::lines(&out);
         for (file_line, plan) in held.iter().zip(&plans) {
             let line = plan_line(&lines, plan);
@@ -6724,8 +6735,8 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
     // answer_amended, in_the_flow, session_ends and running name a role to start; since #722 (WB-STATUS-396)
     // needs_person_no_question and review_findings_open name a person. Since #810 (WB-STATUS-521) named_by_its_job,
     // no_file and stale, plans of `wb plan` with no file or a stale one, name the planner. Since #773 named, a plan of
-    // `wb plan -b` tested, names the coder.
-    assert_eq!(started, 8);
+    // `wb plan -b` tested, names the coder. Since #770 session_done_waiting names the planner that runs.
+    assert_eq!(started, 9);
     // needs_person_no_question (the coder asked) and review_findings_open (the reviewer asked) are checked for the order.
     assert_eq!(after_needs_person, 2);
 }
@@ -6882,7 +6893,7 @@ fn test_WB_STATUS_345_the_json_form_reads_ran_from_the_signed_end_and_no_outcome
 // ---- #704: while a session of the plan runs, the plan is in the flow and nobody's move ----
 //
 // WB-STATUS-369 the list, WB-STATUS-370 `wb status <plan>`, WB-STATUS-371 the JSON form,
-// WB-STATUS-372 the plan after the session has ended. A session runs where `crate::clean::running` finds it: its lines
+// WB-STATUS-372 the plan after the session has ended. A session runs where `clean::Starts::running` finds it: its lines
 // on this machine say `running`, and its `wb` is alive (WB-STATUS-85).
 
 /// The text of the job of plan 54.
@@ -7263,6 +7274,723 @@ fn test_WB_STATUS_370_while_a_round_of_the_plan_runs_a_needs_person_with_no_ques
     assert_eq!(starts.len(), 1, "{}", out);
     assert!(!out.contains("to go on once a person has acted"), "{}", out);
     assert!(!out.contains("next:"), "{}", out);
+}
+
+// ---- #770: a session whose commit is in its view and that has gone quiet is done, and waits for the person ----
+//
+// WB-STATUS-491 the list, WB-STATUS-492 the session spoken to again, WB-STATUS-493 nothing is done to the session,
+// WB-STATUS-500 `done` of the JSON form. The sessions have a view of their own, made as `wb start` makes it, with the
+// times of its commit and of its file set by the test. Quiet only grows while a test runs: a session that shall be done
+// is quiet for longer than five minutes from the start, and one that shall not be is far below them.
+
+/// What the line of a plan says in the place of `running: …` (WB-STATUS-491).
+const DONE_WAITING: &str = "done, waiting for you: exit the session to bring its work back";
+
+/// Quiet for longer than the five minutes of WB-STATUS-491, in seconds, by little.
+const LONG_QUIET: u64 = 330;
+
+/// Quiet for less than five minutes, in seconds, with more than a minute and a half left for the test to run in.
+const SHORT_QUIET: u64 = 200;
+
+/// The file that the view of a session of `session_in_view` has, and that the session works on.
+const IN_VIEW: &str = "src/brake.c";
+
+/// A session that runs, with its view. Its `wb` is a stand-in, which ends when this is dropped.
+struct InView {
+    running: Running,
+    _program: Folder,
+    /// The folder of its lines.
+    lines: std::path::PathBuf,
+    view: std::path::PathBuf,
+}
+
+/// The seconds since 1970, now.
+fn seconds_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+/// Sets the time of the file `path` of the view to `seconds` since 1970.
+fn file_time(view: &Path, path: &str, seconds: u64) {
+    let file = fs::OpenOptions::new().write(true).open(view.join(path)).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+        .unwrap();
+}
+
+/// `git` in the view, as the session runs it, with `seconds` since 1970 as the time of a commit.
+fn git_in_view(view: &Path, seconds: u64, args: &[&str]) {
+    let date = format!("@{} +0000", seconds);
+    let mut all = vec![
+        "-c",
+        "user.name=Ada Lovelace",
+        "-c",
+        "user.email=ada@example.org",
+        "-c",
+        "commit.gpgsign=false",
+    ];
+    all.extend_from_slice(args);
+    let run = git_with(
+        view,
+        &all,
+        &[("GIT_COMMITTER_DATE", &date), ("GIT_AUTHOR_DATE", &date)],
+        b"",
+    );
+    assert!(run.status.success(), "git {:?}: {}", args, text(&run.stderr));
+}
+
+/// The session changes its file, and commits nothing: the file's time is `ago` seconds before now.
+fn changes_in_view(view: &Path, words: &str, ago: u64) {
+    put(view, IN_VIEW, words);
+    file_time(view, IN_VIEW, seconds_now() - ago);
+}
+
+/// The session commits its file as it is, `ago` seconds before now.
+fn commits_in_view(view: &Path, ago: u64) {
+    git_in_view(
+        view,
+        seconds_now() - ago,
+        &["commit", "-q", "-m", "The role's work", "--", IN_VIEW],
+    );
+}
+
+/// The session changes its file and commits it, both `ago` seconds before now: its role's commit is in its view.
+fn works_in_view(view: &Path, ago: u64) {
+    changes_in_view(view, "int brake(void) { return 1; }\n", ago);
+    commits_in_view(view, ago);
+}
+
+/// Sets the time of every entry of the view, and of the view itself, to `seconds` since 1970, but for its `.git`.
+fn view_time(view: &Path, seconds: u64) {
+    let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+    let mut waiting = vec![view.to_path_buf()];
+    while let Some(at) = waiting.pop() {
+        if at.is_dir() {
+            let below = fs::read_dir(&at).unwrap().map(|entry| entry.unwrap().path());
+            waiting.extend(below.filter(|path| *path != view.join(".git")));
+        }
+        fs::File::open(&at).unwrap().set_modified(time).unwrap();
+    }
+}
+
+/// A session of `role` round `round` of `plan` that runs, its `wb` alive, begun long ago, with a view in which nothing
+/// has changed for as long. The view and the lines are as `wb start` leaves them: the planner's view is of the whole
+/// tree, and its lines have no file `view`; another role's is of the one path `IN_VIEW`, which its `view` names.
+fn session_in_view(folder: &Path, state: &Path, role: &str, plan: &str, round: u32) -> InView {
+    if !folder.join(IN_VIEW).exists() {
+        put_committed(folder, IN_VIEW, "int brake(void) { return 0; }\n");
+    }
+    let program = common::folder_named("running");
+    let running = stand_in(
+        "/bin/sh",
+        &program.path.join("wb"),
+        &["-c", "while :; do sleep 1; done"],
+    );
+    let outcome = format!("outcome: running\npid: {}\nsince: 1700000000\n", running.id());
+    session(state, role, plan, round, &outcome, None);
+    let name = format!("2026-11-24T10{:02}00Z-{}-{}", round, role, plan);
+    let root = fs::canonicalize(folder).unwrap();
+    let (root, below) = (root.to_str().unwrap(), state.join("watchbill/views"));
+    let lines = state.join("watchbill/sessions").join(&name);
+    let made = if role == "planner" {
+        let (made, _, _) = watchbill::view::make_whole_onto(root, &below, &name, None, None).unwrap();
+        made
+    } else {
+        fs::write(lines.join("view"), format!("{}\n", IN_VIEW)).unwrap();
+        watchbill::view::make(root, &[IN_VIEW.to_string()], &below, &name).unwrap()
+    };
+    view_time(&made.folder, 1700000000);
+    fs::write(
+        lines.join("folder"),
+        format!(
+            "folder: {}\nbase: {}\nhead: {}\nbranch: {}\nissue: {}\n",
+            made.folder.display(),
+            made.base,
+            made.head,
+            made.branch,
+            plan
+        ),
+    )
+    .unwrap();
+    InView {
+        running,
+        _program: program,
+        lines,
+        view: made.folder,
+    }
+}
+
+/// Plan 183, accepted and its tests written: with no session running, the next round is the coder's, an agent's move.
+fn plan_183_tested() -> Folder {
+    let folder = set_up_on_main();
+    open(&folder.path, &["183"]);
+    comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    branch(&folder.path, "183", true);
+    folder
+}
+
+/// The entries of `running` of the line of `plan` in the JSON form, and the output.
+fn runs_of(folder: &Path, state: &Path, plan: &str) -> (Vec<Json>, String) {
+    let (out, status, _) = json_of(folder, Some(state), &[]);
+    assert_eq!(status, Some(0), "{}", out);
+    let lines = json::lines(&out);
+    let runs = plan_line(&lines, plan).at("running").as_array().unwrap().to_vec();
+    (runs, out)
+}
+
+/// Checks that the list has plan 183, whose coder's round 1 runs, under `Plans in the flow`, with no word that it is
+/// done. `what` names the case.
+fn runs_still(folder: &Path, state: &Path, what: &str) {
+    let out = status_with_state(folder, state, &[]);
+    let (heading, _) = heading_and_line(&out, "183");
+    assert_eq!(heading, "Plans in the flow:", "{}: {}", what, out);
+    assert!(!out.contains("done, waiting for you"), "{}: {}", what, out);
+    assert!(!out.contains("Plans waiting for you:"), "{}: {}", what, out);
+}
+
+/// Checks that `out` has the plan whose line begins with `words` under `Plans waiting for you`, its line ending with the
+/// words of WB-STATUS-491 and saying neither that it runs nor what is next. `what` names the case.
+fn is_done_waiting(out: &str, words: &str, what: &str) {
+    let (heading, line) = heading_and_line(out, words);
+    assert_eq!(heading, "Plans waiting for you:", "{}: {}", what, out);
+    assert!(
+        line.ends_with(&format!(" {}", DONE_WAITING)),
+        "{}: {:?} in {}",
+        what,
+        line,
+        out
+    );
+    assert!(!line.contains("running:"), "{}: {}", what, out);
+    assert!(!line.contains("next:"), "{}: {}", what, out);
+}
+
+#[test]
+fn test_WB_STATUS_491_a_planner_with_its_commit_in_its_view_and_quiet_is_done_and_waits_for_you() {
+    // The case of #770: the planner of a plan with no file has committed it, and the person has not exited the session.
+    // And its round 2 over a written file, where the hint was to accept.
+    for (written, round) in [(false, 1), (true, 2)] {
+        let (folder, plan) = if written { plan_54_written() } else { plan_54_no_file() };
+        let state = common::folder();
+        let session = session_in_view(&folder.path, &state.path, "planner", &plan, round);
+        works_in_view(&session.view, LONG_QUIET);
+
+        let out = status_with_state(&folder.path, &state.path, &[]);
+
+        is_done_waiting(&out, &format!("54  {}", &plan[..12]), &format!("written {}", written));
+        assert!(!out.contains("Plans in the flow:"), "{}", out);
+        // The line holds the step: no hint to start the planner that runs, nor to accept the file it replaces.
+        assert!(!out.contains("(use "), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_491_a_coder_done_and_quiet_waits_for_you_where_a_person_would_move_with_no_session() {
+    // A question of the round before is open, which WB-STATUS-369 holds back while the coder runs.
+    let folder = set_up_on_main();
+    open(&folder.path, &["176"]);
+    comments(&folder.path, "176", &["[stamp] coder round 1"]);
+    stamps_on_ref(&folder.path, "176", &["[questions] 176.coder q1\n\nq1: Which one?\n"]);
+    branch(&folder.path, "176", true);
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "coder", "176", 2);
+    works_in_view(&session.view, LONG_QUIET);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+
+    is_done_waiting(&out, "176", "a question open");
+    assert!(!out.contains("(use "), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_491_a_coder_done_and_quiet_waits_for_you_where_the_move_is_an_agents_anyway() {
+    // Before WB-STATUS-371 too: the plan's next step with no session running is an agent's.
+    let folder = plan_183_tested();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "coder", "183", 1);
+    works_in_view(&session.view, LONG_QUIET);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+
+    is_done_waiting(&out, "183", "an agent's move");
+    assert!(!out.contains("Plans in the flow:"), "{}", out);
+    assert!(!out.contains("(use "), "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_491_status_of_the_plan_says_it_waits_for_you_and_keeps_the_line_of_the_session() {
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    works_in_view(&session.view, 600);
+
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+
+    // The line of the session with its times (WB-STATUS-85) and the one after it (WB-STATUS-370) stay.
+    let back = "its work comes back when the session ends (exit the session, or wb start planner 54 --take-back)";
+    let (next, starts) = after_running(&out, "planner", 1);
+    assert_eq!(next, back, "{}", out);
+    assert_eq!(starts.len(), 1, "{}", out);
+    assert!(
+        out.lines()
+            .any(|line| line.starts_with("running: planner round 1, ") && line.contains(", quiet 1")),
+        "{}",
+        out
+    );
+    is_done_waiting(&out, &format!("54  {}", &plan[..12]), "wb status <plan>");
+}
+
+#[test]
+fn test_WB_STATUS_491_quiet_for_less_than_five_minutes_the_session_still_runs() {
+    let folder = plan_183_tested();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "coder", "183", 1);
+    works_in_view(&session.view, SHORT_QUIET);
+    runs_still(&folder.path, &state.path, "a commit, quiet for less than five minutes");
+
+    // The same commit, made longer ago.
+    file_time(&session.view, IN_VIEW, seconds_now() - LONG_QUIET);
+    git_in_view(
+        &session.view,
+        seconds_now() - LONG_QUIET,
+        &["commit", "-q", "--amend", "--no-edit"],
+    );
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, "183", "a commit, quiet for longer");
+}
+
+#[test]
+fn test_WB_STATUS_491_the_limit_is_five_minutes_to_the_second_and_asks_for_a_commit_and_a_quiet_that_is_read() {
+    let is_done_of = |committed: bool, all_read: bool, quiet: Option<Result<u64, String>>| {
+        watchbill::clean::Running {
+            role: "coder".to_string(),
+            round: "1".to_string(),
+            ran: Some(3600),
+            since: Some(1700000000),
+            quiet,
+            committed,
+            all_read,
+        }
+        .is_done()
+    };
+    let is_done = |committed: bool, quiet: Option<Result<u64, String>>| is_done_of(committed, true, quiet);
+    assert!(!is_done(true, Some(Ok(299))));
+    assert!(!is_done(true, Some(Ok(300))), "five minutes are not longer than five");
+    assert!(is_done(true, Some(Ok(301))));
+    assert!(!is_done(false, Some(Ok(301))), "no commit");
+    assert!(!is_done_of(true, false, Some(Ok(301))), "not every entry read");
+    assert!(!is_done(true, Some(Err("not read".to_string()))));
+    assert!(!is_done(true, None));
+}
+
+#[test]
+fn test_WB_STATUS_491_with_no_commit_in_its_view_the_session_still_runs_however_quiet() {
+    let folder = plan_183_tested();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "coder", "183", 1);
+    runs_still(&folder.path, &state.path, "nothing done, quiet since 2023");
+
+    // Files changed and not committed are no commit.
+    changes_in_view(&session.view, "int brake(void) { return 1; }\n", 5 * 3600);
+    runs_still(&folder.path, &state.path, "only an uncommitted file, quiet for hours");
+
+    commits_in_view(&session.view, 4 * 3600);
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, "183", "the file committed");
+}
+
+#[test]
+fn test_WB_STATUS_491_where_the_quiet_cannot_be_read_the_session_still_runs() {
+    let folder = plan_183_tested();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "coder", "183", 1);
+    works_in_view(&session.view, LONG_QUIET);
+
+    // A time after now is not read (WB-STATUS-86).
+    file_time(&session.view, IN_VIEW, seconds_now() + 24 * 3600);
+    runs_still(&folder.path, &state.path, "a time after now");
+    file_time(&session.view, IN_VIEW, seconds_now() - LONG_QUIET);
+
+    // Nor is the quiet of a session whose `outcome` has no `since:`.
+    let outcome = session.lines.join("outcome");
+    let with_since = read(&outcome);
+    fs::write(&outcome, with_since.replace("since: 1700000000\n", "")).unwrap();
+    runs_still(&folder.path, &state.path, "no since");
+    fs::write(&outcome, with_since).unwrap();
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, "183", "the quiet read");
+}
+
+#[test]
+fn test_WB_STATUS_491_the_short_forms_give_a_plan_done_and_waiting_no_persons_letter() {
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    works_in_view(&session.view, LONG_QUIET);
+    for flag in ["-s", "--porcelain"] {
+        for args in [vec![flag], vec![flag, plan.as_str()]] {
+            let out = status_with_state(&folder.path, &state.path, &args);
+            let line = short_of(&out, &plan[..12]);
+            assert_eq!(&line[1..2], " ", "{:?}: {:?}", args, out);
+        }
+    }
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, &format!("54  {}", &plan[..12]), "the long form");
+}
+
+#[test]
+fn test_WB_STATUS_492_once_the_view_changes_again_the_plan_is_in_the_flow_as_running() {
+    // A plan where the line names the session that runs (WB-STATUS-369): the planner's.
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    works_in_view(&session.view, LONG_QUIET);
+    let words = format!("54  {}", &plan[..12]);
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, &words, "before it is spoken to");
+
+    let runs_again = |what: &str| {
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        let (heading, line) = heading_and_line(&out, &words);
+        assert_eq!(heading, "Plans in the flow:", "{}: {}", what, out);
+        assert!(line.contains("running: planner round 1"), "{}: {}", what, out);
+        assert!(!out.contains("done, waiting for you"), "{}: {}", what, out);
+        assert!(!out.contains("Plans waiting for you:"), "{}: {}", what, out);
+        let (runs, json) = runs_of(&folder.path, &state.path, &plan);
+        assert_eq!(runs[0].get("done"), Some(&Json::Bool(false)), "{}: {}", what, json);
+    };
+    // Spoken to again, the session changes a file; then it commits the change.
+    changes_in_view(&session.view, "int brake(void) { return 2; }\n", 5);
+    runs_again("a file changed");
+    commits_in_view(&session.view, 2);
+    file_time(&session.view, IN_VIEW, seconds_now() - LONG_QUIET);
+    runs_again("a new commit");
+}
+
+#[test]
+fn test_WB_STATUS_492_a_planner_whose_lines_name_no_path_runs_again_once_anything_in_its_view_changes() {
+    // The review of #869: `wb start` writes no file `view` where the view is of the whole tree, so the whole is looked at.
+    let (folder, plan) = plan_54_no_file();
+    put_committed(&folder.path, "NOTES", "The brakes.\n");
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    assert!(!session.lines.join("view").exists());
+    let view = &session.view;
+    let file = format!(".watchbill/plans/{}.yml", plan);
+    put(view, &file, "The plan.\n");
+    git_in_view(view, seconds_now() - 600, &["add", "--", &file]);
+    git_in_view(view, seconds_now() - 600, &["commit", "-q", "-m", "The plan's file"]);
+    let words = format!("54  {}", &plan[..12]);
+    let edits: [(&str, &dyn Fn()); 4] = [
+        ("the plan's file edited", &|| put(view, &file, "The plan, again.\n")),
+        ("a file of the tree edited", &|| {
+            put(view, IN_VIEW, "int brake(void);\n")
+        }),
+        ("a new file in a new folder", &|| {
+            put(view, "new/below/one.c", "int one;\n")
+        }),
+        ("a file at the top removed", &|| {
+            fs::remove_file(view.join("NOTES")).unwrap()
+        }),
+    ];
+    for (what, edit) in edits {
+        view_time(view, seconds_now() - LONG_QUIET);
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        is_done_waiting(&out, &words, &format!("before: {}", what));
+
+        edit();
+
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        let (heading, line) = heading_and_line(&out, &words);
+        assert_eq!(heading, "Plans in the flow:", "{}: {}", what, out);
+        assert!(line.contains("running: planner round 1"), "{}: {}", what, out);
+        let out = status_with_state(&folder.path, &state.path, &[&plan]);
+        assert!(
+            out.lines()
+                .any(|line| line.starts_with("running: planner round 1, ") && line.ends_with(", quiet 0m")),
+            "{}: {}",
+            what,
+            out
+        );
+        let (runs, json) = runs_of(&folder.path, &state.path, &plan);
+        assert_eq!(runs[0].get("done"), Some(&Json::Bool(false)), "{}: {}", what, json);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_491_what_git_writes_for_itself_in_a_whole_view_and_wb_status_do_not_end_the_quiet() {
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    works_in_view(&session.view, LONG_QUIET);
+    let words = format!("54  {}", &plan[..12]);
+    // As an editor or a prompt that asks git for the state of the tree: the index is written again, now.
+    put(&session.view, ".git/index.lock", "");
+    fs::remove_file(session.view.join(".git/index.lock")).unwrap();
+    git_in_view(&session.view, seconds_now(), &["update-index", "--force-write-index"]);
+    for _ in 0..3 {
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        is_done_waiting(&out, &words, "only .git was written");
+        status_with_state(&folder.path, &state.path, &[&plan]);
+    }
+}
+
+#[test]
+fn test_WB_STATUS_491_a_view_with_more_entries_than_are_read_is_not_done() {
+    // An entry past the bound may have changed: the session may be at work.
+    let (folder, plan) = plan_54_no_file();
+    open(&folder.path, &["183"]);
+    comments(&folder.path, "183", &["[stamp] tester round 1"]);
+    branch(&folder.path, "183", true);
+    let state = common::folder();
+    let words = format!("54  {}", &plan[..12]);
+    let planner = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    let coder = session_in_view(&folder.path, &state.path, "coder", "183", 1);
+    fs::write(coder.lines.join("view"), format!("{}\nmany\n", IN_VIEW)).unwrap();
+    for session in [&planner, &coder] {
+        works_in_view(&session.view, LONG_QUIET);
+    }
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, &words, "a small view");
+    is_done_waiting(&out, "183", "a small view");
+
+    for session in [&planner, &coder] {
+        fs::create_dir(session.view.join("many")).unwrap();
+        for n in 0..20_100 {
+            fs::File::create(session.view.join("many").join(n.to_string())).unwrap();
+        }
+        view_time(&session.view, seconds_now() - LONG_QUIET);
+    }
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    for words in [words.as_str(), "183"] {
+        assert_eq!(heading_and_line(&out, words).0, "Plans in the flow:", "{}", out);
+    }
+    assert!(!out.contains("done, waiting for you"), "{}", out);
+    // Where the whole view is looked at, there is no quiet to say.
+    let out = status_with_state(&folder.path, &state.path, &[&plan]);
+    assert!(
+        out.lines()
+            .any(|line| line.starts_with("running: planner round 1, ") && line.ends_with(", quiet not read")),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_STATUS_491_views_that_do_not_answer_hold_the_list_once_and_not_each_in_turn() {
+    // Each such view takes the 3 seconds of one run of git: six of them in turn took 18 seconds.
+    let folder = plan_183_tested();
+    open(&folder.path, &["183", "184"]);
+    comments(&folder.path, "184", &["[stamp] tester round 1"]);
+    branch(&folder.path, "184", true);
+    let state = common::folder();
+    let mut sessions = Vec::new();
+    for plan in ["183", "184"] {
+        for round in 1..4 {
+            let session = session_in_view(&folder.path, &state.path, "coder", plan, round);
+            works_in_view(&session.view, LONG_QUIET);
+            let head = git_text(&session.view, &["rev-parse", "HEAD"]).trim().to_string();
+            let object = session.view.join(".git/objects").join(&head[..2]).join(&head[2..]);
+            fs::remove_file(&object).unwrap();
+            let made = std::process::Command::new("mkfifo").arg(&object).status().unwrap();
+            assert!(made.success());
+            sessions.push(session);
+        }
+    }
+    let began = std::time::Instant::now();
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    let took = began.elapsed();
+    for plan in ["183", "184"] {
+        assert_eq!(heading_and_line(&out, plan).0, "Plans in the flow:", "{}", out);
+    }
+    assert!(!out.contains("done, waiting for you"), "{}", out);
+    assert!(took < std::time::Duration::from_secs(13), "{:?}", took);
+}
+
+#[test]
+fn test_WB_STATUS_491_a_session_done_comes_before_a_question_asked_back() {
+    // A session that runs comes before the ask-back (#732), and one that is done before one that runs: the planner that
+    // was asked back has asked again, and its commit comes back when the person exits it.
+    let folder = asked_by("planner");
+    typed_at_answer(&folder.path, "54", "? which train\n");
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", "54", 2);
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    assert_eq!(heading_and_line(&out, "54").0, "Plans in the flow:", "{}", out);
+
+    works_in_view(&session.view, LONG_QUIET);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, "54", "asked back");
+    let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    assert_eq!(
+        waits(plan_line(&json::lines(&json), "54")),
+        (Some("planner"), None),
+        "{}",
+        json
+    );
+}
+
+/// Every entry below `folder`, by its path: its time, and its bytes where it is a file.
+fn all_below(folder: &Path) -> std::collections::BTreeMap<std::path::PathBuf, (std::time::SystemTime, Vec<u8>)> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut waiting = vec![folder.to_path_buf()];
+    while let Some(at) = waiting.pop() {
+        let meta = fs::symlink_metadata(&at).unwrap();
+        let bytes = if meta.is_file() {
+            fs::read(&at).unwrap()
+        } else {
+            Vec::new()
+        };
+        if meta.is_dir() {
+            waiting.extend(fs::read_dir(&at).unwrap().map(|entry| entry.unwrap().path()));
+        }
+        found.insert(at, (meta.modified().unwrap(), bytes));
+    }
+    found
+}
+
+#[test]
+fn test_WB_STATUS_493_status_leaves_the_session_that_is_done_alive_and_its_lines_and_view_as_they_were() {
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let mut session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    works_in_view(&session.view, LONG_QUIET);
+    let before = (all_below(&session.lines), all_below(&session.view));
+    for args in [
+        &[][..],
+        &["-s"][..],
+        &["--porcelain"][..],
+        &["--format", "json"][..],
+        &[plan.as_str()][..],
+        &["--format", "json", plan.as_str()][..],
+    ] {
+        status_with_state(&folder.path, &state.path, args);
+        assert!(session.running.try_wait().unwrap().is_none(), "{:?}: it ended", args);
+        assert!(
+            (all_below(&session.lines), all_below(&session.view)) == before,
+            "{:?}: the lines or the view of the session changed",
+            args
+        );
+    }
+    // It is the session that `wb status` says is done.
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, &format!("54  {}", &plan[..12]), "the session left alone");
+}
+
+#[test]
+fn test_WB_STATUS_500_each_session_that_runs_has_done_true_or_false_and_the_move_stays_the_agents() {
+    let (folder, plan) = plan_54_no_file();
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", &plan, 1);
+    let held = |done: bool, what: &str| {
+        let (runs, out) = runs_of(&folder.path, &state.path, &plan);
+        assert_eq!(runs.len(), 1, "{}: {}", what, out);
+        assert_eq!(
+            runs[0].keys(),
+            ["role", "round", "runner", "since", "quiet", "done"],
+            "{}: {}",
+            what,
+            out
+        );
+        assert_eq!(runs[0].at("done"), &Json::Bool(done), "{}: {}", what, out);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, &plan);
+        assert_eq!(line.at("format").as_u64(), Some(1), "{}: {}", what, out);
+        assert_eq!(line.at("move").as_str(), Some("agent"), "{}: {}", what, out);
+        assert!(line.at("person_move").is_null(), "{}: {}", what, out);
+        assert_eq!(waits(line), (Some("planner"), None), "{}: {}", what, out);
+        assert!(line.at("waits_for").at("name").is_null(), "{}: {}", what, out);
+    };
+    held(false, "no commit, however quiet");
+    works_in_view(&session.view, SHORT_QUIET);
+    held(false, "a commit, quiet for less than five minutes");
+    changes_in_view(&session.view, "int brake(void) { return 2; }\n", LONG_QUIET);
+    commits_in_view(&session.view, LONG_QUIET);
+    held(true, "a commit, quiet for longer");
+    file_time(&session.view, IN_VIEW, seconds_now() + 24 * 3600);
+    held(false, "a time after now");
+}
+
+#[test]
+fn test_WB_STATUS_500_of_two_sessions_each_has_its_own_done_and_the_plan_waits_where_one_is_done() {
+    let folder = plan_183_tested();
+    let state = common::folder();
+    let done = session_in_view(&folder.path, &state.path, "coder", "183", 1);
+    let at_work = session_in_view(&folder.path, &state.path, "tester", "183", 2);
+    works_in_view(&done.view, LONG_QUIET);
+    works_in_view(&at_work.view, SHORT_QUIET);
+
+    let (runs, out) = runs_of(&folder.path, &state.path, "183");
+    let said: Vec<(Option<&str>, Option<&Json>)> = runs
+        .iter()
+        .map(|run| (run.at("role").as_str(), run.get("done")))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (Some("coder"), Some(&Json::Bool(true))),
+            (Some("tester"), Some(&Json::Bool(false)))
+        ],
+        "{}",
+        out
+    );
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, "183", "one of two is done");
+}
+
+#[test]
+fn test_WB_STATUS_500_done_is_false_for_a_plan_that_is_merged_as_the_list_does_not_have_it_waiting() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["9"]);
+    comments(&folder.path, "9", &["[stamp] coder round 1"]);
+    branch(&folder.path, "9", true);
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "coder", "9", 1);
+    works_in_view(&session.view, LONG_QUIET);
+    let done = |what: &str| {
+        let (out, _, _) = json_of(&folder.path, Some(&state.path), &["9"]);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, "9");
+        let runs = line.at("running").as_array().unwrap();
+        assert_eq!(runs.len(), 1, "{}: {}", what, out);
+        let moves = line.at("move").as_str().map(str::to_string);
+        (moves, runs[0].at("done") == &Json::Bool(true))
+    };
+    assert_eq!(done("before the merge"), (Some("agent".to_string()), true));
+
+    git(&folder.path, &["merge", "-q", "--no-edit", "plan-9-work"]);
+
+    let out = status_with_state(&folder.path, &state.path, &["9"]);
+    assert!(out.starts_with("Done:\n"), "{}", out);
+    assert!(!out.contains("done, waiting for you"), "{}", out);
+    assert_eq!(done("after the merge"), (None, false));
+}
+
+#[test]
+fn test_WB_STATUS_500_a_session_done_and_waiting_is_the_file_session_done_waiting() {
+    let folder = set_up_on_main();
+    open(&folder.path, &["3"]);
+    comments(&folder.path, "3", &["[stamp] planner round 1"]);
+    branch(&folder.path, "3", false);
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", "3", 1);
+    works_in_view(&session.view, 600);
+    let (out, _, run) = json_of(&folder.path, Some(&state.path), &[]);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    // The quiet grows by the seconds the test takes: it is checked here, and is 600 in the file.
+    let lines = json::lines(&out);
+    let quiet = plan_line(&lines, "3").at("running").as_array().unwrap()[0]
+        .at("quiet")
+        .as_u64()
+        .unwrap_or_else(|| panic!("no quiet in {}", out));
+    assert!((600..900).contains(&quiet), "{}", out);
+    let fixed = fixed_for_golden(&folder.path, &out, &[])
+        .replace(&state.path.display().to_string(), "<state>")
+        .replace(&format!("\"quiet\":{},", quiet), "\"quiet\":600,");
+    common::golden::check("status", "session_done_waiting", &fixed);
 }
 
 // ---- #650: a round started with no person present ----
@@ -8396,5 +9124,226 @@ fn test_WB_STATUS_490_the_short_form_and_porcelain_of_a_named_plan_are_as_they_w
         assert_eq!(words.len(), 3, "{:?}: {}", args, line);
         assert!(plan.starts_with(words[1]), "{:?}: {}", args, line);
         assert!(!words.contains(&"ring-clear"), "{:?}: {}", args, line);
+    }
+}
+
+// ---- #732 (WB-ANSWER-261, WB-ANSWER-262): a question the person asked back waits for the role that asked it ----
+//
+// The ask-backs of these tests are typed at `wb answer`, so that `wb status` reads what `wb answer` writes.
+
+/// Plan 54, accepted, with its rounds and its questions on its ref: one of `role` where it is the planner, else two.
+fn asked_by(role: &str) -> Folder {
+    let folder = set_up();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &[]);
+    branch(&folder.path, "54", true);
+    let stamp = format!("[stamp] {} round 1", role);
+    let asked = match role {
+        "planner" => "[questions] 54 q1\n\nq1: Which brake?\n".to_string(),
+        _ => format!("[questions] 54.{} q1 q2\n\nq1: Which brake?\n<details>\n\n1. (coder) The front brake.\n\n</details>\n\nq2: Which unit?\n<details>\n\n1. (coder) The metre.\n\n</details>\n", role),
+    };
+    stamps_on_ref(&folder.path, "54", &[&stamp, &asked]);
+    folder
+}
+
+/// `wb answer <plan>` with what a person types, ended with 0.
+fn typed_at_answer(folder: &Path, plan: &str, typed: &str) {
+    let run = wb(folder, &["answer", plan], typed);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+}
+
+/// The line of `plan` in the JSON form waits for `role` to answer an ask-back to the question `name`, and for no person.
+fn waits_to_answer(folder: &Path, plan: &str, role: &str, name: &str) {
+    for args in [&[][..], &[plan]] {
+        let (out, _, _) = json_of(folder, None, args);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, plan);
+        assert_eq!(line.at("move").as_str(), Some("agent"), "{}", out);
+        assert!(line.at("person_move").is_null(), "{}", out);
+        let waits = line.at("waits_for");
+        assert_eq!(waits.keys(), ["role", "reason", "name"], "{}", out);
+        assert_eq!(waits.at("role").as_str(), Some(role), "{}", out);
+        assert_eq!(waits.at("reason").as_str(), Some("answer"), "{}", out);
+        assert_eq!(waits.at("name").as_str(), Some(name), "{}", out);
+        // The question is open still.
+        assert!(line.at("questions").strings().contains(&name), "{}", out);
+        assert!(!line.at("answered").strings().contains(&name), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_261_a_question_asked_back_waits_for_the_role_that_asked_it_and_not_for_a_person() {
+    for (role, name, typed) in [
+        ("planner", "54.q1", "? which train\n"),
+        ("tester", "54.tester.q2", "1\n? which train\n"),
+    ] {
+        let folder = asked_by(role);
+        let (out, _) = stdout(&folder.path, &["status"]);
+        assert!(out.contains("Plans waiting for you:\n"), "{}", out);
+        let (before, _, _) = json_of(&folder.path, None, &["54"]);
+
+        typed_at_answer(&folder.path, "54", typed);
+
+        let (out, _) = stdout(&folder.path, &["status", "54"]);
+        assert!(out.contains(&format!("\nwaits for: {} ({})\n", role, name)), "{}", out);
+        assert!(out.contains(&format!("\nquestions open: {}\n", name)), "{}", out);
+        waits_to_answer(&folder.path, "54", role, name);
+        // The list puts it under no heading of the person's.
+        let (out, _) = stdout(&folder.path, &["status"]);
+        assert!(out.contains("54") && !out.contains("Plans waiting for you:"), "{}", out);
+        // No field is added to the line of the plan.
+        let (after, _, _) = json_of(&folder.path, None, &["54"]);
+        let keys = |out: &str| -> Vec<String> {
+            plan_line(&json::lines(out), "54")
+                .keys()
+                .iter()
+                .map(|key| key.to_string())
+                .collect()
+        };
+        assert_eq!(keys(&after), keys(&before), "{}", after);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_261_the_ask_back_comes_before_an_answer_of_the_same_run_that_waits_for_another_role() {
+    let folder = asked_by("tester");
+    typed_at_answer(&folder.path, "54", "? which train\n1\n");
+    waits_to_answer(&folder.path, "54", "tester", "54.tester.q1");
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(out.contains("\nwaits for: tester (54.tester.q1)\n"), "{}", out);
+    assert!(!out.contains("waits for: coder"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_261_an_answer_after_the_ask_back_ends_the_wait_for_the_role_that_asked() {
+    let folder = asked_by("tester");
+    typed_at_answer(&folder.path, "54", "1\n? which train\n");
+    waits_to_answer(&folder.path, "54", "tester", "54.tester.q2");
+    typed_at_answer(&folder.path, "54", "1\n");
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(out.contains("\nwaits for: coder (54.tester.q2)\n"), "{}", out);
+    assert!(!out.contains("questions open: "), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_261_a_round_that_does_not_ask_again_leaves_the_plan_waiting_for_its_role() {
+    let folder = asked_by("tester");
+    typed_at_answer(&folder.path, "54", "1\n? which train\n");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 2"]);
+    waits_to_answer(&folder.path, "54", "tester", "54.tester.q2");
+}
+
+#[test]
+fn test_WB_ANSWER_261_a_plan_of_wb_plan_whose_file_is_not_accepted_waits_for_the_planner_too() {
+    let folder = set_up();
+    let plan = plan_named(&folder.path, "brakes", "The brakes hold the train.");
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    let question = format!("questions:\n  - |\n    {}.q1: Which brake?\n", plan);
+    file_on_ref(
+        &folder.path,
+        &plan,
+        &BARE_ISSUE
+            .replace("{issue}", &plan)
+            .replace("questions: []\n", &question),
+    );
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &[&format!("[questions] {} q1\n\nq1: Which brake?\n", plan)],
+    );
+    typed_at_answer(&folder.path, &plan, "? which train\n");
+    waits_to_answer(&folder.path, &plan, "planner", &format!("{}.q1", plan));
+}
+
+#[test]
+fn test_WB_ANSWER_261_the_ask_back_comes_before_a_needs_person_and_after_a_session_that_runs() {
+    // The fixer's round cannot start, as no reviewer's round counts: the line says the needs_person in its place.
+    for (role, name, typed, last) in [
+        (
+            "planner",
+            "54.q1",
+            "? which train\n",
+            "next: planner round 2 (wb start planner 54)",
+        ),
+        (
+            "fixer",
+            "54.fixer.q2",
+            "1\n? which train\n",
+            "needs a person (fixer round 1: wb status 54)",
+        ),
+    ] {
+        let folder = asked_by(role);
+        typed_at_answer(&folder.path, "54", typed);
+        let state = common::folder();
+
+        // With no needs_person, the move is an agent's: a session that runs leaves the line as it is (WB-STATUS-369).
+        {
+            let _running = running_session(&state.path, role, "54", 2);
+            let out = status_with_state(&folder.path, &state.path, &[]);
+            let (heading, line) = heading_and_line(&out, "54");
+            assert_eq!(heading, "Plans in the flow:", "{}", out);
+            assert!(!line.contains("running:") && !line.contains("next:"), "{}", out);
+            let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+            assert_eq!(
+                waits(plan_line(&json::lines(&json), "54")),
+                (Some(role), None),
+                "{}",
+                json
+            );
+        }
+
+        let who = if role == "planner" {
+            "54".to_string()
+        } else {
+            format!("54.{}", role)
+        };
+        let reason = format!("[needs_person] {}\n\nThe brake is not there.\n", who);
+        stamps_on_ref(&folder.path, "54", &[&reason]);
+        waits_to_answer(&folder.path, "54", role, name);
+        let (out, _) = stdout(&folder.path, &["status"]);
+        let (heading, line) = heading_and_line(&out, "54");
+        assert_eq!(heading, "Plans in the flow:", "{}", out);
+        assert!(line.ends_with(last), "{}", out);
+
+        // The session that runs is said where it holds the needs_person back.
+        let state = common::folder();
+        let _running = running_session(&state.path, role, "54", 2);
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        let (_, line) = heading_and_line(&out, "54");
+        assert!(line.ends_with(&format!("running: {} round 2", role)), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_262_status_counts_the_question_that_another_replaces_no_more() {
+    for role in ["planner", "tester"] {
+        let folder = asked_by(role);
+        let (prefix, old, new, typed) = match role {
+            "planner" => ("54", "q1", "q2", "? which train\n"),
+            _ => ("54.tester", "q2", "q3", "1\n? which train\n"),
+        };
+        typed_at_answer(&folder.path, "54", typed);
+        stamps_on_ref(
+            &folder.path,
+            "54",
+            &[
+                &format!("[stamp] {} round 2", role),
+                &format!(
+                    "[questions] {} {}\n\n{}: Decide: the front brake, or both?\n<details>\n\nreplaces: {}\n\nWhy it comes up: you asked which train. Every one.\n\n</details>\n",
+                    prefix, new, new, old
+                ),
+            ],
+        );
+        let name = format!("{}.{}", prefix, new);
+        let (out, _) = stdout(&folder.path, &["status", "54"]);
+        assert!(out.contains(&format!("\nquestions open: {}\n", name)), "{}", out);
+        // The ask-back has its answer, the new question, which is the person's.
+        let (out, _, _) = json_of(&folder.path, None, &["54"]);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, "54");
+        assert_eq!(line.at("questions").strings(), [name.as_str()], "{}", out);
+        assert_eq!(line.at("move").as_str(), Some("person"), "{}", out);
+        assert_eq!(waits(line), (Some("person"), Some("question")), "{}", out);
+        assert_eq!(line.at("waits_for").at("name").as_str(), Some(name.as_str()), "{}", out);
     }
 }

@@ -11,7 +11,7 @@ use std::io::{BufRead, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-/// `wb answer <plan> [--show | --suggested | [--amend] <question> <answer>]` (#145). A change with no plan has no
+/// `wb answer <plan> [--details] [--show | --suggested | [--amend] <question> <answer>]` (#145). A change with no plan has no
 /// questions to answer, so `--change` is no word of it (#659).
 pub(crate) fn run_answer(
     parser: &mut Parser,
@@ -27,6 +27,7 @@ pub(crate) fn run_answer(
     let mut suggested = false;
     let mut show = false;
     let mut amend = false;
+    let mut details = false;
     let mut quiet: Option<&'static str> = None;
     loop {
         let found = match next(parser) {
@@ -44,6 +45,7 @@ pub(crate) fn run_answer(
             Word::Long(option) if option == "suggested" && !suggested => suggested = true,
             Word::Long(option) if option == "show" && !show => show = true,
             Word::Long(option) if option == "amend" && !amend => amend = true,
+            Word::Long(option) if option == "details" && !details => details = true,
             found => {
                 let refused = named(found, parser);
                 return used(err, format!("'{}' is not known", refused));
@@ -80,6 +82,14 @@ pub(crate) fn run_answer(
             "--show reads the questions and answers none, so it takes no question and answer".to_string(),
         );
     }
+    // The details are of a question that is shown (#732).
+    if details && (suggested || amend || !rest.is_empty()) {
+        return used(
+            err,
+            "--details goes with the questions shown, so it takes no --suggested, no --amend and no question and answer"
+                .to_string(),
+        );
+    }
     if rest.len() % 2 == 1 {
         let why = match rest.len() {
             1 => "a question is named with its answer: wb answer <plan> <question> <answer>".to_string(),
@@ -102,9 +112,9 @@ pub(crate) fn run_answer(
     }
     let asked = match (suggested, show, pairs.is_empty()) {
         (_, _, false) if amend => answer::Asked::Amend(pairs),
-        (_, true, _) => answer::Asked::Show,
+        (_, true, _) => answer::Asked::Show { details },
         (true, _, _) => answer::Asked::Suggested(pairs),
-        (false, _, true) => answer::Asked::Each,
+        (false, _, true) => answer::Asked::Each { details },
         (false, _, false) => answer::Asked::Pairs(pairs),
     };
     if !issue::is_name(&on_value) {

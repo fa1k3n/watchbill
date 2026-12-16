@@ -146,8 +146,11 @@ struct Found {
     answered: Vec<String>,
     /// The questions whose answer was amended (#553), by their whole names.
     amended: Vec<String>,
-    /// The role and the question the newest answer that names a role waits for (#226).
+    /// The role and the question the plan waits for, as `waits_of` gives them: an answer that names `person`, else a
+    /// question asked back (#732), else the newest answer that names a role (#226).
     waits: Option<(String, String)>,
+    /// Whether a question is open that the person asked back (#732).
+    asked_back: bool,
     /// The reason of a needs_person that no stamp has come after, as one line, escaped and cut (#311).
     person: Option<String>,
     /// The same reason as it was written, for the block `Needs a person:` of `wb status <plan>` (#368). It is never on a
@@ -201,9 +204,10 @@ struct Found {
     /// Whether a reviewer's comment of that round is found on the plan's change, and its findings hold none of the level
     /// `must` or `open` (#765). False where the findings are not read.
     review_clean: bool,
-    /// The sessions of the plan that run on this machine (#704), as `clean::running` finds them: each as its role and
-    /// round, oldest first. Empty where no state folder is known.
-    running: Vec<(String, String)>,
+    /// The sessions of the plan that run on this machine (#704), oldest first, as `clean::Starts::running` finds them:
+    /// each with how long it has been quiet, and whether it is done (#770). Empty where no state folder is known, and
+    /// where the plan is read for `wb accept`, which asks for none.
+    running: Vec<crate::clean::Running>,
 }
 
 /// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
@@ -258,7 +262,13 @@ impl Found {
     fn running_words(&self) -> Vec<String> {
         self.running
             .iter()
-            .map(|(role, round)| format!("running: {} round {}", issue::shown(role), issue::shown(round)))
+            .map(|session| {
+                format!(
+                    "running: {} round {}",
+                    issue::shown(&session.role),
+                    issue::shown(&session.round)
+                )
+            })
             .collect()
     }
 
@@ -282,6 +292,9 @@ impl Found {
         })
     }
 }
+
+/// What a plan's line says where a session of it is done and waits for a person to exit it (#770).
+const DONE_WAITING: &str = "done, waiting for you: exit the session to bring its work back";
 
 impl Plan {
     /// The words of the step that is next: a round with its command, as `coder round 3 (wb start coder 54)` (#557, #722),
@@ -327,7 +340,11 @@ impl Plan {
         match situation.says {
             Says::Nothing => {}
             Says::Running => parts.extend(found.running_words()),
-            Says::Next => parts.extend(self.next_words().map(|words| format!("next: {}", words))),
+            Says::DoneWaiting => parts.push(DONE_WAITING.to_string()),
+            Says::Next => {
+                let next = self.next_words().map(|words| format!("next: {}", words));
+                parts.extend(next.or_else(|| found.needs_person_words()));
+            }
             Says::NeedsPerson => parts.extend(found.needs_person_words()),
         }
         parts.join(", ")
@@ -1161,9 +1178,11 @@ fn read_issue(
     complete(root, patterns, local, None, None, said)
 }
 
-/// The role and the question the plan `number` waits for, as its newest answer names them (#226). A wait for a person
-/// ends with that person's `[edit]` or acceptance after the answer (WB-STATUS-441), and a plan that is done has none
-/// (WB-STATUS-118). Worked out from the records each time.
+/// The role and the question the plan `number` waits for, as its newest answer that names a role gives them (#226). A
+/// wait for a person ends with that person's `[edit]` or acceptance after the answer (WB-STATUS-441), and a plan that is
+/// done has none (WB-STATUS-118). A question the person asked back waits for the role that asked it (#732), before an
+/// answer that waits for a role, and after one that waits for a person: an ask-back lifts no refusal of `wb start`
+/// (WB-BUILD-461). Worked out from the records each time.
 fn waits_of(
     root: &str,
     number: &str,
@@ -1172,8 +1191,12 @@ fn waits_of(
     counted: &[String],
     done: bool,
 ) -> Option<(String, String)> {
-    answer::waits_for(number, counted)
-        .filter(|(role, _)| role != PERSON || !(done || acted_since_answer(root, number, ledger, keys)))
+    let answered = answer::waits_for(number, counted)
+        .filter(|(role, _)| role != PERSON || !(done || acted_since_answer(root, number, ledger, keys)));
+    if answered.as_ref().is_some_and(|(role, _)| role == PERSON) {
+        return answered;
+    }
+    answer::asked_back(number, counted).filter(|_| !done).or(answered)
 }
 
 /// Whether a person has acted on the plan's file since the newest answer that names a role: a signed `[edit]` after
@@ -1239,6 +1262,17 @@ struct Local {
     /// Whether the plan is read for the list of every plan (#765), which reads the findings of a plan whose next step
     /// would be the fixer after a review, to know whether it is the person's merge.
     listing: bool,
+}
+
+impl Local {
+    /// The same with the sessions of the plan that run (#704), and what it comes to with them.
+    fn with_running(mut self, running: Vec<crate::clean::Running>) -> Local {
+        self.plan = Plan::of(Found {
+            running,
+            ..self.plan.found
+        });
+        self
+    }
 }
 
 /// Reads all of a plan that is in this repository (#570): the comments of the tracker and the open changes are left
@@ -1383,6 +1417,7 @@ fn read_local(
         }
     }
     let waits = waits_of(root, number, &ledger, keys, &counted, closed.is_some());
+    let asked_back = answer::asked_back(number, &counted).is_some();
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());
     // A reason that holds a character that a prompt never holds is printed nowhere, and the line says so (#368).
@@ -1473,6 +1508,7 @@ fn read_local(
         answered,
         amended,
         waits,
+        asked_back,
         person,
         from,
         empty,
@@ -1495,8 +1531,7 @@ fn read_local(
         review,
         findings_open: None,
         review_clean: false,
-        // Only the lines of the starts are read, never a view: within the bounds of `wb status` (#704).
-        running: starts.map(|starts| starts.running_of(number)).unwrap_or_default(),
+        running: Vec::new(),
     };
     Ok(Local {
         plan: Plan::of(found),
@@ -2528,7 +2563,15 @@ pub fn status(
                 with_title,
                 starts.as_ref(),
             ) {
-                Ok(mut local) => {
+                Ok(local) => {
+                    // The view of each session that runs is read here, once a run for every form (#770). A plan whose ref
+                    // is not as `wb` writes it has no line that says it.
+                    let mut local = match &starts {
+                        Some(starts) if local.plan.found.broken.is_none() => {
+                            local.with_running(starts.running(root, number))
+                        }
+                        _ => local,
+                    };
                     local.with_findings = with_title && matches!(look.form, Form::Long | Form::Json);
                     local.listing = only.is_none();
                     locals[at] = Some(local)
@@ -2911,7 +2954,12 @@ pub fn status(
             }
             lines.extend(crate::clean::cut_off(state, number).iter().map(|cut| cut.line()));
             // A session that runs, with how long it has run and been quiet (#267), and when its work comes back (#704).
-            for running in crate::clean::running(root, state, number) {
+            // A plan that was not read has no facts, and its sessions are read here.
+            let unread = match (facts_of_one, &starts) {
+                (None, Some(starts)) => starts.running(root, number),
+                _ => Vec::new(),
+            };
+            for running in facts_of_one.map_or(&unread, |found| &found.running) {
                 lines.push(running.line());
                 lines.push(format!(
                     "  its work comes back when the session ends (exit the session, or wb start {} {} --take-back)",

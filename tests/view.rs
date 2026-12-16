@@ -15638,13 +15638,17 @@ fn test_WB_BUILD_443_an_unattended_fixer_after_a_review_with_no_must_is_refused_
     let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
     let sandbox = pass_through(&bench);
 
-    // `tests` of watchbill.yml names no path: refused with 1 at the gate of WB-BUILD-417, and the change's comments are
-    // not read (the decision on #765).
+    // watchbill.yml has no `tests`: refused with 1 at the gate of WB-BUILD-417, in the words of WB-BUILD-508, and the
+    // change's comments are not read (the decision on #765).
     let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
     assert!(err.contains("change_to_an_existing_test"), "{}", err);
-    assert!(err.contains("`tests` of watchbill.yml names no path"), "{}", err);
+    assert!(
+        err.contains("change_to_an_existing_test: watchbill.yml has no tests: wb cannot hold the fixer off the project's tests; add tests: [tests] (the folder this repository has)"),
+        "{}",
+        err
+    );
     assert!(nothing_to_fix(&err).is_empty(), "{}", err);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
     assert!(
@@ -15753,6 +15757,170 @@ fn test_WB_BUILD_445_start_fixer_where_no_reviewer_s_comment_of_the_round_is_on_
         assert!(bench.started(), "{}: {}{}", what, text_of(&run.stdout), err);
         assert!(nothing_to_fix(&err).is_empty(), "{}: {}", what, err);
     }
+}
+
+// ---- #732 (WB-ANSWER-251, WB-ANSWER-255, WB-ANSWER-262): the details are kept, and an ask-back reaches the next round ----
+
+/// The plan's file of 54 with one question, `text`, under `questions`.
+fn file_with_question(text: &str) -> String {
+    let (head, _) = TWO_QUESTIONS.split_once("questions:\n").unwrap();
+    let mut file = format!("{}questions:\n  - |\n", head);
+    for line in text.lines() {
+        file.push_str(&if line.is_empty() {
+            "\n".to_string()
+        } else {
+            format!("    {}\n", line)
+        });
+    }
+    file
+}
+
+/// The planner's question in the form of WB-ROLE-341.
+const FIRST_ASKED: &str = "54.q1: Decide: does the front brake hold the train, or both?
+Why it comes up: the issue names one brake. It leaves open what the other does.
+
+1. (planner) The front brake.
+2. (planner) Both.
+
+Suggested: 1, because the issue names it.
+
+Details: `src/brake.c`, row TR-3.";
+
+/// The same, asked again in its place.
+const ASKED_AGAIN: &str = "54.q2: Decide: must the train stand still on one brake?
+replaces: q1
+
+Why it comes up: you asked which train is meant. It is every one.
+
+1. (planner) Yes, on the front brake.
+2. (planner) No, both hold it.
+
+Suggested: 1, because the issue names one.
+
+Details: `src/brake.c`, row TR-3.";
+
+/// `wb answer 54` with an ask-back typed to its one open question.
+fn ask_back(bench: &Bench, words: &str) {
+    let run = wb(&bench.repo.path, &["answer", "54"], &format!("? {}\n", words));
+    assert_eq!(code(&run), Some(0), "{}{}", text_of(&run.stdout), text_of(&run.stderr));
+}
+
+#[test]
+fn test_WB_ANSWER_251_the_details_are_kept_whole_in_the_record_and_not_shown_by_wb_answer() {
+    if !sandbox("test_WB_ANSWER_251") {
+        return;
+    }
+    let bench = bench();
+    planner_writes(&bench, &file_with_question(FIRST_ASKED));
+    ok(&bench.start(&["start", "planner", "54"]));
+
+    let asked = ref_messages(&bench)
+        .into_iter()
+        .find(|message| message.starts_with("[questions] 54 q1\n"))
+        .expect("the questions commit");
+    assert!(asked.contains("\nDetails: `src/brake.c`, row TR-3.\n"), "{}", asked);
+    let run = wb(&bench.repo.path, &["answer", "54", "--show"], "");
+    let out = text_of(&run.stdout);
+    assert!(
+        out.contains("Decide: does the front brake hold the train, or both?"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("TR-3") && !out.contains("not in the form"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_255_the_planner_s_next_round_is_brought_the_ask_back_with_its_questions() {
+    if !sandbox("test_WB_ANSWER_255") {
+        return;
+    }
+    let bench = bench();
+    stamps_on_ref(
+        &bench.repo.path,
+        "54",
+        &["[stamp] planner round 1", "[questions] 54 q1\n\nq1: Which brake?\n"],
+    );
+    end_of_last_stamp(&bench.repo.path, "54");
+    ask_back(&bench, "which train is meant");
+    bench.session("cat .watchbill/issue/54.questions > {log}/questions\n");
+
+    ok(&bench.start(&["start", "planner", "54"]));
+
+    let questions = bench.left("questions");
+    assert!(
+        questions.starts_with("[questions] 54 q1\nq1: Which brake?\n"),
+        "{}",
+        questions
+    );
+    assert!(
+        questions.contains("\nq1?planner: which train is meant\n"),
+        "{}",
+        questions
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_255_the_next_round_of_another_role_is_brought_its_ask_back_and_no_other_role_is() {
+    if !sandbox("test_WB_ANSWER_255") {
+        return;
+    }
+    // The tester is started, after an ask-back to a question of its own and after one to a question of the coder.
+    for asker in ["tester", "coder"] {
+        let bench = bench();
+        stamps_on_ref(
+            &bench.repo.path,
+            "54",
+            &[
+                &format!("[stamp] {} round 1", asker),
+                &format!("[questions] 54.{} q1\n\nq1: Which brake?\n", asker),
+            ],
+        );
+        end_of_last_stamp(&bench.repo.path, "54");
+        ask_back(&bench, "which train is meant");
+        reading_session(&bench);
+
+        ok(&bench.start(&["start", "tester", "54"]));
+
+        let questions = bench.left("in-questions");
+        if asker == "tester" {
+            assert!(
+                questions.starts_with("[questions] 54.tester q1\nq1: Which brake?\n")
+                    && questions.contains("\nq1?tester: which train is meant\n"),
+                "{}",
+                questions
+            );
+        } else {
+            assert_eq!(questions, "", "{}", asker);
+        }
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_262_the_question_the_planner_s_next_round_asks_in_place_of_one_is_the_one_open() {
+    if !sandbox("test_WB_ANSWER_262") {
+        return;
+    }
+    let bench = bench();
+    planner_writes(&bench, &file_with_question(FIRST_ASKED));
+    ok(&bench.start(&["start", "planner", "54"]));
+    ask_back(&bench, "which train is meant");
+    planner_writes(&bench, &file_with_question(ASKED_AGAIN));
+    ok(&bench.start(&["start", "planner", "54"]));
+
+    let run = wb(&bench.repo.path, &["status", "54"], "");
+    assert!(
+        text_of(&run.stdout).contains("questions open: 54.q2\n"),
+        "{}",
+        text_of(&run.stdout)
+    );
+    let run = wb(&bench.repo.path, &["answer", "54", "--show"], "");
+    let out = text_of(&run.stdout);
+    assert!(
+        out.contains("\nq2 (1 of 1): Decide: must the train stand still on one brake?\n"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("does the front brake hold the train"), "{}", out);
 }
 
 // ---- WB-CMD-404, 407 and 409 (#733): one line before the session, and the proxy's one line after it ----

@@ -295,6 +295,7 @@ One line to a check: `ok`, `warning` or `fault`, the check's name, and what hold
 - **tools**: the program of each command of each pattern of `watchbill.yml` is on `PATH` (the first word of each command of a pipeline, outside quotes; a word that holds a variable or a substitution is passed over), one line each, naming the patterns that call it.
 - **organisation**: the organisation's file is there and reads.
   **default runner**: it names one (none is a warning, as `--runner` may name it), and the program of its `start` is on `PATH` and in what the sandbox holds.
+  Here and in the checks below, the program is read past `env` and its `NAME=value` words ([Confidentiality](plans.md#confidentiality)).
 - **binds**: each bind of the default runner is there, and none holds or lies in a login of the code host, as `wb start` refuses.
 - **hooks**: each hook of the runner's settings whose program the sandbox does not hold, as `wb start` says it (#160), with the checkout standing for the view.
 - **needs**: the pattern `needs` of `watchbill.yml`, run once, for `watchbill.yml` itself.
@@ -382,6 +383,7 @@ Nothing is committed. Commit the change alone, with nothing else in the commit; 
 - **What it writes.**
   The files of the installed revision over `.watchbill/revision/`, removing each file and folder there that the installed revision does not have, and its manifest as `.watchbill/revision.sha256`.
   In `watchbill.yml`, the lines `watchbill:` and `revision:`, set to the installed version and hash as `wb init` writes them, and each pattern that the installed `wb init` would write for this repository (from its `git_server` and `repository`, and for GitLab the host of `origin`) and that the file does not have.
+  `tests: [tests]` too, where the file has no `tests` and the commit checked out holds a folder `tests/` (#789): without it, `wb start --unattended` refuses the coder and the fixer.
   A line that is there is never written over: a pattern with another value stays as it is.
   `classed` and `build_files` are settings a person decides, and are never added.
 - **It says each write first:** each file it adds, changes or removes, and each line it sets or adds, in the order it writes them.
@@ -390,7 +392,7 @@ Nothing is committed. Commit the change alone, with nothing else in the commit; 
 - **What it writes over** is only the revision's own: the files under `.watchbill/revision/`, the manifest, and the two lines.
   It does so only when git holds everything under `.watchbill/` as committed, so git gives back every byte it wrote over.
   A write that fails part way puts back what it had written.
-- **Refused with 1, writing nothing:** a path under `.watchbill/` that is changed, staged, not tracked or ignored by git; an installed version older than the one the repository is pinned to; a version that is not numbers separated by dots; a link under `.watchbill/revision/`, or for `.watchbill`, the manifest or `watchbill.yml`, which is never followed; a `watchbill.yml` the loader refuses, or one whose two lines are not one line each.
+- **Refused with 1, writing nothing:** a path under `.watchbill/` that is changed, staged, not tracked or ignored by git; an installed version older than the one the repository is pinned to; a version that is not numbers separated by dots; a link under `.watchbill/revision/`, or for `.watchbill`, the manifest or `watchbill.yml`, which is never followed; a `watchbill.yml` the loader refuses, or one whose two lines are not one line each, or at whose end no line can be added, as one in flow form (`{…}`): the refusal names each line to add by hand.
   Versions compare as numbers: 0.10.0 is newer than 0.0.9.
 - **The fetch lines of the plans and of the notes.**
   Where the remote `origin` is there and has no fetch line `+refs/watchbill/plans/*:refs/watchbill/plans/*` (#365), or none `+refs/notes/watchbill*:refs/notes/watchbill*` (#237, a pattern, so that a fetch ends with 0 where `origin` holds no notes yet), it adds each that is missing in `.git/config`, said with the other writes, and leaves each that is there.
@@ -411,6 +413,17 @@ Nothing is committed. Commit the change alone, with nothing else in the commit; 
   Each kind is one line `warning:` on standard error, with how many, and one line `hint:` with what to do, and a last `hint:` names `wb upgrade -n -v`; with `-v` (`--verbose`) each file and ref is named with its own command, and the revisions are whole.
   None is moved or deleted: a plan's files are on its branch, which `wb upgrade` does not touch.
   It is said with `--dry-run` and with nothing to do as well.
+- **The role `unattended`** (#789).
+  Where no key of `.watchbill/signers` on the default branch holds it, or the branch has no such file, two lines say so at the end, the second with how to grant it:
+
+  ```
+  the role unattended is there, and no key of .watchbill/signers on origin/main holds it
+    (use "unattended" in the roles of a key of .watchbill/signers to grant it)
+  ```
+
+  Nothing is written for it: to grant it is a person's choice ([The signed acceptance](plans.md#the-signed-acceptance)).
+  It is said with `--dry-run` and with nothing to do as well, and does not change the exit status; `-q` leaves it out.
+  It is not said where the list cannot be read, or where the repository has no default branch, as there is then no list to look in.
 - **Nothing to do:** a repository at the installed revision, its files, its manifest, its two lines, its patterns and the fetch line, ends with 0 and writes nothing.
   That is so right after an upgrade too, before the commit.
   The same version with another hash is upgraded.

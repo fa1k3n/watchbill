@@ -88,7 +88,9 @@ pub(super) enum Says {
     Nothing,
     /// The sessions that run (#704).
     Running,
-    /// The next step (#557, #722).
+    /// That a session is done, and that the person exits it (#770).
+    DoneWaiting,
+    /// The next step (#557, #722), or the needs_person, where one is open, if no step is known.
     Next,
     /// The needs_person, where one is open (#368).
     NeedsPerson,
@@ -161,10 +163,11 @@ const fn agent(waits_for: fn(&Found) -> Option<Waits>, next: fn(&Found) -> Optio
 }
 
 /// The rules, in the order they are asked: the first that holds decides, and the last always holds. A rule may take it
-/// that none before it holds. The plan that is done comes first, then the two of a session that runs, which leave the
-/// plan in the flow. Then come those that put a plan under `Plans waiting for you`, together, and last the others that
-/// leave it in the flow.
-static RULES: [Rule; 18] = [
+/// that none before it holds. The plan that is done comes first. Then come the three of a session that runs: the one
+/// that is done puts the plan under `Plans waiting for you`, and the two others leave it in the flow, as the one of a
+/// question asked back after them does. Then come the others that put a plan under `Plans waiting for you`, together,
+/// and last those that leave it in the flow.
+static RULES: [Rule; 21] = [
     // The plan is done: nobody moves (#531).
     Rule {
         row: "WB-STATUS-151",
@@ -179,6 +182,21 @@ static RULES: [Rule; 18] = [
             hint: None,
         },
     },
+    // A session of the plan is done and quiet: the plan waits for the person to exit it. The move stays the agent's, whose
+    // session still runs, and the short forms have no letter for it (#770).
+    Rule {
+        row: "WB-STATUS-491",
+        holds: has_a_session_done,
+        gives: Outcome {
+            heading: Heading::Waiting,
+            whose: Some(Whose::Agent),
+            why: None,
+            waits_for: the_role_that_runs,
+            next: no_step,
+            says: Says::DoneWaiting,
+            hint: None,
+        },
+    },
     // A session of the plan runs where a person would move with none running: no person moves until it ends (#704).
     Rule {
         row: "WB-STATUS-369",
@@ -190,6 +208,26 @@ static RULES: [Rule; 18] = [
         row: "WB-STATUS-371",
         holds: runs,
         gives: agent(the_role_that_runs, no_step, Says::Nothing),
+    },
+    // A question that the person asked back waits for the role that asked it, before every other question open, a
+    // needs_person and an answer that waits for a role (#732).
+    Rule {
+        row: "WB-ANSWER-261",
+        holds: is_asked_back,
+        gives: agent(the_answered, step_of_the_answered, Says::Next),
+    },
+    // An answer waits for a person while a question is asked back: the person acts first, as `wb start` refuses every
+    // role until then (WB-BUILD-461), and so before the question that is open (#732).
+    Rule {
+        row: "WB-STATUS-441",
+        holds: is_a_persons_before_the_ask_back,
+        gives: person(
+            Why::Answer,
+            the_answered,
+            no_step,
+            Says::NeedsPerson,
+            Some(Hint::Answer),
+        ),
     },
     // A question is open (#284).
     Rule {
@@ -399,12 +437,28 @@ fn runs(found: &Found) -> bool {
     !found.running.is_empty()
 }
 
-/// Whether a session runs, and a rule that puts the plan under `Plans waiting for you` would hold without it.
+/// Whether any session that runs is done and waits for a person to exit it (#770).
+fn has_a_session_done(found: &Found) -> bool {
+    found.running.iter().any(crate::clean::Running::is_done)
+}
+
+/// Whether a session runs, and a rule that puts the plan under `Plans waiting for you` would hold without it. Where a
+/// question is asked back, an agent would move without it too: the session then holds back a needs_person alone (#732).
 fn holds_a_person_back(found: &Found) -> bool {
     runs(found)
+        && (found.person.is_some() || !is_asked_back(found))
         && RULES
             .iter()
             .any(|rule| rule.gives.heading == Heading::Waiting && (rule.holds)(found))
+}
+
+/// Whether a question is asked back (#732), and no answer waits for a person, whom the plan then waits for.
+fn is_asked_back(found: &Found) -> bool {
+    found.asked_back && !answer_is_a_persons(found)
+}
+
+fn is_a_persons_before_the_ask_back(found: &Found) -> bool {
+    found.asked_back && answer_is_a_persons(found)
 }
 
 fn has_a_question(found: &Found) -> bool {
@@ -540,7 +594,7 @@ fn nobody(_: &Found) -> Option<Waits> {
 
 /// The role of the newest session that runs, with no reason (#704).
 fn the_role_that_runs(found: &Found) -> Option<Waits> {
-    waits(&found.running.last()?.0, None, None)
+    waits(&found.running.last()?.role, None, None)
 }
 
 fn person_for_a_question(found: &Found) -> Option<Waits> {
@@ -555,7 +609,8 @@ fn person_to_accept(_: &Found) -> Option<Waits> {
     waits(PERSON, Some(Why::Accept), None)
 }
 
-/// The one that the answer names, a role or a person, with the question it answers.
+/// The one that the answer names, a role or a person, with the question it answers; or the role that a question is asked
+/// back to, with that question (#732).
 fn the_answered(found: &Found) -> Option<Waits> {
     let (role, name) = found.waits.as_ref()?;
     waits(role, Some(Why::Answer), Some(name))

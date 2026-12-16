@@ -1468,3 +1468,54 @@ fn test_WB_BUILD_390_a_file_with_questions_on_a_ref_not_as_wb_writes_it_is_refus
         );
     }
 }
+
+// ---- #732 (WB-ANSWER-262): wb accept does not wait for a question that another replaces ----
+
+/// The planner's question `q2`, asked again in place of `q1` after an ask-back, as its round writes it.
+const ASKED_AGAIN: &str = "Decide: does the front brake hold the train, or both?\nreplaces: q1\n\nWhy it comes up: you asked which train is meant. It is every one.\n\n1. (planner) The front brake.\n2. (planner) Both.\n\nSuggested: 1, because the job names it first.";
+
+#[test]
+fn test_WB_ANSWER_262_wb_accept_waits_for_the_new_question_alone_and_for_none_once_it_is_folded_in() {
+    let folder = set_up_answering();
+    let plan = brakes(&folder);
+    planner_round(&folder, &plan, 1, &["q1"], &["q1"], &[]);
+    let asked_back = wb(&folder.path, &["answer", &plan], "? which train is meant\n");
+    assert_eq!(code(&asked_back), Some(0), "{}", text(&asked_back.stderr));
+
+    // Asked back, the question is open still.
+    assert_eq!(accept_refused(&folder, &[&plan]), open_line(&plan, 1));
+
+    // Round 2 asks q2 in its place.
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 2"]);
+    let mut listed = String::from("questions:\n  - |\n");
+    for line in format!("{}.q2: {}", plan, ASKED_AGAIN).lines() {
+        listed.push_str(&if line.is_empty() {
+            "\n".to_string()
+        } else {
+            format!("    {}\n", line)
+        });
+    }
+    file_on_ref(
+        &folder.path,
+        &plan,
+        &BARE_ISSUE.replace("{issue}", &plan).replace("questions: []\n", &listed),
+    );
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &[&format!("[questions] {} q2\n\nq2: {}\n", plan, ASKED_AGAIN)],
+    );
+    assert_eq!(
+        accept_refused(&folder, &["-v", &plan]),
+        format!("{}{}", open_line(&plan, 1), names_lines(&plan, &["q2"]))
+    );
+
+    // Answered, and folded in by round 3: the plan is accepted, though q1 was never answered.
+    let answered = wb(&folder.path, &["answer", &plan], "1\n");
+    assert_eq!(code(&answered), Some(0), "{}", text(&answered.stderr));
+    assert_eq!(accept_refused(&folder, &[&plan]), unfolded_line(&plan));
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 3"]);
+    file_on_ref(&folder.path, &plan, &BARE_ISSUE.replace("{issue}", &plan));
+    let run = wb(&folder.path, &["accept", "--no-commit", &plan], "");
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+}

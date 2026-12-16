@@ -51,7 +51,11 @@ Not all of this is built yet: [where it stands](docs/goals.md#where-it-stands).
 1. It fits the team's workflow, not the other way round.
 2. Everyone can read exactly what the agents are told.
 3. The rules are enforced, not requested.
-4. People keep the decisions that are theirs.
+4. People keep the decisions that are theirs, and only those reach them.
+   A person decides what is built, accepts the reading of it before work starts, and merges the result.
+   An agent does none of these.
+   What a rule or the written record can settle never reaches a person.
+   What does reach one says what is decided, why it comes up, and what each choice means, in the person's words.
 5. Duties are separated.
 6. An agent sees only the code it needs.
 7. Code goes only where it is allowed to go.

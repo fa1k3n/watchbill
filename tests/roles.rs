@@ -2627,6 +2627,25 @@ fn test_WB_ROLE_342_a_question_with_an_ask_back_is_asked_again_in_the_next_round
 }
 
 #[test]
+fn test_WB_ROLE_342_the_line_replaces_is_asked_for_in_one_form_the_number_alone() {
+    // The text names a question in more than one form: `q1`, and `{plan}.tester.q1` in the first line of an answer.
+    for role in ROLES {
+        let text = prompt(role);
+        let point = text
+            .split('\n')
+            .find(|point| point.contains("`replaces: <question>`"))
+            .unwrap_or_else(|| panic!("{}: no point names the line `replaces:`", role));
+        assert!(
+            point.contains("by `q<n>` alone, as `replaces: q1`"),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(!point.contains("short name"), "{}: {}", role, point);
+    }
+}
+
+#[test]
 fn test_WB_ROLE_342_the_planner_keeps_no_question_it_has_replaced_in_the_plan_s_file() {
     // `wb accept` takes a file only where `questions` is empty: a question replaced and kept there would never go.
     let text = prompt("planner");

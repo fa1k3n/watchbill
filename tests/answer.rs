@@ -1539,6 +1539,31 @@ fn test_WB_ANSWER_251_a_decide_on_a_line_of_its_own_is_in_the_form_too() {
     assert!(!out.contains("build.rs") && !out.contains("not in the form"), "{}", out);
 }
 
+#[test]
+fn test_WB_ANSWER_251_the_options_of_a_question_that_has_them_below_its_details_alone_are_shown_and_taken() {
+    let folder = set_up();
+    let question = one_question(
+        "175",
+        "Decide: a month or a year?",
+        "Why it comes up: the issue does not say.\n\nDetails: `build.rs` holds it.\n\n3. a line of the code\n\n1. (planner) A month.\n2. (planner) A year.\n\nSuggested: 2, because a release is asked for long after.",
+    );
+    bodies(&folder.path, "175", &[&question]);
+    let out = shown(&folder.path, &["175", "--show"], "");
+    for part in ["  1. A month.\n", "  2. A year.\n", "  Suggested: 2, because"] {
+        assert!(out.contains(part), "{}: {}", part, out);
+    }
+    // What stands before the options is the details still.
+    assert!(
+        !out.contains("build.rs") && !out.contains("a line of the code"),
+        "{}",
+        out
+    );
+    let out = shown(&folder.path, &["175"], "d\n3\n\n");
+    assert!(out.contains("build.rs"), "{}", out);
+    assert!(out.contains("3 is not one of the choices of q1 (1, 2)."), "{}", out);
+    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1>planner\nq1: 2\n"]);
+}
+
 // ---- WB-ANSWER-252: `d` shows the details of the question in front ----
 
 #[test]
@@ -2162,6 +2187,74 @@ fn test_WB_ANSWER_262_a_line_replaces_closes_only_a_question_of_its_own_role_tha
             .collect();
         assert_eq!(headings, open, "{} {} replaces {}: {}", prefix, name, replaced, out);
     }
+}
+
+#[test]
+fn test_WB_ANSWER_262_the_line_replaces_reads_a_name_as_wb_answer_does_held_to_the_role_that_asks() {
+    const PLANNER: [&str; 2] = ["tester.q1", "q3"];
+    const TESTER: [&str; 2] = ["q1", "tester.q2"];
+    const NONE: [&str; 3] = ["q1", "tester.q1", "q3"];
+    const NONE_OF_TESTER: [&str; 3] = ["q1", "tester.q1", "tester.q2"];
+    for (prefix, name, replaced, open) in [
+        ("175", "q3", "planner.q1", &PLANNER[..]),
+        ("175", "q3", "175.q1", &PLANNER),
+        ("175", "q3", "`q1`", &PLANNER),
+        ("175", "q3", "`175.q1`.", &PLANNER),
+        ("175.tester", "q2", "tester.q1", &TESTER),
+        ("175.tester", "q2", "175.tester.q1", &TESTER),
+        ("175.tester", "q2", "`tester.q1`", &TESTER),
+        // Another role's or another plan's, whatever form it has.
+        ("175", "q3", "175.tester.q1", &NONE),
+        ("175", "q3", "coder.q1", &NONE),
+        ("175", "q3", "176.q1", &NONE),
+        ("175.tester", "q2", "planner.q1", &NONE_OF_TESTER),
+        ("175.tester", "q2", "175.q1", &NONE_OF_TESTER),
+        ("175.tester", "q2", "176.tester.q1", &NONE_OF_TESTER),
+        // One name and nothing else: a line of two, or of a name and words, closes none.
+        ("175", "q3", "q1, q2", &NONE),
+        ("175", "q3", "q1 q2", &NONE),
+        ("175", "q3", "q1 (who builds it)", &NONE),
+        ("175", "q3", "", &NONE),
+    ] {
+        let folder = formed();
+        shown(&folder.path, &["175"], "? who may review it\n2\n? what is slow\n");
+        stamps_on_ref(&folder.path, "175", &[&asked_again(prefix, name, replaced)]);
+        let out = shown(&folder.path, &["175", "--show"], "");
+        let headings: Vec<&str> = out
+            .lines()
+            .filter(|line| line.contains(&format!(" of {}): ", open.len())))
+            .filter_map(|line| line.split(' ').next())
+            .collect();
+        assert_eq!(headings, open, "{} {} replaces {}: {}", prefix, name, replaced, out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_262_amend_of_a_question_that_another_replaces_does_not_say_that_it_is_open() {
+    let folder = formed_planner();
+    shown(&folder.path, &["175"], "? who may review it\n2\n");
+    // Asked back, it is open still, and the refusal says so.
+    let run = answer(&folder.path, &["175", "--amend", "q1", "1"], "");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("175.q1 is open"), "{}", text(&run.stderr));
+    stamps_on_ref(
+        &folder.path,
+        "175",
+        &["[stamp] planner round 2", &asked_again("175", "q3", "q1")],
+    );
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/175"]);
+
+    let run = answer(&folder.path, &["175", "--amend", "q1", "1"], "");
+
+    let said = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", said);
+    assert!(!said.contains("is open"), "{}", said);
+    assert!(
+        said.contains("the question 175.q1 was replaced by a later question, and has no answer to amend"),
+        "{}",
+        said
+    );
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/175"]), tip);
 }
 
 #[test]

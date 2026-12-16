@@ -523,7 +523,8 @@ fn runner<'a>(report: &mut Report, organisation: &'a Result<Organisation, String
 /// refused on the runner. A runner with none is not a fault, for a person may start its sessions at a terminal. Where
 /// the default runner's `unattended` names another program than its `start`, that program is looked at as that of
 /// `start` is: by its path or on `PATH`, and inside what the sandbox holds. The program is read past `env` and its
-/// variables (`confidentiality::program_in`, #666), as everywhere here.
+/// variables (`confidentiality::program_in`, #666), as everywhere here. An `env` named by its path is looked at too,
+/// but where `start` names the same.
 fn unattended(
     report: &mut Report,
     host: &Host,
@@ -540,24 +541,40 @@ fn unattended(
                 let program = confidentiality::program_in(words, words);
                 let started = runner.start.as_ref().map(|start| confidentiality::program_in(start, start));
                 let is_default = default.is_some_and(|default| default.name == runner.name);
-                if is_default && started != Some(program) {
-                    match program_of(program, binds, host) {
-                        Ok(found) => report.ok(
+                let env = confidentiality::env_by_path(words, words)
+                    .filter(|env| runner.start.as_ref().and_then(|start| start.first()).map(String::as_str) != Some(*env));
+                let others: Vec<&str> = env
+                    .into_iter()
+                    .chain((started != Some(program)).then_some(program))
+                    .collect();
+                if is_default && !others.is_empty() {
+                    let mut found = String::new();
+                    let mut wrong = Vec::new();
+                    for other in others {
+                        match program_of(other, binds, host) {
+                            Ok(at) if other == program => found = at,
+                            Ok(_) => {}
+                            Err(why) => wrong.push(why),
+                        }
+                    }
+                    if wrong.is_empty() {
+                        report.ok(
                             "unattended",
                             &format!(
                                 "the runner {} starts a session with no person present with {}{}",
                                 runner.name, program, found
                             ),
-                        ),
-                        Err(why) => report.say_shown(
+                        )
+                    } else {
+                        report.say_shown(
                             Kind::Fault,
                             "unattended",
                             &format!(
                                 "{}: {}. Install it, or change `unattended` in the organisation's file",
                                 issue::shown(&runner.name),
-                                why
+                                wrong.join("; ")
                             ),
-                        ),
+                        )
                     }
                 } else {
                     report.ok(
@@ -634,7 +651,23 @@ fn binds(report: &mut Report, host: &Host, runner: Option<&Runner>) -> Vec<(Path
         ),
         Some(start) => {
             let program = confidentiality::program_in(start, start);
-            if let Some(why) = crate::outside_the_sandbox(program, &resolved) {
+            // An `env` named by its path is the first program that is run (#666). Where it is wrong the runner starts
+            // nothing, so no ok line is said of the program after it.
+            let env = confidentiality::env_by_path(start, start).and_then(|env| program_of(env, &resolved, host).err());
+            if let Some(why) = &env {
+                report.say_shown(
+                    Kind::Fault,
+                    "default runner",
+                    &format!(
+                        "{}: {}. Install it, or change `start` in the organisation's file",
+                        issue::shown(&runner.name),
+                        why
+                    ),
+                );
+            }
+            if env.is_some() && program_of(program, &resolved, host).is_ok() {
+                // Said above.
+            } else if let Some(why) = crate::outside_the_sandbox(program, &resolved) {
                 report.say_shown(
                     Kind::Fault,
                     "default runner",

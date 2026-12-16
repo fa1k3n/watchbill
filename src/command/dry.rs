@@ -397,7 +397,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
     }
     // 4. The runner's `start`, filled.
     let mut sandbox_binds: Option<Vec<(std::path::PathBuf, bool)>> = None;
-    let mut program: Option<String> = None;
+    let mut programs: Vec<String> = Vec::new();
     let mut binds_of: Option<Vec<confidentiality::Bind>> = None;
     let mut has_reach = false;
     // The resources the session would take (#388), each named after the runner.
@@ -478,18 +478,23 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
                                 filled[index].len()
                             ));
                         }
-                        // Past `env` and its variables, as `wb start` takes it (#666).
-                        let named = confidentiality::program_in(start, &filled);
-                        if named.starts_with('/') && !Path::new(named).is_file() {
-                            report.limit("program", format!(
-                                "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
-                                named.escape_debug(),
-                                key,
-                                runner,
-                                organisation.display()
-                            ));
+                        // Past `env` and its variables, and an `env` named by its path, as `wb start` takes them (#666).
+                        programs = confidentiality::env_by_path(start, &filled)
+                            .into_iter()
+                            .chain([confidentiality::program_in(start, &filled)])
+                            .map(str::to_string)
+                            .collect();
+                        for named in &programs {
+                            if named.starts_with('/') && !Path::new(named).is_file() {
+                                report.limit("program", format!(
+                                    "the runner's program {} is not there, so no session can be started with it. Install it, or change `{}` of the runner '{}' in the organisation's file {}",
+                                    named.escape_debug(),
+                                    key,
+                                    runner,
+                                    organisation.display()
+                                ));
+                            }
                         }
-                        program = Some(named.to_string());
                     }
                 }
                 binds_of = Some(chosen.binds.clone());
@@ -582,8 +587,8 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             }
         }
     }
-    if let (Some(program), Some(binds)) = (&program, &sandbox_binds) {
-        if let Some(why) = outside_the_sandbox(program, binds) {
+    if let Some(binds) = &sandbox_binds {
+        for why in programs.iter().filter_map(|named| outside_the_sandbox(named, binds)) {
             report.limit(
                 "program",
                 format!(

@@ -109,6 +109,15 @@ pub fn program_in<'a>(written: &[String], run: &'a [String]) -> &'a str {
     run.get(at).map(String::as_str).unwrap_or_default()
 }
 
+/// The first word of the same lists, where it is a path and another word than the program: `env` named by its path. It
+/// is the first program that is run, so its path is looked at as the program's is, and before it.
+pub fn env_by_path<'a>(written: &[String], run: &'a [String]) -> Option<&'a str> {
+    let program = program_in(written, run);
+    run.first()
+        .map(String::as_str)
+        .filter(|first| first.contains('/') && *first != program)
+}
+
 /// A path a runner needs for itself, put in the view at the same path (#126): read-only unless it is marked
 /// writable. It starts with `/`, or with `~/` for the home folder of the person who runs `wb`.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -534,7 +534,8 @@ classed: [src/brake, firmware/safety.c]
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
-`env` sets two variables before it: in a view the install of Claude Code is read-only and only `reach` is reached, so its updater and its other traffic only fail, and the variables turn them off.
+`env` sets two variables before it: in a view the install of Claude Code is read-only and only `reach` is reached, so its updater and its telemetry only fail, and the variables turn those two off.
+Other connections may still be refused and named at the end of the session, such as those to `mcp-proxy.anthropic.com`.
 `wb` reads past `env` and its `NAME=value` words to the program, `claude` ([Confidentiality](plans.md#confidentiality)).
 For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end.
 With no person present, the runner's own prompts would refuse every tool.

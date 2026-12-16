@@ -1,0 +1,20 @@
+Found 2026-12-14 on plan person-wait, on the build server, with wb 0.14.1.
+
+The tester and the coder of the plan ran in views that held only the paths of their lists (`reads` and `changes` of the plan's file). Neither could build the crate: the coder ended with `needs a person`, "the coder's view held only the files of the plan, so the crate does not compile there and no check ran", and its code failed 5 tests that it never ran (a regression among them). The tester's round said "No test was run: the checkout holds no Cargo.toml". So in this repository every tester and coder round works blind, and a person runs the tests after each.
+
+Two causes, both in what is written:
+
+- `docs/revision.md` (point 6, the lists checked at acceptance, #125) says each list holds every file its files need to build, and `wb accept` checks it only where `watchbill.yml` has `needs`. This repository has no `needs`, so nothing was checked, and the planner's lists hold a part of `src/`. In a crate of one Rust package, every file of `src/` is needed to build any of it.
+- `build_files` of `watchbill.yml` (`Cargo.toml`, `build.rs`, …) are not the change's, rightly, but neither are they in the view to read, so even a complete list does not build.
+
+## What should happen
+
+- The files of `build_files` are in the view of every role that builds (the tester, the coder, the fixer), read-only, always.
+- `wb accept` refuses a plan's file whose tester's or coder's lists cannot build, where it can know it, and says plainly where it cannot: "nothing checks that these lists build: add `needs` to watchbill.yml". Today it says so in a line a person does not read (#824).
+- This repository gets its `needs` (for one Rust package, the whole of `src/` and `tests/common/`), so its plans are checked, and the planner's lists hold what builds.
+- `wb status <plan>` says, for a round that ran no test, that it ran none (from its end), so a person sees it before the next role starts.
+
+## Done when
+
+- A coder round on a plan of this repository runs `cargo test` in its view, and its end records what ran.
+

@@ -311,6 +311,10 @@ fn new_file(path: &Path, text: &str) -> std::io::Result<()> {
     file.write_all(text.as_bytes())
 }
 
+/// The file of a start's folder that names the questions commit left to be pushed by hand (#751): while it can still be
+/// pushed, a take-back writes no end over it (`stamps::push_by_hand`).
+pub const QUESTIONS_BY_HAND: &str = "questions_by_hand";
+
 /// Appends to the file `back` of the folder of a start what a take-back did (#223): the old lines, then `text`. The
 /// file is written anew beside it and moved onto it, as `outcome` is; where there is none, `text` is the file.
 pub fn append_back(folder: &Path, text: &str) -> std::io::Result<()> {

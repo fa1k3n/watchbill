@@ -4119,6 +4119,41 @@ fn test_WB_STATUS_205_a_plan_whose_rounds_ended_in_each_of_the_five_ways_is_the_
     golden_status(&folder, "session_ends", &[]);
 }
 
+/// A plan that is done, whose one round, the coder's, was cut off and its work brought in by a take-back (#751).
+fn done_after_brought(folder: &Path) {
+    rounds_ended(folder, "9", "coder", &[Some("brought")]);
+    branch(folder, "9", true);
+    commit_on(folder, "plan-9-work", "work.txt");
+    git(folder, &["merge", "-q", "--no-edit", "plan-9-work"]);
+}
+
+#[test]
+fn test_WB_STATUS_443_a_round_whose_work_was_brought_in_says_brought_in_format_1() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    rounds_ended(&folder.path, "3", "tester", &[Some("interrupted"), Some("brought")]);
+    branch(&folder.path, "3", true);
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, "3");
+    assert_eq!(line.at("format").as_u64(), Some(1), "{}", out);
+    let ends: Vec<Option<&str>> = line
+        .at("rounds")
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|round| round.get("end").and_then(Json::as_str))
+        .collect();
+    assert_eq!(ends, [Some("interrupted"), Some("brought")], "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_443_a_plan_with_a_round_brought_in_is_the_file_brought() {
+    let folder = set_up_on_main();
+    done_after_brought(&folder.path);
+    golden_status_of(&folder, "9", "brought");
+}
+
 // ---- #531: the example files of a plan that is done, and of an open plan with no next role ----
 //
 // WB-STATUS-151: the file `done.json`. WB-STATUS-152: the file `no_next_role.json`. Neither line is in the list: a plan
@@ -6521,6 +6556,10 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
             git(&path, &["merge", "-q", "--no-edit", "plan-9-work"]);
             (vec!["9"], vec!["9"])
         }
+        "brought" => {
+            done_after_brought(&path);
+            (vec!["9"], vec!["9"])
+        }
         "no_next_role" => {
             open(&path, &["10"]);
             comments(&path, "10", &[]);
@@ -6570,7 +6609,8 @@ q2: Which unit?
 ";
 
 /// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
-const GOLDEN_PLANS: [&str; 17] = [
+const GOLDEN_PLANS: [&str; 18] = [
+    "brought",
     "answer_amended",
     "named",
     "named_by_its_job",
@@ -8485,6 +8525,65 @@ fn test_WB_ANSWER_261_a_plan_of_wb_plan_whose_file_is_not_accepted_waits_for_the
     );
     typed_at_answer(&folder.path, &plan, "? which train\n");
     waits_to_answer(&folder.path, &plan, "planner", &format!("{}.q1", plan));
+}
+
+#[test]
+fn test_WB_ANSWER_261_the_ask_back_comes_before_a_needs_person_and_after_a_session_that_runs() {
+    // The fixer's round cannot start, as no reviewer's round counts: the line says the needs_person in its place.
+    for (role, name, typed, last) in [
+        (
+            "planner",
+            "54.q1",
+            "? which train\n",
+            "next: planner round 2 (wb start planner 54)",
+        ),
+        (
+            "fixer",
+            "54.fixer.q2",
+            "1\n? which train\n",
+            "needs a person (fixer round 1: wb status 54)",
+        ),
+    ] {
+        let folder = asked_by(role);
+        typed_at_answer(&folder.path, "54", typed);
+        let state = common::folder();
+
+        // With no needs_person, the move is an agent's: a session that runs leaves the line as it is (WB-STATUS-369).
+        {
+            let _running = running_session(&state.path, role, "54", 2);
+            let out = status_with_state(&folder.path, &state.path, &[]);
+            let (heading, line) = heading_and_line(&out, "54");
+            assert_eq!(heading, "Plans in the flow:", "{}", out);
+            assert!(!line.contains("running:") && !line.contains("next:"), "{}", out);
+            let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+            assert_eq!(
+                waits(plan_line(&json::lines(&json), "54")),
+                (Some(role), None),
+                "{}",
+                json
+            );
+        }
+
+        let who = if role == "planner" {
+            "54".to_string()
+        } else {
+            format!("54.{}", role)
+        };
+        let reason = format!("[needs_person] {}\n\nThe brake is not there.\n", who);
+        stamps_on_ref(&folder.path, "54", &[&reason]);
+        waits_to_answer(&folder.path, "54", role, name);
+        let (out, _) = stdout(&folder.path, &["status"]);
+        let (heading, line) = heading_and_line(&out, "54");
+        assert_eq!(heading, "Plans in the flow:", "{}", out);
+        assert!(line.ends_with(last), "{}", out);
+
+        // The session that runs is said where it holds the needs_person back.
+        let state = common::folder();
+        let _running = running_session(&state.path, role, "54", 2);
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        let (_, line) = heading_and_line(&out, "54");
+        assert!(line.ends_with(&format!("running: {} round 2", role)), "{}", out);
+    }
 }
 
 #[test]

@@ -1,15 +1,16 @@
 //! `wb status --format json` (#378), format 1: one JSON object to a line. It gathers what the long form does, from the
-//! same `Found` of each plan, and writes it with `crate::json`; there is no second way of finding a fact. The strings
-//! are the values as they are, never as the long form escapes them: JSON escapes every character itself. No word of a
-//! session is in a line (the owner, 2026-11-30): a needs_person is the role and the round of the session that asked, and
-//! a reason is a fixed word; `wb status <plan>` gives the words.
+//! same facts and the same situation of each plan (`Plan`, #843), and writes it with `crate::json`; there is no second
+//! way of finding a fact. The strings are the values as they are, never as the long form escapes them: JSON escapes
+//! every character itself. No word of a session is in a line (the owner, 2026-11-30): a needs_person is the role and the
+//! round of the session that asked, and a reason is a fixed word; `wb status <plan>` gives the words.
 //!
 //! The first line is the repository. Then each plan, in the order of the long form (the plans that wait for a person,
 //! then those in the flow, then those done), then the plans that could not be read, then the refs that are not read,
 //! each as a line of its kind. Since #655 there is no job in no plan, and no line of kind `job`. No colour, no hint: the form is plumbing, and a later `wb` only
 //! adds fields.
 
-use super::Found;
+use super::situation::{Waits, Whose, Why};
+use super::Plan;
 use crate::json::Value;
 use std::path::Path;
 
@@ -43,8 +44,8 @@ pub(super) fn repository_line(gathered: &Gathered) -> String {
 
 /// The line of one plan that was read, ending in a line feed. `status` writes the plans by heading, in the order of
 /// the long form, then by stage and number, each as soon as every plan before it is read (#570).
-pub(super) fn plan_line(gathered: &Gathered, found: &Found) -> String {
-    plan(gathered, found).line()
+pub(super) fn plan_line(gathered: &Gathered, plan: &Plan) -> String {
+    plan_of(gathered, plan).line()
 }
 
 /// The lines after the plans, each ending in a line feed: the plans that could not be read, and the refs that are not
@@ -58,17 +59,6 @@ pub(super) fn tail(gathered: &Gathered) -> String {
         text.push_str(&ref_line(full, why).line());
     }
     text
-}
-
-/// The heading of the long form that a plan is under.
-pub(super) fn heading_of(found: &Found) -> &'static str {
-    if found.closed.is_some() {
-        super::DONE
-    } else if found.person_move().is_some() {
-        super::WAITING
-    } else {
-        super::FLOW
-    }
 }
 
 fn text(text: &str) -> Value {
@@ -152,9 +142,9 @@ fn watch(root: &str, state: Option<&Path>) -> Vec<String> {
 }
 
 /// One line of a plan that was read.
-fn plan(gathered: &Gathered, found: &Found) -> Value {
+fn plan_of(gathered: &Gathered, plan: &Plan) -> Value {
+    let (found, situation) = (&plan.found, &plan.situation);
     let (root, number_of) = (gathered.root, found.number.as_str());
-    let person = found.person_move();
     // Where no state folder is known, nothing of the sessions is: null, not an empty list.
     let (running, kept) = match gathered.state {
         Some(state) => (running_of(root, state, number_of), kept_of(root, state, number_of)),
@@ -168,19 +158,9 @@ fn plan(gathered: &Gathered, found: &Found) -> Value {
         ("name", Value::text_or_null(found.name.as_deref())),
         ("branch", Value::text_or_null(found.branch.as_deref())),
         ("stage", Value::text_or_null(found.stage().map(|stage| stage.0))),
-        (
-            "move",
-            // The same word as `waits_for` names: a person moves where it names the person.
-            match (&found.closed, person, found.next) {
-                (Some(_), _, _) => Value::Null,
-                // A session of the plan runs: its role moves, never a person (#704).
-                (None, _, _) if !found.running.is_empty() => text("agent"),
-                (None, Some(_), _) | (None, None, Some(super::PERSON)) => text("person"),
-                (None, None, _) => text("agent"),
-            },
-        ),
-        ("person_move", Value::text_or_null(person.map(person_word))),
-        ("waits_for", waits_for(found)),
+        ("move", Value::text_or_null(situation.whose.map(whose_word))),
+        ("person_move", Value::text_or_null(situation.why.and_then(person_word))),
+        ("waits_for", waits_for(situation.waits_for.as_ref())),
         ("changes", Value::texts(&found.changes)),
         ("questions", Value::texts(&found.questions)),
         ("answered", Value::texts(&found.answered)),
@@ -295,66 +275,52 @@ fn kept_of(root: &str, state: &Path, number_of: &str) -> Value {
     )
 }
 
-/// The word for why a person must move, where the short form has a letter (#284).
-fn person_word(letter: char) -> &'static str {
-    match letter {
-        'Q' => "question",
-        'N' => "needs_person",
-        'W' => "waits",
-        'P' => "accept",
-        _ => "look",
+/// The word for whose move it is.
+fn whose_word(whose: Whose) -> &'static str {
+    match whose {
+        Whose::Person => "person",
+        Whose::Agent => "agent",
     }
 }
 
-/// Who the plan waits for: `person` with a fixed word for why (`question`, `needs_person`, `answer`, `accept`, `look`)
-/// and, where one names it, the question or the answer; a needs_person with no question open is a person's (#722); or
-/// the role that an answer waits for, with the word `answer` and its name; or the role whose step follows the stage (`Found::next`, from the rule table), with no reason; or `person`
-/// with the reason `rounds` after the fix of the last round of review. Null where the plan is done or no role follows.
-/// It agrees with `move`, but for the planner's next round after a needs_person: a person starts it (`move` is
-/// `person`, `person_move` `look`), and it names the planner, whose round it is (#557); and for a plan of `wb plan`
-/// with no file or a stale one, where the plan's own state gives the `look`: it names the planner, with the reason
-/// `look` (#810). While a session of the plan runs, it names that session's role, with no reason and no name (#704);
-/// no other word of a session is here.
-fn waits_for(found: &Found) -> Value {
-    let of = |role: &str, reason: Option<&str>, name: Option<&str>| {
+/// The word for why a person must move, where the short form has a letter (#284).
+fn person_word(why: Why) -> Option<&'static str> {
+    match why {
+        Why::Question => Some("question"),
+        Why::NeedsPerson => Some("needs_person"),
+        Why::Answer => Some("waits"),
+        Why::Accept => Some("accept"),
+        Why::Look => Some("look"),
+        Why::Rounds => None,
+    }
+}
+
+/// The word for why the plan waits for the one it waits for.
+fn reason_word(why: Why) -> &'static str {
+    match why {
+        Why::Question => "question",
+        Why::NeedsPerson => "needs_person",
+        Why::Answer => "answer",
+        Why::Accept => "accept",
+        Why::Look => "look",
+        Why::Rounds => "rounds",
+    }
+}
+
+/// Who the plan waits for: `person` or a role, with a fixed word for why, where there is one, and the question or the
+/// answer that says so, where one names it. Null where the plan is done or no role follows. Which it is, is decided by
+/// the rules of `situation.rs`; no word of a session is here.
+/// It agrees with `move`, but for three cases where `move` is `person` and a role is named, whose round it is: the
+/// planner's next round after a needs_person, which a person starts (`person_move` `look`, #557); a plan of `wb plan` with
+/// no file or a stale one (the reason `look`, #810); and an answer that names a role after the last round of review.
+fn waits_for(waits: Option<&Waits>) -> Value {
+    waits.map_or(Value::Null, |waits| {
         Value::object(vec![
-            ("role", text(role)),
-            ("reason", Value::text_or_null(reason)),
-            ("name", Value::text_or_null(name)),
+            ("role", text(&waits.role)),
+            ("reason", Value::text_or_null(waits.why.map(reason_word))),
+            ("name", Value::text_or_null(waits.name.as_deref())),
         ])
-    };
-    if found.closed.is_some() {
-        return Value::Null;
-    }
-    // A session of the plan runs: the plan waits for its role, the newest that runs, with no reason (#704).
-    if let Some((role, _)) = found.running.last() {
-        return of(role, None, None);
-    }
-    // The planner's next round, which a person starts (#557).
-    if let (Some('L'), Some((role @ "planner", _))) = (found.person_move(), found.next_round()) {
-        return of(role, Some("needs_person"), None);
-    }
-    // A plan of `wb plan` with no file or a stale one: a person runs the planner, whose round it is (#810).
-    if found.planner_to_look() {
-        return of("planner", Some("look"), None);
-    }
-    match found.person_move() {
-        Some('Q') => of("person", Some("question"), found.questions.first().map(String::as_str)),
-        Some('N') => of("person", Some("needs_person"), None),
-        Some('W') => of(
-            "person",
-            Some("answer"),
-            found.waits.as_ref().map(|(_, name)| name.as_str()),
-        ),
-        Some('P') => of("person", Some("accept"), None),
-        Some(_) => of("person", Some("look"), None),
-        None => match (&found.waits, found.next) {
-            (Some((role, name)), _) => of(role, Some("answer"), Some(name)),
-            (None, Some(super::PERSON)) => of(super::PERSON, Some("rounds"), None),
-            (None, Some(role)) => of(role, None, None),
-            (None, None) => Value::Null,
-        },
-    }
+    })
 }
 
 /// One round that counts: its role and number, the model and the time its stamp holds, and from its signed end how long

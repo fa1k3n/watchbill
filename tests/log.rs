@@ -1089,6 +1089,15 @@ fn test_WB_STATUS_181_log_says_how_each_session_ended_from_the_record_of_its_end
 }
 
 #[test]
+fn test_WB_STATUS_442_log_says_brought_of_a_round_whose_work_a_take_back_brought_in() {
+    let folder = set_up();
+    let stamp = session_ended(&folder.path, "tester", 1, "2026-12-14T10:00:00Z", Some("brought"));
+    let (out, err, status) = log(&folder.path, &["12"]);
+    assert_eq!(status, Some(0), "{}", err);
+    assert!(ended_says(&out, &stamp, "brought"), "{}", out);
+}
+
+#[test]
 fn test_WB_BUILD_217_an_end_whose_line_is_not_end_colon_space_and_one_word_is_unknown() {
     // The review of #635 (note 3): the line is read as `wb start` writes it, `end: <word>`, and nothing looser.
     let folder = set_up();

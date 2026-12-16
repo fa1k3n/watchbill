@@ -400,7 +400,10 @@ pub const USAGE: &str = "usage:
             and the plan alone, starts and posts nothing: it says what it will
             take, then takes back the commits of the newest view of that role
             and plan that was kept, through the checks of the end of a
-            session; 0 when all of it is taken and the view removed, 1 when
+            session, and writes the end of the round on the plan's ref where
+            it has none, end: brought, or end: interrupted where the session
+            was cut off and left nothing to take; 0 when all of it is taken,
+            the view removed and the end recorded, 1 when
             anything is refused or left. -n (--dry-run), given with the
             role and its plan or change, says every reason the start is
             refused, one to a line, and writes nothing: each check is made in
@@ -661,7 +664,9 @@ pub const USAGE: &str = "usage:
             end of a session does: the commits onto the branch of its stamp,
             then it says the command that pushes the branch and, after the
             coder, the command that opens the change as a draft and the
-            description its start kept, and runs neither. A view whose work all
+            description its start kept, and runs neither. Where the round of
+            the view has no end on the plan's ref, it writes it there, end:
+            brought, and pushes it. A view whose work all
             came back goes. It removes the views with nothing left in them, and
             those of a plan that is done whose commits are all in the default
             branch, and keeps the others. Then it removes the start folder of
@@ -669,8 +674,8 @@ pub const USAGE: &str = "usage:
             or its view is kept. It says first, on standard output, one to a
             line, Bringing in <folder>: <what it holds>, Removing <folder> or
             Keeping <folder>: <why>, and Brought in <k> commits from <folder>
-            onto <branch> after a bring-in. --dry-run (-n) says Would bring in
-            and Would remove, and changes nothing. <view>, the name of the
+            onto <branch> after a bring-in. --dry-run (-n) says Would bring in,
+            Would write the end of and Would remove, and changes nothing. <view>, the name of the
             folder of a view or its whole path, as wb clean -n prints it,
             removes that view although work is left in it, and says first each
             commit (20 at most) and each path (20 at most) it loses. Naming a

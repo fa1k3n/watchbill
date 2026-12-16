@@ -8,13 +8,6 @@ model {
 
   extend wb {
 
-    personsWords = component 'Questions in the words of a person' {
-      description 'A question of a round in its form (#732): Decide, Why it comes up, the options with what each means, and Details; wb answer shows the first three, the details with d or --details, and records an ask-back, ? and words, as a line q2?planner in the signed answers commit, the question left open and the plan waiting for the role that asked; a question asked again names the one it replaces, which then counts as closed; a question not in the form is recorded and shown whole'
-      metadata {
-        issues ['#732']
-      }
-    }
-
     signingSetUp = component 'Setting up signing' {
       description 'wb init and wb doctor find a key missing for signing and print the steps as hints (#783); the hints name wb config signingkey, never a line of git config; wb init --signing-key <file.pub> sets the key through wb config, also in a repository set up before, and adds the key at the end of .watchbill/signers with user.email and the roles of --role, none given refused. wb makes no key and writes nothing in ~/.ssh'
       metadata {
@@ -32,11 +25,6 @@ model {
   }
 
   // The uses of the fit, each inside the extend of the component it starts from (the owner, 2026-12-05, D25).
-
-  extend wb.personsWords {
-    -> wb.work 'reads the questions of the ref of the plan and writes the ask-back with the answers through'
-    -> wb.records 'signs the ask-back with'
-  }
 
   extend wb.signingSetUp {
     -> wb.setup 'is run by wb init and wb doctor, in'

@@ -34,8 +34,9 @@ model {
     }
 
     work = component 'Jobs and plans' {
-      description 'The jobs taken in, the plans made of them, their questions, answers, findings and acceptance'
+      description 'The jobs taken in, the plans made of them, their questions, answers, findings and acceptance. A question is in the words of a person (#732): Decide, Why it comes up, the choices, Suggested and, last, Details, which wb answer shows with d or --details; one in another form is shown whole, and it is said. ? and words at the prompt ask back: recorded as q2?<role>: <words> in the signed answers commit, the question left open and the plan waiting for the role that asked; a question asked again with the line replaces: q2 closes q2 only where it is of the same role and was asked back'
       metadata {
+        issues ['#732']
         paths ['src/plan.rs', 'src/plan/take.rs', 'src/issue.rs', 'src/answer.rs', 'src/findings.rs', 'src/confidentiality.rs', 'src/command/sources.rs', 'src/command/plan.rs', 'src/command/accept.rs', 'src/command/answer.rs', 'src/command/list.rs', 'src/command/level.rs']
       }
     }

@@ -38,6 +38,13 @@ jobs:
             prepare: dnf install -y dnf-plugins-core && dnf config-manager --set-enabled crb && dnf install -y epel-release && dnf install -y git-core tar gzip findutils
     container:
       image: ${{ matrix.image }}
+      # The tests run sessions in bubblewrap, which makes a user namespace: Docker's default seccomp and AppArmor refuse
+      # it in a container, so the container is privileged, as in stories.yml (the owner, 2026-12-09, gap 13 of #721).
+      # --init: the tests leave orphans, and nothing else here reaps them (#828).
+      options: --privileged --init
+    env:
+      # A sandbox that cannot be made is a failure, not a test left out (#828).
+      WB_TEST_REQUIRE_SANDBOX: 1
     steps:
       - name: Tools that the checkout and the build need
         run: ${{ matrix.prepare }}
@@ -47,8 +54,8 @@ jobs:
           persist-credentials: false
       - name: The container runs as root, so git is told the folder is safe
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: The needs of the build, as the top of packaging/rpm.sh lists them
-        run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel
+      - name: The needs of the build, as the top of packaging/rpm.sh lists them, and bubblewrap, which the tests run sessions in
+        run: dnf install -y --setopt=tsflags= rpm-build git-core cargo rust cargo-rpm-macros rust-yaml-rust2-devel rust-sha2-devel rust-lexopt-devel bubblewrap
       - name: The organisation's file that the tests read (#545), as a machine of the organisation has it
         run: install -D -m 0644 tests/machine/organisation.yml /etc/watchbill/organisation.yml
       - name: Build the RPMs

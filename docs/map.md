@@ -44,8 +44,8 @@ The functions named are the main ones, not all.
 - `src/layout.rs`: the command layout: the groups, the commands, and those not built yet.
   Functions: `is_command`, `planned`, `help`, `help_of`.
   Areas: CMD. Tests: `tests/layout.rs`, `tests/completion.rs`, `tests/manpages.rs`.
-- `src/refusal.rs`: each refusal is a limit or a guard, and says which; also the quiet flag.
-  Functions: `limit`, `guard`, `say`, `inform`, `set_quiet`, `quiet`.
+- `src/refusal.rs`: each refusal is a limit or a guard, and says which; also the quiet flag, the detail that is said only with `-v`, the colour of a refusal and of a hint, and the plan's name in a refusal of `wb accept` (#733).
+  Functions: `limit`, `guard`, `say`, `hint`, `inform`, `detail`, `set_quiet`, `quiet`, `set_terse`, `terse`, `name_plan`.
   Areas: CMD. Tests: `tests/refusals.rs`.
 - `src/command/mod.rs`: the commands of `wb`, one module to an area.
 - `src/command/shared.rs`: what every command uses: the plan a prefix names, the home folder, the roles, and the words of a refusal.
@@ -93,7 +93,7 @@ The functions named are the main ones, not all.
 - `src/compare.rs`: `wb compare`: what changed between the installed revision and the one a repository is pinned to; no revision is read from git history (#658).
   Functions: `compare`.
   Areas: REV. Tests: `tests/compare.rs`.
-- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404), and says first what it will write.
+- `src/upgrade.rs`: `wb upgrade`: pins a repository to the installed revision, adds `.watchbill/plans/` to `.gitignore` (#404), and says first what it will write; what it leaves is said by kind, or each with `-v` (#733).
   Functions: `upgrade`, `compare`.
   Areas: UPGRADE. Tests: `tests/upgrade.rs`.
 - `src/init.rs`: `wb init`: sets Watchbill up in a repository: `.watchbill/watchbill.yml`, the revision, and the line `.watchbill/plans/` in `.gitignore` (#404).

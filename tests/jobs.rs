@@ -2168,6 +2168,8 @@ fn test_WB_STATUS_379_a_ref_under_refs_watchbill_jobs_is_not_read_says_how_to_mo
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     assert!(said.out.contains("Not read:\n"), "{}", said.out);
     assert!(!said.out.contains("Jobs not planned"), "{}", said.out);
+    // Each is one line there, and why is said by the forms with no Not read (WB-CMD-420).
+    let said = bench.wb(&["status", "--porcelain"]);
     // One line for each ref says how to move it into a plan: take its text in with `wb plan -b`, then delete the ref.
     for full in refs_of_before(&hash) {
         assert!(
@@ -2258,7 +2260,7 @@ fn test_WB_STATUS_384_a_ref_under_refs_watchbill_jobs_whose_text_is_a_job_of_a_p
     let plan = bench.plan_hash("doors");
     let before = bench.written();
 
-    let said = bench.wb(&["status"]);
+    let said = bench.wb(&["status", "--porcelain"]);
     let json = bench.wb(&["status", "--format", "json"]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
@@ -2294,7 +2296,7 @@ fn test_WB_STATUS_385_a_ref_under_refs_watchbill_jobs_taken_out_by_wb_rm_says_so
     bench.taken_out_before(&hash);
     let before = bench.written();
 
-    let said = bench.wb(&["status"]);
+    let said = bench.wb(&["status", "--porcelain"]);
     let json = bench.wb(&["status", "--format", "json"]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
@@ -2329,7 +2331,7 @@ fn test_WB_STATUS_386_a_ref_under_refs_watchbill_jobs_in_no_plan_names_its_sourc
     let plain = bench.job_of_before(MORE, None);
     let before = bench.written();
 
-    let said = bench.wb(&["status"]);
+    let said = bench.wb(&["status", "--porcelain"]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     let given_line = line_of(&said, &format!("{}{}", JOBS, given));
@@ -2369,7 +2371,7 @@ fn test_WB_STATUS_386_a_ref_under_refs_watchbill_jobs_whose_text_was_not_kept_sa
     let hash = bench.job_of_before_with(TEXT, None, "none", None, "internal", false);
     let before = bench.written();
 
-    let said = bench.wb(&["status"]);
+    let said = bench.wb(&["status", "--porcelain"]);
 
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
     let full = format!("{}{}", JOBS, hash);
@@ -2408,7 +2410,7 @@ fn test_WB_JOB_291_add_and_rm_say_gone_once_and_wb_help_of_them_says_the_same_li
 
 /// The one line of `wb plan -b` that says what it wrote.
 fn wrote_line(said: &Said) -> String {
-    let lines: Vec<&str> = said.out.lines().filter(|line| line.starts_with("Wrote ")).collect();
+    let lines: Vec<&str> = said.out.lines().filter(|line| line.starts_with("plan ")).collect();
     assert_eq!(lines.len(), 1, "not one line says what was written: {}", said.out);
     lines[0].to_string()
 }
@@ -2501,4 +2503,28 @@ fn test_WB_JOB_304_v_is_taken_once_and_with_b_alone_and_q_leaves_out_what_it_add
 
     ok(&said);
     assert!(!said.out.contains(&bench.hash_of(TEXT)[..7]), "{}", said.out);
+}
+
+// ---- #733: a second intake of a job in the one line of `wb plan -b` ----
+
+#[test]
+fn test_WB_CMD_419_plan_b_of_a_text_the_plan_holds_already_says_so_in_its_one_line() {
+    let bench = bench();
+    ok(&bench.plan(&["-b", "brakes", "-m", TEXT.trim_end()]));
+
+    let said = bench.plan(&["-b", "brakes", "-m", TEXT.trim_end(), "--source", "brake.md:42"]);
+
+    ok(&said);
+    assert_eq!(
+        said.out.lines().next(),
+        Some(
+            format!(
+                "plan brakes ({}): 1 job, from brake.md:42, already a job of it, pushed",
+                &bench.plan_hash("brakes")[..12]
+            )
+            .as_str()
+        ),
+        "{}",
+        said.out
+    );
 }

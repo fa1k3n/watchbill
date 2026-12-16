@@ -207,7 +207,7 @@ pub(crate) fn dry_start(dry: &Dry, out: &mut dyn Write, err: &mut dyn Write) -> 
             return 2;
         }
         Err(_) => {
-            report.block("prompt", refusal_in(name, &said));
+            report.block("prompt", refusal_in(name, &refusal::uncolored(&said)));
             let found = match folder {
                 None => init::repository_root(None),
                 Some(folder) => init::repository_root_of(folder),

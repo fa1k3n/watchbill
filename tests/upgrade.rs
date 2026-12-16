@@ -1065,3 +1065,178 @@ fn test_WB_RULE_228_session_limits_that_held_only_quiet_minutes_goes_and_a_quiet
     );
     assert_eq!(snapshot(&folder.path), before);
 }
+
+// ---- WB-CMD-418 (#733): the leftovers by kind, and the pin in one line ----
+
+/// A repository pinned to a revision of 0.12.0, with `files` under `.watchbill/issues/` and `jobs` refs under
+/// `refs/watchbill/jobs/`, and its pinned hash.
+fn with_leftovers(files: usize, jobs: usize) -> (Folder, String) {
+    let folder = with_old_names();
+    for n in 0..files {
+        put(
+            &folder.path,
+            &format!(".watchbill/issues/{}.yml", 50 + n),
+            "issue: old\n",
+        );
+    }
+    if files > 0 {
+        commit_all(&folder.path, "Plans of before");
+    }
+    for n in 0..jobs {
+        let name = format!("refs/watchbill/jobs/{}", format!("{:x}", n + 10).repeat(40));
+        git(&folder.path, &["update-ref", &name, "HEAD"]);
+    }
+    let hash = line_of(&read(&config(&folder.path)), "revision")
+        .unwrap()
+        .trim_matches('\'')
+        .to_string();
+    (folder, hash)
+}
+
+/// The line of the pin, from 0.12.0 at `hash` to the installed revision.
+fn pin_line(hash: &str) -> String {
+    let installed = watchbill::manifest::revision_hash(Path::new(watchbill::manifest::PACKAGE_FOLDER))
+        .unwrap()
+        .to_string();
+    format!(
+        "upgrade 0.12.0 -> {} ({} -> {})",
+        env!("CARGO_PKG_VERSION"),
+        &hash[..8],
+        &installed[..8]
+    )
+}
+
+#[test]
+fn test_WB_CMD_418_upgrade_says_its_leftovers_by_kind_with_one_hint_each_and_the_pin_short() {
+    for flag in ["-n", "--dry-run"] {
+        let (folder, hash) = with_leftovers(5, 4);
+
+        let run = wb(&folder.path, &["upgrade", flag], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        assert_eq!(
+            text(&run.stderr),
+            "warning: 5 files under .watchbill/issues/ are not read since 0.13.0\n\
+             hint: git mv them to .watchbill/plans/ on their branch, or git rm them\n\
+             warning: 4 refs under refs/watchbill/jobs/ are not read since 0.14.0\n\
+             hint: take each into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"\n\
+             hint: \"wb upgrade -n -v\" names each with its own command\n"
+        );
+        let out = text(&run.stdout);
+        assert_eq!(out.lines().next(), Some(pin_line(&hash).as_str()), "{}", out);
+        // Each file and line it writes is still said, the revision whole, as it is written (WB-UPGRADE-5).
+        let installed = watchbill::manifest::revision_hash(Path::new(watchbill::manifest::PACKAGE_FOLDER)).unwrap();
+        assert!(
+            out.lines().any(|line| line.starts_with("  set     ")
+                && line.contains(&format!(" revision: '{}' ", installed))
+                && line.contains(&hash)),
+            "{}",
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_CMD_418_one_leftover_of_a_kind_is_said_as_one() {
+    let (folder, _) = with_leftovers(1, 1);
+
+    let run = wb(&folder.path, &["upgrade", "-n"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(
+        text(&run.stderr),
+        "warning: 1 file under .watchbill/issues/ is not read since 0.13.0\n\
+         hint: git mv it to .watchbill/plans/ on its branch, or git rm it\n\
+         warning: 1 ref under refs/watchbill/jobs/ is not read since 0.14.0\n\
+         hint: take it into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"\n\
+         hint: \"wb upgrade -n -v\" names each with its own command\n"
+    );
+}
+
+#[test]
+fn test_WB_CMD_418_a_job_taken_out_is_only_to_be_deleted_and_the_hint_says_how_many_are_to_be_taken_in() {
+    // Each case: how many jobs are still to be taken in, how many were taken out, and the hint of the refs.
+    for (kept, out, hint) in [
+        (
+            0,
+            1,
+            "hint: it is in a plan already or was taken out: \"git update-ref -d <ref>\"",
+        ),
+        (
+            0,
+            2,
+            "hint: each is in a plan already or was taken out: \"git update-ref -d <ref>\"",
+        ),
+        (
+            2,
+            1,
+            "hint: take 2 of them into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\" for each of the 3",
+        ),
+    ] {
+        let (folder, _) = with_leftovers(0, kept);
+        put(&folder.path, "removed", "");
+        git(&folder.path, &["add", "--", "removed"]);
+        git(&folder.path, &["commit", "-q", "-m", "The marker of a job taken out"]);
+        for n in 0..out {
+            let name = format!("refs/watchbill/jobs/{}", format!("{}", n + 1).repeat(40));
+            git(&folder.path, &["update-ref", &name, "HEAD"]);
+        }
+
+        let run = wb(&folder.path, &["upgrade", "-n"], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        let err = text(&run.stderr);
+        assert_eq!(err.lines().nth(1), Some(hint), "{}", err);
+        assert_eq!(err.lines().count(), 3, "{}", err);
+    }
+}
+
+#[test]
+fn test_WB_CMD_418_with_nothing_left_over_upgrade_says_the_pin_and_no_warning() {
+    let (folder, hash) = with_leftovers(0, 0);
+
+    let run = wb(&folder.path, &["upgrade"], "");
+
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert!(!text(&run.stderr).contains("warning: "), "{}", text(&run.stderr));
+    let out = text(&run.stdout);
+    assert_eq!(out.lines().next(), Some(pin_line(&hash).as_str()), "{}", out);
+}
+
+#[test]
+fn test_WB_CMD_418_with_v_each_path_and_ref_has_its_own_command_and_the_revisions_are_whole() {
+    for flag in ["-v", "--verbose"] {
+        let (folder, hash) = with_leftovers(2, 2);
+
+        let run = wb(&folder.path, &["upgrade", "-n", flag], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        let err = text(&run.stderr);
+        for name in ["50.yml", "51.yml"] {
+            assert!(
+                err.contains(&format!("git mv .watchbill/issues/{0} .watchbill/plans/{0}", name)),
+                "{}",
+                err
+            );
+        }
+        for digit in ["a", "b"] {
+            let full = format!("refs/watchbill/jobs/{}", digit.repeat(40));
+            assert!(err.contains(&format!("git update-ref -d {}", full)), "{}", err);
+        }
+        assert!(text(&run.stdout).contains(&hash), "{}", text(&run.stdout));
+    }
+    // The usage names it, and given twice it is used wrongly, as `-v` of every command.
+    assert!(
+        usage_alone("upgrade").contains("[-v | --verbose]"),
+        "{}",
+        usage_alone("upgrade")
+    );
+    let (folder, _) = with_leftovers(0, 0);
+    let run = wb(&folder.path, &["upgrade", "-v", "-v"], "");
+    assert_eq!(code(&run), Some(2));
+    assert!(
+        text(&run.stderr).contains("'-v' is given twice"),
+        "{}",
+        text(&run.stderr)
+    );
+}

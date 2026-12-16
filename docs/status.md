@@ -108,8 +108,9 @@ Plans in the flow:
 - **No job is listed alone** (#655).
   A job is in a plan, and there is no heading `Jobs not planned` and no line `J`.
   A ref under `refs/watchbill/jobs/`, a job of `wb add` before #655, is listed under `Not read`, and `wb status` ends with 1.
-  On standard error it says: ``wb status: the ref <ref> was not read: a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob <ref>:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d <ref>` ``.
-  A ref of 0.12.0 is listed so too, with how to write the text of each of its jobs to a file (`git cat-file blob <ref>:sources/<hash> > <file>`), take it into a plan with `wb plan -b <plan> -F <file>`, and delete the ref.
+  Under `Not read` each is one line, `<ref>  a job of wb add (before #655)`, and `wb upgrade -n -v`, which a hint there names, says how to mend it (#733).
+  The short, the porcelain and the JSON forms say why on standard error: ``wb status: the ref <ref> was not read: a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob <ref>:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d <ref>` ``.
+  A ref of 0.12.0 is listed so too, and those forms say how to write the text of each of its jobs to a file (`git cat-file blob <ref>:sources/<hash> > <file>`), take it into a plan with `wb plan -b <plan> -F <file>`, and delete the ref.
 - **`wb status <hash>`** of a job of a plan, its whole hash or a prefix of 7 hex digits or more that one job alone has, shows the job as `git show` shows a commit (its hash, its source, the first 5 lines of its text and `git cat-file blob <hash>`, which prints it whole), names the plan that holds it, and shows that plan.
   `-s`, `--porcelain` and `--format json` print nothing for a job, and name its plan in one line on standard error, with 1.
   A hash of no job of a plan is said as `wb status: no plan <hash>`, with 1.

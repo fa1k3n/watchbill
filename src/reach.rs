@@ -72,9 +72,6 @@ pub const MOST_OPEN: usize = 64;
 /// The most lines of `refused` written; the count goes on.
 pub const MOST_LINES: usize = 1000;
 
-/// The most places refused that the end of a session names (#680); the count goes on.
-pub const MOST_PLACES: usize = 20;
-
 /// The most characters of a request line in `refused`.
 const SHOWN: usize = 200;
 
@@ -290,7 +287,7 @@ struct Shared {
     reach: Vec<Endpoint>,
     file: Option<PathBuf>,
     refused: AtomicUsize,
-    /// The places refused, each once, in the order first refused, at most `MOST_PLACES` (#680), each with how many
+    /// The places refused, each once, in the order first refused, at most `stamps::MOST_PLACES` (#680), each with how many
     /// times it was refused (#708).
     places: Mutex<Vec<(String, usize)>>,
     written: Mutex<usize>,
@@ -308,7 +305,7 @@ impl Shared {
             let mut places = self.places.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if let Some((_, times)) = places.iter_mut().find(|(named, _)| *named == place) {
                 *times += 1;
-            } else if places.len() < MOST_PLACES {
+            } else if places.len() < crate::stamps::MOST_PLACES {
                 places.push((place, 1));
             }
         }
@@ -355,7 +352,7 @@ impl Shared {
 }
 
 /// What the proxy of a session refused (#680): how many connections, and the places named, each once, in the order first
-/// refused, at most `MOST_PLACES`, each with how many times it was refused (#708).
+/// refused, at most `stamps::MOST_PLACES`, each with how many times it was refused (#708).
 #[derive(Default)]
 pub struct Refused {
     pub count: usize,

@@ -514,7 +514,21 @@ fn line_steps(
     added: &[(String, String, Node)],
 ) -> Result<(String, Vec<String>), String> {
     let place = format!("{}/{}", CONFIG_FOLDER, CONFIG_FILE);
-    let by_hand = |why: &str| format!("{} {}; set the lines watchbill: and revision: by hand", place, why);
+    // What a person is to do where a line cannot be written: the lines to add are named whole, and the two of the pin
+    // only where they are to be set, or where there is nothing else to name (the review of #789).
+    let set = |key: &str, value: &str| document.text(&[Part::from(key)]).ok().as_deref() == Some(value);
+    let lines_to_add: Vec<&str> = added.iter().map(|(_, line, _)| line.as_str()).collect();
+    let what = if added.is_empty() {
+        "set the lines watchbill: and revision: by hand".to_string()
+    } else if wanted.iter().all(|(key, value)| set(key, value)) {
+        format!("add {} by hand", lines_to_add.join(" and "))
+    } else {
+        format!(
+            "set the lines watchbill: and revision:, and add {}, by hand",
+            lines_to_add.join(" and ")
+        )
+    };
+    let by_hand = |why: &str| format!("{} {}; {}", place, why, what);
     if text.contains('\r') {
         return Err(by_hand(
             "has CR in it, and wb upgrade writes lines that end with LF only",
@@ -528,7 +542,7 @@ fn line_steps(
         let found = entries(document).iter().find(|(name, _)| name.text == *key);
         match found {
             Some((name, node)) => {
-                if document.text(&[Part::from(*key)]).ok().as_deref() == Some(value.as_str()) {
+                if set(key, value) {
                     continue;
                 }
                 let at = name.line - 1;
@@ -851,8 +865,9 @@ fn refused(err: &mut dyn Write, why: &str) -> i32 {
 
 /// Says that no key of the list on the default branch holds the role `unattended`, with how to grant it (WB-UPGRADE-62):
 /// granting is a person's, so nothing is written for it. Not said where the list cannot be read, as `wb` cannot tell,
-/// nor with no default branch, as there is no list to look in. It only informs, so `-q` leaves it out.
-fn say_unattended(root: &str, out: &mut dyn Write) {
+/// nor with no default branch, as there is no list to look in. It only informs, so `-q` leaves it out. `apart` sets it
+/// apart by an empty line, after what was written.
+fn say_unattended(root: &str, apart: bool, out: &mut dyn Write) {
     use crate::signers::{self, Keys};
     let Some(default) = signers::default_branch(root) else {
         return;
@@ -869,9 +884,10 @@ fn say_unattended(root: &str, out: &mut dyn Write) {
         crate::refusal::inform(
             out,
             format_args!(
-                "the role unattended is there, and no key of {0} on {1} holds it\n  (use \"unattended\" in the roles of a key of {0} to grant it)",
+                "{2}the role unattended is there, and no key of {0} on {1} holds it\n  (use \"unattended\" in the roles of a key of {0} to grant it)",
                 signers::PATH,
-                crate::issue::shown(signers::short(&default))
+                crate::issue::shown(signers::short(&default)),
+                if apart { "\n" } else { "" }
             ),
         );
     }
@@ -1135,7 +1151,7 @@ pub fn upgrade(
                 out,
                 format_args!("wb upgrade: the repository is at the installed revision, version {}, revision {}. Nothing to do: nothing written.", version, revision),
             );
-            say_unattended(root, out);
+            say_unattended(root, false, out);
             return 0;
         }
         // Only the fetch line: nothing under .watchbill/ changes, so there is no check to run again and nothing to commit.
@@ -1161,7 +1177,7 @@ pub fn upgrade(
         }
         if dry_run {
             let _ = writeln!(out, "--dry-run: Nothing written.");
-            say_unattended(root, out);
+            say_unattended(root, false, out);
             return 0;
         }
         crate::interrupt::writing();
@@ -1177,7 +1193,7 @@ pub fn upgrade(
             return code;
         }
         crate::refusal::inform(out, format_args!("\nWritten."));
-        say_unattended(root, out);
+        say_unattended(root, true, out);
         return 0;
     }
     match not_committed(root) {
@@ -1252,7 +1268,7 @@ pub fn upgrade(
     }
     if dry_run {
         let _ = writeln!(out, "--dry-run: Nothing written.");
-        say_unattended(root, out);
+        say_unattended(root, false, out);
         return 0;
     }
 
@@ -1301,6 +1317,6 @@ pub fn upgrade(
         "  git add --all -- ':/{0}' && git commit -m 'Watchbill {1}' -- ':/{0}'",
         CONFIG_FOLDER, version
     );
-    say_unattended(root, out);
+    say_unattended(root, true, out);
     checked
 }

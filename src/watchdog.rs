@@ -7,8 +7,9 @@
 //! not said to be quiet: that limit was cut (#658).
 //!
 //! `wb status` reads how long the view of a session has been quiet (`newest_within`): the entries under the paths of
-//! its list, by their metadata alone. No file of the view is opened, no link is followed in any part of a path, and at
-//! most 20000 entries are read, within 5 seconds, in a thread of its own.
+//! its list, or every entry but its `.git` where the view is of the whole tree and has no list (#770), by their metadata
+//! alone. No file of the view is opened, no link is followed in any part of a path, and at most 20000 entries are read,
+//! within 5 seconds, in a thread of its own.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -174,8 +175,17 @@ struct Found {
 /// The most bytes of a path that a folder waiting to be read is opened by, as Linux takes it (`PATH_MAX`).
 const PATH_MAX: usize = 4096;
 
-/// The newest time of change of the entries under `paths` in the folder `view`, and how many were read; none where
-/// the look was not over by `until`.
+/// What a look at the entries of a view found.
+pub(crate) struct Looked {
+    /// The newest time of change of the entries read, where there is one.
+    pub newest: Option<SystemTime>,
+    /// Whether every entry was read: false past `MOST_ENTRIES`, and where a folder or an entry in it could not be read.
+    pub all: bool,
+}
+
+/// The newest time of change of the entries under `paths` in the folder `view`, or, where `paths` is none, of the
+/// folder itself and every entry in it but its `.git` (#770), which git writes when nothing of the work changes; none
+/// where the look was not over by `until`.
 ///
 /// Each entry is looked at by its metadata alone and never opened. No link is followed in any part of a path: each
 /// part of a path of the list before the last is opened from the view's own folder down as a plain folder, through
@@ -184,10 +194,11 @@ const PATH_MAX: usize = 4096;
 /// that one swapped for a link is passed over. A path that is absolute or has a part `..` is passed over. Every path
 /// of the list is looked at first, then what is under the folders among them: at most `MOST_ENTRIES` entries are read
 /// in all, an entry that cannot be read counted with them, so that what a look reads and holds is bounded.
-pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<(Option<SystemTime>, usize)> {
+fn files_of(view: &Path, paths: Option<&[String]>, until: Instant) -> Option<Looked> {
     use std::os::unix::fs::MetadataExt;
     let mut newest: Option<SystemTime> = None;
     let mut count = 0;
+    let mut all = true;
     let mut note = |meta: &fs::Metadata| {
         if let Ok(time) = meta.modified() {
             newest = Some(newest.map_or(time, |before: SystemTime| before.max(time)));
@@ -196,10 +207,29 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
     let mut found: Vec<Found> = Vec::new();
     let mut waiting: Vec<usize> = Vec::new();
     let Some(root) = open_folder(view) else {
-        return Some((None, 0));
+        return Some(Looked {
+            newest: None,
+            all: false,
+        });
     };
-    'paths: for path in paths {
+    if paths.is_none() {
+        let Ok(meta) = root.metadata() else {
+            return Some(Looked {
+                newest: None,
+                all: false,
+            });
+        };
+        note(&meta);
+        found.push(Found {
+            parent: None,
+            name: std::ffi::OsString::new(),
+            place: (meta.dev(), meta.ino()),
+        });
+        waiting.push(0);
+    }
+    'paths: for path in paths.unwrap_or_default() {
         if count >= MOST_ENTRIES {
+            all = false;
             break;
         }
         if Instant::now() >= until {
@@ -235,31 +265,47 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
     }
     while let Some(index) = waiting.pop() {
         if count >= MOST_ENTRIES {
+            all = false;
             break;
         }
         if Instant::now() >= until {
             return None;
         }
-        let Some(path) = path_of(view, &found, index) else {
+        let folder = path_of(view, &found, index)
+            .and_then(|path| open_folder(&path))
+            .filter(|folder| {
+                folder
+                    .metadata()
+                    .is_ok_and(|meta| (meta.dev(), meta.ino()) == found[index].place)
+            });
+        let Some(folder) = folder else {
+            all = false;
             continue;
         };
-        let Some(folder) = open_folder(&path) else { continue };
-        match folder.metadata() {
-            Ok(meta) if (meta.dev(), meta.ino()) == found[index].place => {}
-            _ => continue,
-        }
         let at = through(&folder);
-        let Ok(entries) = fs::read_dir(&at) else { continue };
+        let Ok(entries) = fs::read_dir(&at) else {
+            all = false;
+            continue;
+        };
+        let is_whole_view = paths.is_none() && index == 0;
         for entry in entries {
             if count >= MOST_ENTRIES {
+                all = false;
                 break;
             }
             if count % 256 == 0 && Instant::now() >= until {
                 return None;
             }
             count += 1;
-            let Ok(entry) = entry else { continue };
+            let Ok(entry) = entry else {
+                all = false;
+                continue;
+            };
+            if is_whole_view && entry.file_name() == ".git" {
+                continue;
+            }
             let Ok(meta) = fs::symlink_metadata(at.join(entry.file_name())) else {
+                all = false;
                 continue;
             };
             note(&meta);
@@ -273,7 +319,7 @@ pub(crate) fn files_of(view: &Path, paths: &[String], until: Instant) -> Option<
             }
         }
     }
-    Some((newest, count))
+    Some(Looked { newest, all })
 }
 
 /// The path of the folder `index` of `found` under `view`; none where it is longer than `PATH_MAX`.
@@ -297,19 +343,20 @@ fn path_of(view: &Path, found: &[Found], index: usize) -> Option<PathBuf> {
     )
 }
 
-/// The newest time of change of the entries under `paths` in the folder `view`, as `wb status` reads it (#267): read
-/// in a thread of its own, so that a read that waits does not hold `wb`, within `LOOK_DEADLINE`. The error is why not.
-pub(crate) fn newest_within(view: &Path, paths: &[String]) -> Result<Option<SystemTime>, String> {
-    let (view, paths) = (view.to_path_buf(), paths.to_vec());
+/// The newest time of change of the entries under `paths` in the folder `view`, or of the whole of it where `paths` is
+/// none, as `wb status` reads it (#267, #770): read in a thread of its own, so that a read that waits does not hold
+/// `wb`, within `LOOK_DEADLINE`. The error is why not.
+pub(crate) fn newest_within(view: &Path, paths: Option<&[String]>) -> Result<Looked, String> {
+    let (view, paths) = (view.to_path_buf(), paths.map(<[String]>::to_vec));
     let (send, receive) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new().name("look".to_string()).spawn(move || {
-        let _ = send.send(files_of(&view, &paths, Instant::now() + LOOK_DEADLINE));
+        let _ = send.send(files_of(&view, paths.as_deref(), Instant::now() + LOOK_DEADLINE));
     });
     if spawned.is_err() {
         return Err("the entries of the view could not be read".to_string());
     }
     match receive.recv_timeout(LOOK_DEADLINE + Duration::from_secs(1)) {
-        Ok(Some((newest, _))) => Ok(newest),
+        Ok(Some(looked)) => Ok(looked),
         _ => Err(format!(
             "the entries of the view were not read within {} seconds",
             LOOK_DEADLINE.as_secs()

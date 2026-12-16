@@ -263,14 +263,17 @@ pub struct LastChange {
     pub newest: Option<u64>,
     /// Whether a commit of the session is in the view: its `HEAD` is not the commit it was made with (#770).
     pub committed: bool,
+    /// Whether every entry that counts was read (#770): where not, one that was not read may have changed later.
+    pub all_read: bool,
 }
 
 /// The last change in a view that a session runs in (#267), as `wb status` reads it: its time is the newer of the time
 /// of the commit its `HEAD` names, where that is not the commit it was made with, and the newest time of the entries
-/// under `paths`. The commit is read as `work_left` reads a view: through the checkout's own repository with the view's
-/// objects as alternates, each git run within its bound; the entries by their metadata alone (`watchdog::files_of`),
-/// within its deadline. An error where a time is after now.
-pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<LastChange, String> {
+/// under `paths`, or of the whole view but its `.git` where `paths` is none (#770). The commit is read as `work_left`
+/// reads a view: through the checkout's own repository with the view's objects as alternates, each git run within its
+/// bound; the entries by their metadata alone (`watchdog::files_of`), within its deadline. An error where a time is after now, and where a whole view has more than the entries that are
+/// read: its newest time is then not known.
+pub fn last_change(root: &str, view: &View, paths: Option<&[String]>) -> Result<LastChange, String> {
     let _bound = bounded(test_seconds("WB_TEST_RUN_BOUND").unwrap_or(std::time::Duration::from_secs(3)));
     let _deadline = deadline(
         test_seconds("WB_TEST_VIEW_DEADLINE").unwrap_or(VIEW_DEADLINE),
@@ -300,7 +303,11 @@ pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<LastChan
         newest = Some(time);
     }
     let files = crate::watchdog::newest_within(&view.folder, paths)?;
+    if paths.is_none() && !files.all {
+        return Err("not every entry of the view could be read".to_string());
+    }
     if let Some(seconds) = files
+        .newest
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|since| since.as_secs())
     {
@@ -314,7 +321,11 @@ pub fn last_change(root: &str, view: &View, paths: &[String]) -> Result<LastChan
     if newest.is_some_and(|newest| newest > now) {
         return Err("a time in the view is after now".to_string());
     }
-    Ok(LastChange { newest, committed })
+    Ok(LastChange {
+        newest,
+        committed,
+        all_read: files.all,
+    })
 }
 
 /// `env` of the system, which the sandbox has read-only under `/usr`.

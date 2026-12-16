@@ -7561,7 +7561,7 @@ fn test_WB_STATUS_491_quiet_for_less_than_five_minutes_the_session_still_runs() 
 
 #[test]
 fn test_WB_STATUS_491_the_limit_is_five_minutes_to_the_second_and_asks_for_a_commit_and_a_quiet_that_is_read() {
-    let is_done = |committed: bool, quiet: Option<Result<u64, String>>| {
+    let is_done_of = |committed: bool, all_read: bool, quiet: Option<Result<u64, String>>| {
         watchbill::clean::Running {
             role: "coder".to_string(),
             round: "1".to_string(),
@@ -7569,13 +7569,16 @@ fn test_WB_STATUS_491_the_limit_is_five_minutes_to_the_second_and_asks_for_a_com
             since: Some(1700000000),
             quiet,
             committed,
+            all_read,
         }
         .is_done()
     };
+    let is_done = |committed: bool, quiet: Option<Result<u64, String>>| is_done_of(committed, true, quiet);
     assert!(!is_done(true, Some(Ok(299))));
     assert!(!is_done(true, Some(Ok(300))), "five minutes are not longer than five");
     assert!(is_done(true, Some(Ok(301))));
     assert!(!is_done(false, Some(Ok(301))), "no commit");
+    assert!(!is_done_of(true, false, Some(Ok(301))), "not every entry read");
     assert!(!is_done(true, Some(Err("not read".to_string()))));
     assert!(!is_done(true, None));
 }

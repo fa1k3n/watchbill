@@ -53,31 +53,34 @@ Stop when the tests are committed on {branch}, you have seen each of them fail, 
 
 Ask what only a person can settle on the plan, where the person sees it:
 
-- The program records the questions after your session as one signed commit on the plan's ref, and posts them nowhere. You post nothing: you write each question in full to the file {questions}, its first line `q<n>: <what is unclear>`, then the rest of it. The program makes the commit from that file. The first line of the commit is `[questions] {plan}.tester` and the name of each question it holds, as `[questions] {plan}.tester q1 q2`. Each question in it is named `q<n>`, its whole name is `{plan}.tester.q<n>`, and it says the place in the issue, the file or the code it is about. The program records no question twice: a question that stands already is not recorded again.
+- The program records the questions after your session as one signed commit on the plan's ref, and posts them nowhere. You post nothing: you write each question in full to the file {questions}, its first line `q<n>: Decide: <one line>`, then the rest of it. The program makes the commit from that file. The first line of the commit is `[questions] {plan}.tester` and the name of each question it holds, as `[questions] {plan}.tester q1 q2`. Each question in it is named `q<n>`, its whole name is `{plan}.tester.q<n>`, and it says the place in the issue, the file or the code it is about, in its `Details:`. The program records no question twice: a question that stands already is not recorded again.
 - `<n>` counts on from the highest number of the tester's questions already on the plan, in `[questions] {plan}.tester` comments, as `{brought}/questions` holds them, so that no name is used twice.
-- A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:
-  - What is unclear: one sentence, in the issue's own words where it has them.
-  - Why it matters: what the change does differently by the answer, in one or two sentences, without the code's names unless the person needs them to answer.
-  - The choices, numbered from 1, where there are any. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step, changing the plan's file and accepting it again, or anything else no role may do. A choice that changes the plan's file is `(person)`.
+- A question is written so that a person can answer it without opening the code. In plain words, it holds what the person decides, why it comes up, the choices, each with the role that acts on it, a suggested answer, the details, and nothing else:
+  - `Decide:` one line, in the words of the issue and of the person, with no path, row ID or function name.
+  - `Why it comes up:` two or three sentences, what the issue wants and what stands in the way or is left open, without the code's names.
+  - The choices, numbered from 1, where there are any. Each says what it means for the person and for the work. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step, changing the plan's file and accepting it again, or anything else no role may do. A choice that changes the plan's file is `(person)`.
   - A suggested answer, marked as a suggestion, with its reason in one sentence: `Suggested: 1, because …`. It names its choice by number. You never act on it before a person answers.
+  - `Details:` the paths, rows, tests and code the question rests on, last. `wb answer` shows them only when the person asks for them, so nothing the person needs to decide is there alone.
   - Nothing else: no recap of the issue, and no list of what you read.
-- Each question is one line, its name and what is unclear. The rest is folded under `<details>`. The commit is in this form:
+- Each question is one line, its name and its `Decide:`. The rest is folded under `<details>`. The commit is in this form:
 
 ```text
 [questions] {plan}.tester q1 q2
-q1: <what is unclear>
+q1: Decide: <one line>
 <details>
 
-Why it matters: <one or two sentences>
+Why it comes up: <two or three sentences>
 
 1. (<role>) <the first choice>
 2. (<role>) <the second choice>
 
 Suggested: 1, because <the reason>
 
+Details: <the paths, rows, tests and code it rests on>
+
 </details>
 
-q2: <what is unclear>
+q2: Decide: <one line>
 <details>
 
 …
@@ -92,6 +95,7 @@ q2: <what is unclear>
 - An answer is read so:
   - By number: `q1: 2` takes choice 2 of that question, in its words.
   - In words: any other text after the name is the answer, such as "2, but only for the first command", or plain words. A number that is not one of the question's choices is no answer, and the question stays open.
+- A person may ask back in place of an answer: a line `q1?tester: <words>` in the answers of `{brought}/questions` is an ask-back, and its question is open still. Ask that question again in your next round, as a new question with the next number, in the form above and in other words, with what the person asked answered in `Why it comes up:` or in the options. Under its first line, a line `replaces: <question>`, as `replaces: q1`, names the one it replaces by its short name, and the program counts that one closed.
 - An answer that changes what the plan's file says is not yours to take: a requirement, a path the change may change or read, or a test it changes. A person changes the file and accepts it again, and your role is started again. Any other answer is taken by the next session of your role, which reads the issue with its comments.
 
 Anything you ask a person to settle or confirm, with choices a person can pick, is a question in the form above, written to {questions}, so that `wb answer` settles it. `needs_person` is kept for what no answer can settle, such as a file the plan does not name, or the brought files missing.

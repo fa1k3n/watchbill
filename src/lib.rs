@@ -134,8 +134,8 @@ pub const USAGE: &str = "usage:
             or --session <hash> [-q | --quiet]
   wb view <plan> (<role> [--in | --out] | <path>) [-q | --quiet]
   wb log <plan> [--oneline] [-q | --quiet]
-  wb answer <plan> [--show | [--suggested] [<question> <answer>]...]
-            [-q | --quiet]
+  wb answer <plan> [--show] [--details] [-q | --quiet]
+            or <plan> [--suggested] [<question> <answer>]... [-q | --quiet]
             or <plan> --amend (<question> <answer>)... [-q | --quiet]
   wb clean [--dry-run | -n] [<view>]
             [-q | --quiet]
@@ -502,9 +502,9 @@ pub const USAGE: &str = "usage:
             round, one to a line after a tab
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a question
-            is open, a session ended needing a person, an answer waits for a
-            person, the plan's file is to be accepted, or the planner is to
-            run) and Plans in the flow (an agent's move). A wait from an answer
+            is open that was not asked back, a session ended needing a person,
+            an answer waits for a person, the plan's file is to be accepted,
+            or the planner is to run) and Plans in the flow (an agent's move). A wait from an answer
             that names person ends with that person's signed edit (wb plan
             edit) or acceptance (wb accept) of the plan's file after the
             answer, and with nothing else. Plans are in the order of their
@@ -685,18 +685,25 @@ pub const USAGE: &str = "usage:
   answer    answer the open questions of a plan: wb answer <plan> reads
             the questions from the plan's ref alone (none is open before
             the first questions commit, and none is read from the tracker),
-            shows each open question in full, one at a time,
+            shows each open question, one at a time, without its details,
             and asks: Enter takes the suggestion, a number takes that choice,
             other text is the answer in words; a number that is not a choice
-            is asked again. Then it says what it will write. It writes one
+            is asked again. d shows the details and asks again. ? and words
+            ask the role that asked back, in place of an answer: the question
+            stays open, and the role asks it again in its next round. A
+            question that is not in the form (no Decide: or no Why it comes
+            up:) is shown whole, and it is said. --details shows the details
+            with each question, also with --show, and ends with 2 with an
+            answer, --suggested or --amend. Then it says what it will write.
+            It writes one
             commit per role on refs/watchbill/plans/<plan>,
             signed with a key of .watchbill/signers that holds the role
             answer, and pushes it; it runs no pattern of watchbill.yml and
             posts nothing.
-            Nothing is written before every question is answered,
-            and nothing after Ctrl-C. --suggested takes every
+            Nothing is written before every question is answered or asked
+            back, and nothing after Ctrl-C. --suggested takes every
             suggestion and names the questions with none. --show prints every
-            open question in full, as it is laid out when asked, to standard
+            open question, as it is laid out when asked, to standard
             output, and asks nothing, writes nothing and ends with 0; it takes
             no --suggested and no answer. <question> <answer>, as
             tester.q1 2 (q1 for the planner), answers a question

@@ -3,8 +3,9 @@
 //!
 //! - **A question** is asked in one commit on the plan's ref per session, whose first line is
 //!   `[questions] <plan>.<role> q1 q2 …` (`[questions] <plan> …` for the planner, whose questions are `<plan>.q<n>`,
-//!   #95). Each question is then a line `q<n>: <what is unclear>`, with the rest below it: why it matters, the choices
-//!   numbered from 1, a line `Suggested: …` and a line `changes the plan's file: yes` or `no`.
+//!   #95). Each question is then a line `q<n>: <what the person decides>`, with the rest below it: why it
+//!   comes up, the choices numbered from 1, a line `Suggested: …` and, to 0.10.0, a line `changes the plan's file: yes`
+//!   or `no`.
 //! - **An answer** is a commit on the plan's ref whose first line is `[answers] <plan>.<role> q1 q2 …`, then a line
 //!   `q<n>: <answer>` for each. No other form is read (#656).
 //! - **The role that acts** (#226): from revision 0.11.0 each choice starts with a role in brackets, `1. (tester) …`,
@@ -13,8 +14,14 @@
 //!   take the role of the choice, and the asking role where it has none. The file is said to be changed only for
 //!   `person` (to a question of the planner, with the message of the planner); a question whose choices name no role (0.10.0 and before) is answered with no role, and its line
 //!   `changes the plan's file:` is read as before. The first lines of 0.10.0, `q3` alone, close and name no role.
-//! - **Which count:** `open_names` decides from first lines alone, so that `wb status` and `wb answer` agree. What a
-//!   `[revert]` marker took back counts for nothing (`starter::taken_back`).
+//! - **The form** (#732): a question says what the person decides, `q<n>: Decide: …`, then `Why it comes up:`, its
+//!   choices, `Suggested:` and, last, `Details:`, which go on to its end and are shown by `d` or `--details`. A question
+//!   in another form, as every one of before, is shown whole, and it is said.
+//! - **An ask-back** (#732): `?` and words at the prompt are no answer but a question to the role that asked. It is a word
+//!   `q2?planner` of the first line `[answers] …` and a line `q2?planner: <words>`, and the question stays open. The role
+//!   asks it again as a new question whose line `replaces: q2` closes it. Only a question asked back is closed so.
+//! - **Which count:** `open_names` decides from first lines alone (`first_read` puts what a question replaces
+//!   on its), so that `wb status` and `wb answer` agree. What a `[revert]` marker took back counts for nothing (`starter::taken_back`).
 //!
 //! - **On the ref** (#238, #333, #659): the questions and the answers are the commits of the plan's ref (`stamps`), and
 //!   `wb answer` reads them there alone. It writes the answers as one commit for each role, signed by the person with a
@@ -30,10 +37,10 @@ use crate::{issue, prompt, starter};
 /// What `wb answer` was asked to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
-    /// Show each open question and ask for its answer.
-    Each,
-    /// Print each open question in full, and ask and write nothing.
-    Show,
+    /// Show each open question, with its details where `details` says so, and ask for its answer.
+    Each { details: bool },
+    /// Print each open question, with its details where `details` says so, and ask and write nothing.
+    Show { details: bool },
     /// Take the suggestion of every open question but those the pairs (question, answer) answer.
     Suggested(Vec<(String, String)>),
     /// Answer the questions named, each with the text given, and no other.
@@ -55,10 +62,16 @@ pub struct Question {
     /// The part of its name before `q<n>`: `<plan>` for the planner, `<plan>.<role>` for the others.
     pub prefix: String,
     pub number: u64,
-    /// What is unclear, from its line `q<n>: …`.
+    /// What the person decides, from its line `q<n>: …`.
     pub short: String,
-    /// The rest of the question, as it is shown.
+    /// The rest of the question, as it is shown: without its details and its line `replaces:` where it is in the form.
     pub lines: Vec<String>,
+    /// Its details, from its line `Details:` to its end (#732): none where it is not in the form, as it is shown whole.
+    pub details: Vec<String>,
+    /// What it lacks of the form of WB-ROLE-341, `Decide:` or `Why it comes up:`: none where it is in the form.
+    pub missing: Vec<&'static str>,
+    /// The number of the question of the same role that its line `replaces: q<n>` names (#732).
+    pub replaces: Option<u64>,
     /// The numbers of its choices.
     pub choices: Vec<u64>,
     pub suggested: Option<Suggestion>,
@@ -74,6 +87,21 @@ impl Question {
     /// Its whole name: `175.tester.q1`, `175.q1`.
     pub fn name(&self) -> String {
         format!("{}.q{}", self.prefix, self.number)
+    }
+
+    /// Its name without the plan, as it is shown (#732): `q1` for the planner's, `tester.q1` for another role's.
+    pub fn short_name(&self) -> String {
+        self.prefix
+            .split_once('.')
+            .map_or(format!("q{}", self.number), |(_, role)| {
+                format!("{}.q{}", role, self.number)
+            })
+    }
+
+    /// Whether every choice names the role that asked, so that the role says nothing to the person (#732).
+    fn own_roles(&self) -> bool {
+        let asked = self.role();
+        self.roles.len() == self.choices.len() && self.roles.iter().all(|(_, role)| *role == asked)
     }
 
     /// Whether it is asked in the form of 0.11.0: a choice of it, or of a question of its comment, names a role.
@@ -173,6 +201,43 @@ fn roles_after(issue: &str, line: &str) -> Vec<(String, Option<String>)> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// The questions that the words `q<n>?<role>` of a first line `[answers] …` ask back (#732). `names_after` reads no such
+/// word, so an ask-back closes nothing.
+fn asked_back_after(issue: &str, line: &str) -> Vec<String> {
+    let mut words = line.strip_prefix("[answers] ").unwrap_or_default().split_whitespace();
+    match words.next() {
+        Some(prefix) if is_prefix(issue, prefix) => words
+            .filter_map(|word| number_of(word.split_once('?')?.0))
+            .map(|n| format!("{}.q{}", prefix, n))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The word of a first line `[questions] …` for a question that one of its commit replaces (#732). No commit holds it:
+/// `first_read` puts it there, and `each_question` reads it.
+const REPLACES: &str = "replaces:";
+
+/// The first line of `copy`, a commit in the form of its copy, as `open_names` reads it: for a commit of questions, with
+/// a word `replaces:q<n>` for each question that a line `replaces: q<n>` of one of them names (#732).
+pub fn first_read(issue: &str, copy: &str) -> String {
+    let mut first = first_line(copy);
+    for number in questions_of(issue, copy)
+        .iter()
+        .filter_map(|question| question.replaces)
+    {
+        first.push_str(&format!(" {}q{}", REPLACES, number));
+    }
+    first
+}
+
+/// The role that asked the question `name` of the plan `on`: `planner` for a name with no role.
+fn asker_of(on: &str, name: &str) -> String {
+    name.strip_prefix(&format!("{}.", on))
+        .and_then(|rest| rest.rsplit_once('.'))
+        .map_or("planner".to_string(), |(role, _)| role.to_string())
 }
 
 /// A first line `[answers] <prefix> q1>role …` without the questions `names` (whole names, as `54.tester.q2`), for an
@@ -275,21 +340,31 @@ pub fn asked_names(issue: &str, lines: &[String]) -> Vec<String> {
 
 /// The names of the open questions of `issue`, in the order they were asked, from the first lines of its comments
 /// that still count, one to a line (`starter::counted`). A question is asked by `[questions] <prefix> q1 …`, and
-/// closed by `[answers] <prefix> q1 …`. No other form opens or closes one (#656).
+/// closed by `[answers] <prefix> q1 …`, or by a question that replaces it after an ask-back (#732). No other form opens
+/// or closes one (#656).
 pub fn open_names(issue: &str, lines: &[String]) -> Vec<String> {
     each_question(issue, lines)
         .into_iter()
-        .filter(|(_, open)| *open)
+        .filter(|(_, stands)| matches!(stands, Stands::Open | Stands::AskedBack))
         .map(|(name, _)| name)
         .collect()
 }
 
+/// The role that asked and the name of the first open question with an ask-back (#732): the plan waits for that role.
+pub fn asked_back(issue: &str, lines: &[String]) -> Option<(String, String)> {
+    each_question(issue, lines)
+        .into_iter()
+        .find(|(_, stands)| *stands == Stands::AskedBack)
+        .map(|(name, _)| (asker_of(issue, &name), name))
+}
+
 /// The names of the answered questions of `issue`, in the order they were asked, read as `open_names` reads them: a
-/// question that is not open (#639). A question handed on to a person by its answer is answered.
+/// question that an answer closed (#639). A question handed on to a person by its answer is answered; one that another
+/// replaces is not (#732).
 pub fn answered_names(issue: &str, lines: &[String]) -> Vec<String> {
     each_question(issue, lines)
         .into_iter()
-        .filter(|(_, open)| !*open)
+        .filter(|(_, stands)| *stands == Stands::Answered)
         .map(|(name, _)| name)
         .collect()
 }
@@ -325,29 +400,58 @@ pub fn unfolded_names(issue: &str, lines: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// Each question asked on `issue`, in the order it was asked, with whether it is open: the reading of `open_names`.
-fn each_question(issue: &str, lines: &[String]) -> Vec<(String, bool)> {
-    let mut asked: Vec<(String, bool)> = Vec::new();
-    let ask = |asked: &mut Vec<(String, bool)>, name: String| {
-        if !asked.iter().any(|(known, _)| *known == name) {
-            asked.push((name, true));
-        }
+/// How a question stands.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stands {
+    Open,
+    /// Open, with an ask-back and no answer after it (#732).
+    AskedBack,
+    Answered,
+    /// Closed by the question asked in its place after an ask-back (#732).
+    Replaced,
+}
+
+/// Each question asked on `issue`, in the order it was asked, with how it stands: the reading of `open_names`.
+fn each_question(issue: &str, lines: &[String]) -> Vec<(String, Stands)> {
+    let mut asked: Vec<(String, Stands)> = Vec::new();
+    let turn = |asked: &mut Vec<(String, Stands)>, name: &String, from: &[Stands], to: Stands| {
+        asked
+            .iter_mut()
+            .filter(|(known, stands)| known == name && from.contains(stands))
+            .for_each(|(_, stands)| *stands = to);
     };
     for line in lines {
         if line.starts_with("[questions] ") {
-            for name in names_after(issue, "[questions] ", line) {
-                ask(&mut asked, name);
+            let names = names_after(issue, "[questions] ", line);
+            // Only a question that the person asked back is replaced, and never by itself (#732).
+            for name in replaced_after(line).iter().filter(|name| !names.contains(name)) {
+                turn(&mut asked, name, &[Stands::AskedBack], Stands::Replaced);
+            }
+            for name in names {
+                if !asked.iter().any(|(known, _)| *known == name) {
+                    asked.push((name, Stands::Open));
+                }
             }
         } else if line.starts_with("[answers] ") {
             for name in names_after(issue, "[answers] ", line) {
-                asked
-                    .iter_mut()
-                    .filter(|(known, _)| *known == name)
-                    .for_each(|(_, open)| *open = false);
+                turn(&mut asked, &name, &[Stands::Open, Stands::AskedBack], Stands::Answered);
+            }
+            for name in asked_back_after(issue, line) {
+                turn(&mut asked, &name, &[Stands::Open], Stands::AskedBack);
             }
         }
     }
     asked
+}
+
+/// The whole names that the words `replaces:q<n>` of a first line of `first_read` give: of the role that asks.
+fn replaced_after(line: &str) -> Vec<String> {
+    let mut words = line.split_whitespace().skip(1);
+    let prefix = words.next().unwrap_or_default();
+    words
+        .filter_map(|word| number_of(word.strip_prefix(REPLACES)?))
+        .map(|n| format!("{}.q{}", prefix, n))
+        .collect()
 }
 
 /// The comments that `issue_comment_bodies` printed: each body followed by a NUL byte. One line break straight
@@ -408,8 +512,31 @@ fn shown_lines(lines: &[&str]) -> Vec<String> {
     kept
 }
 
-/// Reads the choices, the suggestion and the line on the plan's file of a question from its lines.
-fn read_parts(prefix: &str, number: u64, short: String, lines: Vec<String>) -> Question {
+/// Reads the parts of a question from its lines: whether it is in the form, its details, the question it replaces, its
+/// choices, its suggestion and the line on the plan's file. Of a question in the form the choices and the suggestion are
+/// those above the details (#732); one that is not is read whole, as before.
+fn read_parts(prefix: &str, number: u64, short: String, mut lines: Vec<String>) -> Question {
+    let starts = |line: &String, word: &str| line.trim().starts_with(word);
+    let above = lines
+        .iter()
+        .position(|line| starts(line, "Details:"))
+        .unwrap_or(lines.len());
+    let mut missing = Vec::new();
+    if !short.starts_with("Decide:") && !lines[..above].iter().any(|line| starts(line, "Decide:")) {
+        missing.push("Decide:");
+    }
+    if !lines[..above].iter().any(|line| starts(line, "Why it comes up:")) {
+        missing.push("Why it comes up:");
+    }
+    let replaces = lines[..above]
+        .iter()
+        .find_map(|line| line.trim().strip_prefix("replaces:"))
+        .and_then(|name| number_of(name.trim()));
+    let mut details = Vec::new();
+    if missing.is_empty() {
+        details = lines.split_off(above);
+        lines.retain(|line| !starts(line, "replaces:"));
+    }
     let mut choices: Vec<u64> = Vec::new();
     let mut suggestion: Option<String> = None;
     let mut changes_file = None;
@@ -461,6 +588,9 @@ fn read_parts(prefix: &str, number: u64, short: String, lines: Vec<String>) -> Q
         number,
         short,
         lines,
+        details,
+        missing,
+        replaces,
         choices,
         suggested,
         changes_file,
@@ -527,8 +657,8 @@ pub fn open_questions(issue: &str, bodies: &[String]) -> Vec<Question> {
     let kept: Vec<usize> = (0..bodies.len())
         .filter(|at| !gone.get(*at).copied().unwrap_or(false))
         .collect();
-    let counted: Vec<String> =
-        starter::counted(&kept.iter().map(|at| firsts[*at].clone()).collect::<Vec<_>>().join("\n"));
+    let read: Vec<String> = kept.iter().map(|at| first_read(issue, &bodies[*at])).collect();
+    let counted: Vec<String> = starter::counted(&read.join("\n"));
     let open = open_names(issue, &counted);
     let mut found: Vec<Question> = Vec::new();
     for at in kept {
@@ -563,7 +693,7 @@ fn take(question: &Question, typed: &str) -> Result<(String, Option<String>), St
         return match &question.suggested {
             Some(Suggestion::Choice(n)) => Ok((line(&n.to_string()), role_of(*n))),
             Some(Suggestion::Words(words)) => Ok((line(words), None)),
-            None => Err(format!("{} has no suggested answer.", question.name())),
+            None => Err(format!("{} has no suggested answer.", question.short_name())),
         };
     }
     if typed.chars().all(|c| c.is_ascii_digit()) {
@@ -580,7 +710,7 @@ fn take(question: &Question, typed: &str) -> Result<(String, Option<String>), St
         return Err(format!(
             "{} is not one of the choices of {} ({}).",
             typed,
-            question.name(),
+            question.short_name(),
             which
         ));
     }
@@ -588,6 +718,26 @@ fn take(question: &Question, typed: &str) -> Result<(String, Option<String>), St
         return Err("An answer is one line, with no control character.".to_string());
     }
     Ok((line(typed), None))
+}
+
+/// What a question was given at the prompt, by a pair or by its suggestion.
+enum Given {
+    /// An answer, with the role that acts on it, where the question's choices name roles.
+    Answer(Option<String>),
+    /// An ask-back to the role that asked (#732): the question stays open.
+    AskBack,
+}
+
+/// The line of the ask-back that a person's text after the `?` gives for a question (#732), or why it is asked again.
+fn take_back(question: &Question, typed: &str) -> Result<String, String> {
+    let words = typed.trim();
+    if !words.chars().any(char::is_alphanumeric) {
+        return Err("What is asked back needs a letter or a digit.".to_string());
+    }
+    if words.chars().any(char::is_control) {
+        return Err("What is asked back is one line, with no control character.".to_string());
+    }
+    Ok(format!("q{}?{}: {}", question.number, question.role(), words))
 }
 
 /// One line typed in answer to `prompt`, or `None` where the input has ended.
@@ -619,49 +769,70 @@ fn changes_file(question: &Question, role: &Option<String>) -> bool {
     }
 }
 
-/// How a question is shown: its name, where it stands among those shown, what is unclear, and the rest indented.
-fn show(question: &Question, at: usize, of: usize) -> String {
-    let mut text = match question.short.is_empty() {
-        true => format!("\n{} ({} of {})\n", question.name(), at, of),
-        false => format!(
-            "\n{} ({} of {}): {}\n",
-            question.name(),
-            at,
-            of,
-            issue::shown(&question.short)
-        ),
-    };
-    if !question.lines.is_empty() {
-        text.push('\n');
+/// How many questions are open, and on which plan: the one line that names the plan (#732). "issue" stays in it, as the
+/// test of WB-ANSWER-22 reads it; the other lines say "plan" (#659).
+fn heading(value: &str, of: usize) -> String {
+    format!(
+        "{} open question{} on issue {}.\n",
+        of,
+        if of == 1 { "" } else { "s" },
+        value
+    )
+}
+
+/// How to answer, said once before the first question (#732).
+const HOW: &str = "Enter takes the suggestion. A number takes that choice. Other text is the answer in words.
+`d` shows the details. `?` and words ask back, as `? which train is meant`, and the question stays open.
+";
+
+/// The lines of a question or of its details, each indented, with no blank line between them (#732).
+fn indented(lines: &[String]) -> String {
+    lines
+        .iter()
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("  {}\n", issue::shown(line)))
+        .collect()
+}
+
+/// A line of a question without the role in brackets that starts its choice, or the line as it is where it is no choice.
+fn without_role(line: &str) -> String {
+    let bare = line.trim_start();
+    let digits = bare.chars().take_while(char::is_ascii_digit).count();
+    let start = line.len() - bare.len() + digits;
+    if digits == 0 {
+        return line.to_string();
     }
-    for line in &question.lines {
-        if line.is_empty() {
-            text.push('\n');
-        } else {
-            text.push_str(&format!("  {}\n", issue::shown(line)));
+    match line[start..].strip_prefix(". ").map(str::trim_start) {
+        Some(text) if role_of_choice(text).is_some() => {
+            let after = text.split_once(')').map_or("", |(_, after)| after).trim_start();
+            format!("{}. {}", &line[..start], after)
         }
+        _ => line.to_string(),
     }
-    let choices: Vec<String> = question.choices.iter().map(u64::to_string).collect();
-    let how = match (&question.suggested, choices.is_empty()) {
-        (Some(Suggestion::Choice(n)), _) => format!(
-            "Enter takes the suggestion, {}. A number takes that choice ({}). Other text is the answer in words.",
-            n,
-            choices.join(", ")
-        ),
-        (Some(Suggestion::Words(words)), true) => format!(
-            "Enter takes the suggestion, \"{}\". Other text is the answer in words.",
-            issue::shown(words)
-        ),
-        (Some(Suggestion::Words(words)), false) => {
-            format!("Enter takes the suggestion, \"{}\". A number takes that choice ({}). Other text is the answer in words.", issue::shown(words), choices.join(", "))
-        }
-        (None, false) => format!(
-            "There is no suggestion. A number takes that choice ({}). Other text is the answer in words.",
-            choices.join(", ")
-        ),
-        (None, true) => "There is no suggestion and no choice. Write the answer in words.".to_string(),
-    };
-    text.push_str(&format!("\n{}\n", how));
+}
+
+/// How a question is shown: one block (#732), after a blank line, of its name without the plan, where it stands among
+/// those shown, what the person decides, and the rest indented, with its details where `details` says so. The role before
+/// a choice is left out where every choice names the role that asked.
+fn show(question: &Question, at: usize, of: usize, details: bool) -> String {
+    let mut text = format!("\n{} ({} of {})", question.short_name(), at, of);
+    if !question.short.is_empty() {
+        text.push_str(&format!(": {}", issue::shown(&question.short)));
+    }
+    text.push('\n');
+    if !question.missing.is_empty() {
+        let missing: Vec<String> = question.missing.iter().map(|part| format!("no \"{}\"", part)).collect();
+        text.push_str(&format!("  (not in the form: it has {})\n", missing.join(" and ")));
+    }
+    if question.own_roles() {
+        let lines: Vec<String> = question.lines.iter().map(|line| without_role(line)).collect();
+        text.push_str(&indented(&lines));
+    } else {
+        text.push_str(&indented(&question.lines));
+    }
+    if details {
+        text.push_str(&indented(&question.details));
+    }
     text
 }
 
@@ -709,10 +880,7 @@ fn answer_text(message: &str, name: &str) -> Option<String> {
 /// open again by its own questions (the deviation of #303). The one rule of `--amend`, for the writer and the readers.
 pub fn read_by(entries: &[&crate::stamps::Entry], at: usize, on: &str, name: &str) -> Option<u64> {
     use crate::stamps::Kind;
-    let asker = name
-        .strip_prefix(&format!("{}.", on))
-        .and_then(|rest| rest.rsplit_once('.'))
-        .map_or("planner".to_string(), |(role, _)| role.to_string());
+    let asker = asker_of(on, name);
     let rounds: Vec<(usize, u64)> = entries
         .iter()
         .enumerate()
@@ -902,7 +1070,8 @@ pub fn answer(
         return 0;
     };
     // `--show` writes nothing, so it needs no key; every other way writes commits that count only if signed.
-    let signing = if *asked != Asked::Show {
+    let showing = matches!(asked, Asked::Show { .. });
+    let signing = if !showing {
         match crate::stamps::ready_for_answer(root) {
             Ok(made) => Some(made),
             Err(why) => {
@@ -932,7 +1101,7 @@ pub fn answer(
     }
     let questions = open_questions(value, &ledger.comments());
     if questions.is_empty() && !matches!(asked, Asked::Amend(_)) {
-        if *asked == Asked::Show {
+        if showing {
             let _ = out.write_all(amended_text(&ledger, value).as_bytes());
         }
         crate::refusal::inform(
@@ -944,13 +1113,11 @@ pub fn answer(
         );
         return 0;
     }
-    if *asked == Asked::Show {
-        let shown: Vec<String> = questions
-            .iter()
-            .enumerate()
-            .map(|(at, question)| show(question, at + 1, questions.len()))
-            .collect();
-        let _ = out.write_all(shown.concat().trim_start_matches('\n').as_bytes());
+    if let Asked::Show { details } = asked {
+        let _ = out.write_all(heading(value, questions.len()).as_bytes());
+        for (at, question) in questions.iter().enumerate() {
+            let _ = out.write_all(show(question, at + 1, questions.len(), *details).as_bytes());
+        }
         let changed = amended_text(&ledger, value);
         if !changed.is_empty() {
             let _ = write!(out, "\n{}", changed);
@@ -959,15 +1126,11 @@ pub fn answer(
     }
     // The answers to amend (#553), and the commit each takes the place of.
     let mut amending: Vec<Amending> = Vec::new();
-    // Each question answered, with its line `q<n>: …`, in the order asked.
-    let mut answered: Vec<(&Question, String, Option<String>)> = Vec::new();
+    // Each question answered or asked back, with its line `q<n>: …` or `q<n>?<role>: …`, in the order asked.
+    let mut answered: Vec<(&Question, String, Given)> = Vec::new();
     // Where it is not given, the role that acts on a question whose choices name roles is the one that asked.
     let settled = |question: &Question, role: Option<String>| {
-        if question.roled() {
-            Some(role.unwrap_or_else(|| question.role()))
-        } else {
-            None
-        }
+        Given::Answer(question.roled().then(|| role.unwrap_or_else(|| question.role())))
     };
     match asked {
         Asked::Pairs(pairs) | Asked::Suggested(pairs) => {
@@ -981,7 +1144,7 @@ pub fn answer(
                     }
                 }
             }
-            let mut taken: Vec<(&Question, String, Option<String>)> = Vec::new();
+            let mut taken: Vec<(&Question, String, Given)> = Vec::new();
             for (question, text) in &given {
                 match take(question, text) {
                     Ok((line, role)) => taken.push((question, line, settled(question, role))),
@@ -1028,21 +1191,14 @@ pub fn answer(
                 }
             };
             for one in &amending {
-                answered.push((&one.question, one.line.clone(), one.role.clone()));
+                answered.push((&one.question, one.line.clone(), Given::Answer(one.role.clone())));
             }
         }
-        Asked::Show => unreachable!("--show returned above"),
-        Asked::Each => {
-            // "issue" stays in this line, as the test of WB-ANSWER-22 reads it; the other lines say "plan" (#659).
-            let _ = writeln!(
-                out,
-                "{} open question{} on issue {}.",
-                questions.len(),
-                if questions.len() == 1 { "" } else { "s" },
-                value
-            );
+        Asked::Show { .. } => unreachable!("--show returned above"),
+        Asked::Each { details } => {
+            let _ = write!(out, "{}{}", heading(value, questions.len()), HOW);
             for (at, question) in questions.iter().enumerate() {
-                let _ = out.write_all(show(question, at + 1, questions.len()).as_bytes());
+                let _ = out.write_all(show(question, at + 1, questions.len(), *details).as_bytes());
                 let ended = |out: &mut dyn Write, err: &mut dyn Write, answered: usize| {
                     let _ = writeln!(
                         err,
@@ -1056,9 +1212,31 @@ pub fn answer(
                     1
                 };
                 loop {
-                    let Some(typed) = ask_line(input, out, &format!("{}> ", question.name())) else {
+                    let Some(typed) = ask_line(input, out, &format!("{}> ", question.short_name())) else {
                         return ended(out, err, answered.len());
                     };
+                    // `d` alone is no answer, and nothing of it is written (#732).
+                    if typed.trim() == "d" {
+                        let said = match question.details.is_empty() {
+                            true => format!("{} has no details.\n", question.short_name()),
+                            false => indented(&question.details),
+                        };
+                        let _ = out.write_all(said.as_bytes());
+                        continue;
+                    }
+                    // `?` and words ask the role back: no role is asked for, as the question stays open (#732).
+                    if let Some(words) = typed.trim_start().strip_prefix('?') {
+                        match take_back(question, words) {
+                            Ok(line) => {
+                                answered.push((question, line, Given::AskBack));
+                                break;
+                            }
+                            Err(why) => {
+                                let _ = writeln!(out, "{} Answer again.", why);
+                                continue;
+                            }
+                        }
+                    }
                     match take(question, &typed) {
                         Ok((line, mut role)) => {
                             // A choice with no role, and words, leave it to the person who answers.
@@ -1067,10 +1245,10 @@ pub fn answer(
                                 let roles = ROLES.join(", ");
                                 let prompt = format!(
                                     "{}: which role acts on it? Enter takes {}. The roles: {}.\n{} role> ",
-                                    question.name(),
+                                    question.short_name(),
                                     asking,
                                     roles,
-                                    question.name()
+                                    question.short_name()
                                 );
                                 let Some(typed) = ask_line(input, out, &prompt) else {
                                     return ended(out, err, answered.len());
@@ -1084,7 +1262,7 @@ pub fn answer(
                                     let _ = writeln!(out, "{} is not a role. Answer again.", issue::shown(typed));
                                 }
                             }
-                            answered.push((question, line, role));
+                            answered.push((question, line, Given::Answer(role)));
                             break;
                         }
                         Err(why) => {
@@ -1096,11 +1274,11 @@ pub fn answer(
         }
     }
     // One comment per role, in the order the roles first asked.
-    let mut comments: Vec<(String, Vec<(&Question, String, Option<String>)>)> = Vec::new();
-    for (question, line, role) in answered {
+    let mut comments: Vec<(String, Vec<(&Question, String, Given)>)> = Vec::new();
+    for (question, line, given) in answered {
         match comments.iter_mut().find(|(prefix, _)| *prefix == question.prefix) {
-            Some((_, kept)) => kept.push((question, line, role)),
-            None => comments.push((question.prefix.clone(), vec![(question, line, role)])),
+            Some((_, kept)) => kept.push((question, line, given)),
+            None => comments.push((question.prefix.clone(), vec![(question, line, given)])),
         }
     }
     let texts: Vec<String> = comments
@@ -1108,12 +1286,10 @@ pub fn answer(
         .map(|(prefix, kept)| {
             let names: Vec<String> = kept
                 .iter()
-                .map(|(question, _, role)| {
-                    format!(
-                        "q{}{}",
-                        question.number,
-                        role.as_ref().map_or(String::new(), |role| format!(">{}", role))
-                    )
+                .map(|(question, _, given)| match given {
+                    Given::Answer(Some(role)) => format!("q{}>{}", question.number, role),
+                    Given::Answer(None) => format!("q{}", question.number),
+                    Given::AskBack => format!("q{}?{}", question.number, question.role()),
                 })
                 .collect();
             let lines: String = kept.iter().map(|(_, line, _)| format!("{}\n", line)).collect();
@@ -1236,7 +1412,7 @@ pub fn answer(
     for (_, kept) in &comments {
         let changing: Vec<String> = kept
             .iter()
-            .filter(|(question, _, role)| changes_file(question, role))
+            .filter(|(question, _, given)| matches!(given, Given::Answer(role) if changes_file(question, role)))
             .map(|(question, _, _)| question.name())
             .collect();
         if changing.is_empty() {

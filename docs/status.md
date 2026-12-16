@@ -24,7 +24,7 @@ Plans in the flow:
 ```
 
 - **Two headings, by whose move it is.**
-  `Plans waiting for you` lists a plan whose next move is a person's: a question is open, a session ended needing a person, an answer waits for a person (`[answers]` names `person`), or the plan is not accepted (`planned`).
+  `Plans waiting for you` lists a plan whose next move is a person's: a question is open that was not asked back (#732), a session ended needing a person, an answer waits for a person (`[answers]` names `person`), or the plan is not accepted (`planned`).
   A wait from an answer that names `person` ends with the person's signed `[edit]` (`wb plan edit`) or acceptance of the plan's file (`wb accept`) after that answer, and with nothing else: no round's stamp ends it (WB-STATUS-441).
   While it holds, `wb start` of every role on the plan is refused ([Sessions](sessions.md), WB-BUILD-461).
   `Plans in the flow` lists the rest: an agent's move.
@@ -88,6 +88,7 @@ Plans in the flow:
     For a session that ended needing a person with no question open it is a person, as where a question is open (#722): `move` is `person`, `person_move` `needs_person` and `waits_for` `{"role":"person","reason":"needs_person","name":null}`, in format 1 (examples: `tests/golden/status/needs_person_no_question.json` and `tests/golden/status/review_findings_open.json`). For the planner over a file that holds questions or is not to be accepted, it is the planner with the reason `needs_person`, whose round a person starts: `move` is `person` and `person_move` `look` (#557).
     For a plan with no file or a stale one, it is the planner with the reason `look`: `{"role":"planner","reason":"look","name":null}`. A person runs the planner, so `move` is `person` and `person_move` `look`. This holds only where the plan's own state gives the `look`, and no session of the plan runs. Answers not yet folded in (#661), or a review with nothing to fix (#765), keep the person with the reason `look`. In format 1 (#810; examples: `tests/golden/status/no_file.json` and `tests/golden/status/stale.json`).
     For an answer that waits for a role it is that role, the reason `answer` and the answer's name.
+    For a question the person asked back (#732) it is the role that asked it, the reason `answer` and the question's name, and `move` is `agent`: the first such question, before any other that is open, a needs_person or an answer that waits. The question stays in `questions` until the role asks it again.
     Otherwise it is the role whose step follows the stage (`tester`, `coder`, `reviewer`, `fixer`), with a null reason and name; after the fix of the last round of review that the rule table allows (`review_rounds`, of the installed revision) a person checks it: `{"role":"person","reason":"rounds","name":null}`, and `move` is `person`.
     Whether a review left a finding to fix is on the change, not on the plan's ref, so after a review it names the fixer, whose session answers each finding and has none to answer after a review with none;
     `move` and `waits_for` never disagree: `move` is `person` where `waits_for` names the person, `agent` where it names a role;
@@ -132,6 +133,8 @@ Plans in the flow:
   A question is asked by a commit whose first line is `[questions] <plan>.<role> q1 q2` (`[questions] <plan> q1` for the planner), which names `<plan>.<role>.q1` and `<plan>.<role>.q2`, and closed by `[answers] <plan>.<role> q1 …`, which names the questions it answers ([Answering the questions](#answering-the-questions)).
   The forms of revision 0.0.8 (a question `[question] <name>`, an `[answer] <name> …` line, and `[answer] <plan> suggested`) are not read: they open and close no question (#656).
   Other words after `[answers] <plan>.<role>` close nothing.
+  A word `q2?planner` there is an ask-back (#732): its question stays open, and until it is answered or asked again the plan waits for the role that asked it and for no person: it is under `Plans in the flow`, and `wb status <plan>` prints `waits for: <role> (<question>)`.
+  A new question with a line `replaces: q2` closes the question of its own role that it names, only where the person asked that one back; it is then neither open nor answered.
 - **A session that needs a person** (#311).
   A plan whose last session ended with a `needs_person` that is not `none` is under `Plans waiting for you`, with `needs a person (<role> round <n>: wb status <plan>)` on its line, and no word of the session's reason (#368). `wb status <plan>` prints `waits for: person (<reason>)`, the reason as one line (each run of white space as one space, escaped, then cut so that the line is at most 200 characters as printed, with `...` at the end of a cut one, and never inside an escape), and the whole reason under `Needs a person:`, each line as written and indented by two spaces; a reason that holds a character that a prompt never holds is printed nowhere, and both say so.
   Where no question of the plan is open, as `wb answer --show` finds none, the plan still waits for a person, `N`, as where a question is open (#722): what the session needs is outside what a round can do. `wb status <plan>` prints `waits for: person (<reason>)` and, where the order of the roles gives a role a round, `(use "wb start <role> <plan>" to go on once a person has acted)`: the role whose step follows the stage (the coder after the tests, the reviewer after the build, the fixer after a review, the reviewer after a fix while rounds of review are left), never the next round of the role that asked (#639). Where the order gives a person (after the fix of the last round of review), or `wb start` would give the role no round (a fixer with no reviewer stamp that counts), or a session of the plan runs (#704), there is no such hint. The JSON form gives `move` `person`, `person_move` `needs_person` and `waits_for` a person with the reason `needs_person`.
@@ -208,22 +211,24 @@ Plans in the flow:
 ## Answering the questions
 
 A session asks what only a person can settle, in one commit for the session on the plan's ref (#145, #238).
-`wb answer <plan>` shows each open question in full in the terminal and writes the answers on the plan's ref, in the form the next session and `wb status` read.
+`wb answer <plan>` shows each open question in the terminal and writes the answers on the plan's ref, in the form the next session and `wb status` read.
 The questions and the answers stay on the plan's ref, where the team, the next session and an assessor read them; nothing of them is read from the tracker or posted to it (#659).
 
 A question takes one line, and the rest is folded under `<details>`, which GitHub and GitLab show closed:
 
 ```text
 [questions] 54.tester q1 q2
-q1: Is a clause that no test may reach left without a test?
+q1: Decide: is one part of the brake's rule left without a test?
 <details>
 
-Why it matters: nothing fails if the clause breaks.
+Why it comes up: the issue wants every part tested. The tester may not read what it needs to test this one.
 
-1. (tester) Let the tester read the two files of tests.
-2. (person) Change the plan's file and accept it again.
+1. (tester) Let the tester read the two files of tests, and the part is tested.
+2. (person) Change the plan's file and accept it again, and the part goes.
 
-Suggested: 1, because the clause needs a check.
+Suggested: 1, because nothing else shows when that part breaks.
+
+Details: `tests/brake.c`, `tests/bench.h`, row TR-3.
 
 </details>
 
@@ -232,7 +237,8 @@ q2: …
 
 ```sh
 wb answer 54                    # each open question, one at a time
-wb answer 54 --show             # read every open question in full, answer none
+wb answer 54 --show             # read every open question, answer none
+wb answer 54 --details          # the same as the first, with the details of each
 wb answer 54 --suggested        # every suggestion
 wb answer 54 tester.q1 2        # one answer, without asking
 wb answer 54 tester.q1 2 q3 1   # several answers, in one call
@@ -245,14 +251,24 @@ A choice starts with the role that acts on it, in brackets (#226): `tester`, `co
 A choice that changes the plan's file is `(person)`.
 So the answer says whose move is next, and `wb status <plan>` says it too ([Where each plan stands](#where-each-plan-stands)).
 
-- **What it shows:** each open question of the plan, in the order asked, with its name, what is unclear, why it matters, the choices and the suggestion, laid out plainly.
-  A question is open until an answer names it, as `wb status` reads it, and a question a `[revert]` marker took back is not shown.
+- **What it shows:** each open question of the plan, in the order asked, as one block: its name, what the person decides (`Decide:`), `Why it comes up:`, the choices and the suggestion (#732).
+  The plan is named once, at the top, and a question without it: `q2` for the planner's, `tester.q1` for another role's.
+  The role before a choice is left out where every choice names the role that asked.
+  The `Details:` of a question, the paths, rows, tests and code it rests on, are shown by `d` or with `--details`.
+  A question with no `Decide:` or no `Why it comes up:`, as one of before, is shown whole, and it is said that it is not in the form.
+  A question is open until an answer names it or another replaces it after an ask-back, as `wb status` reads it, and a question a `[revert]` marker took back is not shown.
   The questions of revision 0.0.8, one `[question] <name>` comment each, are not read, and none is shown (#656).
-- **What it asks:** Enter takes the suggestion.
+- **What it asks:** how to answer is said once, before the first question.
+  Enter takes the suggestion.
   A number takes that choice; a number that is not one of the choices is asked again.
   Any other text is the answer in words.
   A choice takes the role it names.
   For words, or a choice with no role, it asks which role acts on the question, and Enter takes the role that asked; a word that is no role is asked again.
+  `d` alone shows the details of the question, and the question is asked again.
+- **To ask back** (#732): `?` and words, as `? which train is meant`, ask the role that asked, in place of an answer.
+  It is written in the commit of answers of that role, as `[answers] 54.tester q1>tester q2?tester` and a line `q2?tester: which train is meant`, and `wb` starts no session for it.
+  The question stays open. The next round of the role is brought the ask-back with its questions and answers, and asks the question again in other words, as a new question that names the old one in a line `replaces: q2`.
+  A `?` with no words is a slip, and the question is asked again.
 - **On the plan's ref** (#238, #659).
   The questions are those of the plan's ref alone; a plan whose ref holds no stamp and no questions commit has no open question, and `wb answer` says so and ends with 0.
   A word that is no plan, with neither a ref nor a branch, is refused with 1 and nothing is written; where it is the branch of a plan, the refusal names the plan (#818).
@@ -263,9 +279,11 @@ So the answer says whose move is next, and `wb status <plan>` says it too ([Wher
 - **What it writes:** the first line of each commit is `[answers] 54.tester q1>tester q2>person`, the role that acts after each question, then `q1: 2` and `q2: <words>`, a line each.
   A question of 0.10.0 or before, whose choices name no role, is answered as before: `[answers] 54.tester q1 q2`, no role asked and none written.
   Nothing is written until every question shown has its answer: an input that ends first, or Ctrl-C, writes nothing.
-- **`--show`** (#225) prints each open question in full, as it is laid out when `wb answer` asks, the questions apart by one empty line, to standard output, so it can be piped to a pager.
+- **`--show`** (#225) prints each open question, as it is laid out when `wb answer` asks, the questions apart by one empty line, to standard output, so it can be piped to a pager.
   It asks nothing, posts nothing and writes nothing, and ends with 0; with no question open it says so, as `wb answer` does.
   With `--suggested`, or with a question and its answer, it ends with 2.
+- **`--details`** (#732) shows the details of each question with the rest of it, when it is asked or with `--show`.
+  With `--suggested`, `--amend`, or a question and its answer, it ends with 2, as no question is shown.
 - **`--suggested`** takes every suggestion and names the questions that have none, which stay open.
   A suggestion is written out, as `q1: 1`.
 - **`<question> <answer>`** answers one question without asking: `tester.q1`, or `q1` for the planner, whose questions are `<plan>.q<n>`.

@@ -32,44 +32,49 @@ existing_tests_changed: [<the name of an existing test the issue changes>: <the 
 tests_in_source: [<paths>]
 questions:
   - |
-    {plan}.q1: <what is unclear>
-    Why it matters: <one or two sentences>
+    {plan}.q1: Decide: <one line>
+    Why it comes up: <two or three sentences>
 
     1. (<role>) <the first choice>
     2. (<role>) <the second choice>
 
     Suggested: 1, because <the reason>
+
+    Details: <the paths, rows, tests and code it rests on>
 ```
 
 - Commit the file alone, on the branch your view is on, with `git add -f .watchbill/plans/{plan}.yml`: the folder is in `.gitignore`, as the plan's file is not the project's code. The commit holds that file and nothing else. A second session commits it alone again. The plan's file lives on the plan's ref, `refs/watchbill/plans/{plan}`, not on {branch}: after your session the program takes the file from your last commit, writes it there after your stamp, and pushes it. You push nothing and open no change.
 - A requirement is what the change must do, and that a test or a reading of the code can show. That the review checks something is not a requirement. How an existing test changes goes under `existing_tests_changed`, with the reason, and never as a requirement. A clause that no test can show stays a requirement and says so in its text, so that the review knows to read for it.
 - One requirement for each thing the issue asks the change to do, and one thing in each. Its ID is the plan and the number of the point, such as `{plan}.1`. Where the project has a table of requirements, it is the ID of the row. Its `text` keeps the issue's words where it can, and its `source` says where in the issue it comes from.
 - What the issue leaves open goes under `questions`, one point each. You do not answer it, not even where an answer looks plain. A person answers on the issue, a second planner folds the answer into the file, and the file is accepted only when `questions` is empty. Each question starts with its name, `{plan}.q<n>`, where `<n>` is its number, and keeps it when others are removed. A new question takes the next number.
-- You post nothing on the issue. Each question goes in full into the plan's file, under `questions`, as one text in the form above: its name and what is unclear on its first line, then the rest of it. After your session the program records the new questions as one commit on the plan's ref, and posts them nowhere. The first line of the commit is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`. In it, a question named `{plan}.q<n>` under `questions` is `q<n>` in the commit. Each question says the place in the code or the issue it is about. The program records no question twice: a question that stands already is not recorded again.
+- You post nothing on the issue. Each question goes in full into the plan's file, under `questions`, as one text in the form above: its name and its `Decide:` on its first line, then the rest of it. After your session the program records the new questions as one commit on the plan's ref, and posts them nowhere. The first line of the commit is `[questions] {plan}` and the name of each question it holds, as `[questions] {plan} q1 q2`. In it, a question named `{plan}.q<n>` under `questions` is `q<n>` in the commit. Each question says the place in the code or the issue it is about, in its `Details:`. The program records no question twice: a question that stands already is not recorded again.
 - `<n>` counts on from the highest number of the planner's questions already on the plan, in `[questions] {plan}` comments, as `.watchbill/issue/{plan}.questions` holds them, and under `questions` of the plan's file in your view, so that no name is used twice.
-- A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:
-  - What is unclear: one sentence, in the issue's own words where it has them.
-  - Why it matters: what the change does differently by the answer, in one or two sentences, without the code's names unless the person needs them to answer.
-  - The choices, numbered from 1, where there are any. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step. Each is `(planner)`, as a second planner folds every answer into the plan's file; `(person)` only for a step no role may do.
+- A question is written so that a person can answer it without opening the code. In plain words, it holds what the person decides, why it comes up, the choices, each with the role that acts on it, a suggested answer, the details, and nothing else:
+  - `Decide:` one line, in the words of the issue and of the person, with no path, row ID or function name.
+  - `Why it comes up:` two or three sentences, what the issue wants and what stands in the way or is left open, without the code's names.
+  - The choices, numbered from 1, where there are any. Each says what it means for the person and for the work. Each starts with the role that acts on it, in brackets: `1. (tester) Narrow the requirement.` The words are the roles of the revision (`planner`, `tester`, `coder`, `reviewer`, `fixer`) and `person` for a person's own step. Each is `(planner)`, as a second planner folds every answer into the plan's file; `(person)` only for a step no role may do.
   - A suggested answer, marked as a suggestion, with its reason in one sentence: `Suggested: 1, because …`. It names its choice by number. You never act on it before a person answers.
+  - `Details:` the paths, rows, tests and code the question rests on, last. `wb answer` shows them only when the person asks for them, so nothing the person needs to decide is there alone.
   - Nothing else: no recap of the issue, and no list of what you read.
-- Each question is one line, its name and what is unclear. The rest is folded under `<details>`. The commit is in this form:
+- Each question is one line, its name and its `Decide:`. The rest is folded under `<details>`. The commit is in this form:
 
 ```text
 [questions] {plan} q1 q2
-q1: <what is unclear>
+q1: Decide: <one line>
 <details>
 
-Why it matters: <one or two sentences>
+Why it comes up: <two or three sentences>
 
 1. (<role>) <the first choice>
 2. (<role>) <the second choice>
 
 Suggested: 1, because <the reason>
 
+Details: <the paths, rows, tests and code it rests on>
+
 </details>
 
-q2: <what is unclear>
+q2: Decide: <one line>
 <details>
 
 …
@@ -84,8 +89,9 @@ q2: <what is unclear>
 - An answer is read so:
   - By number: `q1: 2` takes choice 2 of that question, in its words.
   - In words: any other text after the name is the answer, such as "2, but only for the first command", or plain words. A number that is not one of the question's choices is no answer, and the question stays open.
-- A second session, a fresh one, folds the answers in. Where the plan's file is in your view already (the program puts the file of the plan's ref there), you read the questions and answers in `.watchbill/issue/{plan}.questions` and take each answer of a person as part of the issue. You change the file to hold it, in the requirements, `changes`, `reads` or `existing_tests_changed`, and remove the question answered. A question with no answer you keep, and you never answer it yourself. You commit the file alone again. Where `.watchbill/issue/{plan}.md` no longer has the hash under `from`, the issue has changed, and you write the file anew from it.
-- A question whose answer says nothing (no choice of it, and no words that settle it) is asked again as a new question under `questions`, with the next number, in the form above. Its first line names the question it asks again, as `{plan}.q3: <what is unclear> (q1 asked again)`; the question it asks again is not kept under `questions`. It is never handed back under `needs_person` as words that send a person to `wb answer`: with no question open, `wb answer` has nothing to take.
+- A person may ask back in place of an answer: a line `q1?planner: <words>` in the answers of `.watchbill/issue/{plan}.questions` is an ask-back, and its question is open still. Ask that question again in your next round, as a new question with the next number, in the form above and in other words, with what the person asked answered in `Why it comes up:` or in the options. Under its first line, a line `replaces: <question>`, as `replaces: q1`, names the one it replaces by its short name, and the program counts that one closed. The question replaced is not kept under `questions`: it needs no answer.
+- A second session, a fresh one, folds the answers in. Where the plan's file is in your view already (the program puts the file of the plan's ref there), you read the questions and answers in `.watchbill/issue/{plan}.questions` and take each answer of a person as part of the issue. You change the file to hold it, in the requirements, `changes`, `reads` or `existing_tests_changed`, and remove the question answered. A question with no answer you keep, unless you replace it after an ask-back, and you never answer it yourself. You commit the file alone again. Where `.watchbill/issue/{plan}.md` no longer has the hash under `from`, the issue has changed, and you write the file anew from it.
+- A question whose answer says nothing (no choice of it, and no words that settle it) is asked again as a new question under `questions`, with the next number, in the form above. Its first line names the question it asks again, as `{plan}.q3: Decide: <one line> (q1 asked again)`; the question it asks again is not kept under `questions`. It is never handed back under `needs_person` as words that send a person to `wb answer`: with no question open, `wb answer` has nothing to take.
 - Find the guards among the existing tests. Where a clause holds already before the change and an existing test shows it, name that test under `guard` of the requirement, as the project names its tests. Leave `guard` out where there is none. Name no test you have not found in the code.
 - `interface`: the names, types and signatures the tests will call, as they are in the code, or as the issue says they will be.
 - `changes`: the paths the change may change, and no more. A path in `changes` that is a folder not yet in the repository ends with `/`; a file never does.

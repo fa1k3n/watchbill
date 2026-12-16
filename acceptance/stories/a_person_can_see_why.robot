@@ -187,6 +187,10 @@ A plan with no file, and one not accepted, are refused in one line, with the ste
     Run Wb    accept    brakes
     Exit Status Should Be    1
     Wb Should Refuse With The Step On The Next Line    accept    the plan brakes waits for a person: its state is no file. Nothing written.    wb start planner brakes
+    Run Wb    plan    edit    brakes
+    Exit Status Should Be    1
+    Wb Should Refuse With The Step On The Next Line    plan edit    brakes has no plan's file yet. Nothing opened.    wb start planner brakes
+    No Line That Holds Should Show Git    brakes has no plan's file yet
     The Planner Wrote The File Of The Plan With No Questions    ${plan}
     Run Wb    start    tester    brakes
     Exit Status Should Be    1

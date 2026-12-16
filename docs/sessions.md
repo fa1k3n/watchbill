@@ -211,7 +211,7 @@ They are worked out, never asked.
   The tracker is not read for them (#333, #659): the plan's ref alone is read.
   It reads the plan's file from the last commit it took back, not from the working tree.
   A question that holds a control character (but a line break or a tab), a line separator or a bidirectional control is written by no one: `wb` names it escaped, as a limit, and ends with 1.
-  The commit's message: `[questions] <plan> q1 q2`, then for each question its line `q<n>: <what is unclear>` and the rest under `<details>`, as the file has it.
+  The commit's message: `[questions] <plan> q1 q2`, then for each question its line `q<n>: Decide: <one line>` and the rest under `<details>`, as the file has it.
   A file with no new question writes nothing.
 - **The next step after a planner round** (#299).
   Where the round's file came back onto the plan's ref, at the end of the session or by `--take-back`, and the start ends with 0, `wb start` says the next step as a hint in git's form, on standard error, and names no checkout: `(use "wb answer <plan>" to answer them, then "wb start planner <plan>" to plan again)` where the file holds questions, `(use "wb accept <plan>" to accept the plan)` where it holds none. The plan is named by its name, or by the first 12 hex digits of its hash where it has none or another plan holds the same name.
@@ -228,7 +228,7 @@ They are worked out, never asked.
   Without `change_text`, the reviewer and the fixer are refused, naming the line, which `wb upgrade` adds.
 - **What `wb` posts for a session** (#153).
   A session posts nothing.
-  It writes in `/run/watchbill/`, beside `{description}`: `{questions}`, each question in full, from a line `q<n>: <what is unclear>`; `{change_comment}`, the reviewer's findings or the fixer's answers; and `{needs_person}`, what only a person can settle.
+  It writes in `/run/watchbill/`, beside `{description}`: `{questions}`, each question in full, from a line `q<n>: Decide: <one line>`; `{change_comment}`, the reviewer's findings or the fixer's answers; and `{needs_person}`, what only a person can settle.
   After the commits are taken back, `wb` reads each as it reads the description (a plain file of 64 KiB at most, never through a link, UTF-8, with no control character but a line break or a tab, no line separator and no bidirectional control) and says on standard error what it will write or post, then does so, as the person, outside the sandbox.
   The questions of the tester, the coder, the reviewer and the fixer that the plan's ref does not hold yet are written as one questions commit on the ref after the stamp (#238), its first line `[questions] <plan>.<role> q1 q2`, then each question's line and the rest under `<details>`, and `wb` says `wrote the questions as the commit <c> on <ref>`, but for a plan, of which only `wb start -v` says it, as `questions <short> recorded on <ref> (not posted to the tracker)` (#708); nothing is posted (#659).
   A reviewer or a fixer of a change with no plan has no ref, and so no place for questions (#659): its questions are written nowhere, but said whole on standard error as a limit, with how to go on (plan the change with `wb plan`, and start the role of the plan), and the start ends with 1.

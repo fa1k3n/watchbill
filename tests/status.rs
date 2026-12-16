@@ -8916,3 +8916,224 @@ fn test_WB_STATUS_490_the_short_form_and_porcelain_of_a_named_plan_are_as_they_w
         assert!(!words.contains(&"ring-clear"), "{:?}: {}", args, line);
     }
 }
+
+// ---- #732 (WB-ANSWER-261, WB-ANSWER-262): a question the person asked back waits for the role that asked it ----
+//
+// The ask-backs of these tests are typed at `wb answer`, so that `wb status` reads what `wb answer` writes.
+
+/// Plan 54, accepted, with its rounds and its questions on its ref: one of `role` where it is the planner, else two.
+fn asked_by(role: &str) -> Folder {
+    let folder = set_up();
+    open(&folder.path, &["54"]);
+    comments(&folder.path, "54", &[]);
+    branch(&folder.path, "54", true);
+    let stamp = format!("[stamp] {} round 1", role);
+    let asked = match role {
+        "planner" => "[questions] 54 q1\n\nq1: Which brake?\n".to_string(),
+        _ => format!("[questions] 54.{} q1 q2\n\nq1: Which brake?\n<details>\n\n1. (coder) The front brake.\n\n</details>\n\nq2: Which unit?\n<details>\n\n1. (coder) The metre.\n\n</details>\n", role),
+    };
+    stamps_on_ref(&folder.path, "54", &[&stamp, &asked]);
+    folder
+}
+
+/// `wb answer <plan>` with what a person types, ended with 0.
+fn typed_at_answer(folder: &Path, plan: &str, typed: &str) {
+    let run = wb(folder, &["answer", plan], typed);
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+}
+
+/// The line of `plan` in the JSON form waits for `role` to answer an ask-back to the question `name`, and for no person.
+fn waits_to_answer(folder: &Path, plan: &str, role: &str, name: &str) {
+    for args in [&[][..], &[plan]] {
+        let (out, _, _) = json_of(folder, None, args);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, plan);
+        assert_eq!(line.at("move").as_str(), Some("agent"), "{}", out);
+        assert!(line.at("person_move").is_null(), "{}", out);
+        let waits = line.at("waits_for");
+        assert_eq!(waits.keys(), ["role", "reason", "name"], "{}", out);
+        assert_eq!(waits.at("role").as_str(), Some(role), "{}", out);
+        assert_eq!(waits.at("reason").as_str(), Some("answer"), "{}", out);
+        assert_eq!(waits.at("name").as_str(), Some(name), "{}", out);
+        // The question is open still.
+        assert!(line.at("questions").strings().contains(&name), "{}", out);
+        assert!(!line.at("answered").strings().contains(&name), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_261_a_question_asked_back_waits_for_the_role_that_asked_it_and_not_for_a_person() {
+    for (role, name, typed) in [
+        ("planner", "54.q1", "? which train\n"),
+        ("tester", "54.tester.q2", "1\n? which train\n"),
+    ] {
+        let folder = asked_by(role);
+        let (out, _) = stdout(&folder.path, &["status"]);
+        assert!(out.contains("Plans waiting for you:\n"), "{}", out);
+        let (before, _, _) = json_of(&folder.path, None, &["54"]);
+
+        typed_at_answer(&folder.path, "54", typed);
+
+        let (out, _) = stdout(&folder.path, &["status", "54"]);
+        assert!(out.contains(&format!("\nwaits for: {} ({})\n", role, name)), "{}", out);
+        assert!(out.contains(&format!("\nquestions open: {}\n", name)), "{}", out);
+        waits_to_answer(&folder.path, "54", role, name);
+        // The list puts it under no heading of the person's.
+        let (out, _) = stdout(&folder.path, &["status"]);
+        assert!(out.contains("54") && !out.contains("Plans waiting for you:"), "{}", out);
+        // No field is added to the line of the plan.
+        let (after, _, _) = json_of(&folder.path, None, &["54"]);
+        let keys = |out: &str| -> Vec<String> {
+            plan_line(&json::lines(out), "54")
+                .keys()
+                .iter()
+                .map(|key| key.to_string())
+                .collect()
+        };
+        assert_eq!(keys(&after), keys(&before), "{}", after);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_261_the_ask_back_comes_before_an_answer_of_the_same_run_that_waits_for_another_role() {
+    let folder = asked_by("tester");
+    typed_at_answer(&folder.path, "54", "? which train\n1\n");
+    waits_to_answer(&folder.path, "54", "tester", "54.tester.q1");
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(out.contains("\nwaits for: tester (54.tester.q1)\n"), "{}", out);
+    assert!(!out.contains("waits for: coder"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_261_an_answer_after_the_ask_back_ends_the_wait_for_the_role_that_asked() {
+    let folder = asked_by("tester");
+    typed_at_answer(&folder.path, "54", "1\n? which train\n");
+    waits_to_answer(&folder.path, "54", "tester", "54.tester.q2");
+    typed_at_answer(&folder.path, "54", "1\n");
+    let (out, _) = stdout(&folder.path, &["status", "54"]);
+    assert!(out.contains("\nwaits for: coder (54.tester.q2)\n"), "{}", out);
+    assert!(!out.contains("questions open: "), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_261_a_round_that_does_not_ask_again_leaves_the_plan_waiting_for_its_role() {
+    let folder = asked_by("tester");
+    typed_at_answer(&folder.path, "54", "1\n? which train\n");
+    stamps_on_ref(&folder.path, "54", &["[stamp] tester round 2"]);
+    waits_to_answer(&folder.path, "54", "tester", "54.tester.q2");
+}
+
+#[test]
+fn test_WB_ANSWER_261_a_plan_of_wb_plan_whose_file_is_not_accepted_waits_for_the_planner_too() {
+    let folder = set_up();
+    let plan = plan_named(&folder.path, "brakes", "The brakes hold the train.");
+    stamps_on_ref(&folder.path, &plan, &["[stamp] planner round 1"]);
+    let question = format!("questions:\n  - |\n    {}.q1: Which brake?\n", plan);
+    file_on_ref(
+        &folder.path,
+        &plan,
+        &BARE_ISSUE
+            .replace("{issue}", &plan)
+            .replace("questions: []\n", &question),
+    );
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &[&format!("[questions] {} q1\n\nq1: Which brake?\n", plan)],
+    );
+    typed_at_answer(&folder.path, &plan, "? which train\n");
+    waits_to_answer(&folder.path, &plan, "planner", &format!("{}.q1", plan));
+}
+
+#[test]
+fn test_WB_ANSWER_261_the_ask_back_comes_before_a_needs_person_and_after_a_session_that_runs() {
+    // The fixer's round cannot start, as no reviewer's round counts: the line says the needs_person in its place.
+    for (role, name, typed, last) in [
+        (
+            "planner",
+            "54.q1",
+            "? which train\n",
+            "next: planner round 2 (wb start planner 54)",
+        ),
+        (
+            "fixer",
+            "54.fixer.q2",
+            "1\n? which train\n",
+            "needs a person (fixer round 1: wb status 54)",
+        ),
+    ] {
+        let folder = asked_by(role);
+        typed_at_answer(&folder.path, "54", typed);
+        let state = common::folder();
+
+        // With no needs_person, the move is an agent's: a session that runs leaves the line as it is (WB-STATUS-369).
+        {
+            let _running = running_session(&state.path, role, "54", 2);
+            let out = status_with_state(&folder.path, &state.path, &[]);
+            let (heading, line) = heading_and_line(&out, "54");
+            assert_eq!(heading, "Plans in the flow:", "{}", out);
+            assert!(!line.contains("running:") && !line.contains("next:"), "{}", out);
+            let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+            assert_eq!(
+                waits(plan_line(&json::lines(&json), "54")),
+                (Some(role), None),
+                "{}",
+                json
+            );
+        }
+
+        let who = if role == "planner" {
+            "54".to_string()
+        } else {
+            format!("54.{}", role)
+        };
+        let reason = format!("[needs_person] {}\n\nThe brake is not there.\n", who);
+        stamps_on_ref(&folder.path, "54", &[&reason]);
+        waits_to_answer(&folder.path, "54", role, name);
+        let (out, _) = stdout(&folder.path, &["status"]);
+        let (heading, line) = heading_and_line(&out, "54");
+        assert_eq!(heading, "Plans in the flow:", "{}", out);
+        assert!(line.ends_with(last), "{}", out);
+
+        // The session that runs is said where it holds the needs_person back.
+        let state = common::folder();
+        let _running = running_session(&state.path, role, "54", 2);
+        let out = status_with_state(&folder.path, &state.path, &[]);
+        let (_, line) = heading_and_line(&out, "54");
+        assert!(line.ends_with(&format!("running: {} round 2", role)), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_262_status_counts_the_question_that_another_replaces_no_more() {
+    for role in ["planner", "tester"] {
+        let folder = asked_by(role);
+        let (prefix, old, new, typed) = match role {
+            "planner" => ("54", "q1", "q2", "? which train\n"),
+            _ => ("54.tester", "q2", "q3", "1\n? which train\n"),
+        };
+        typed_at_answer(&folder.path, "54", typed);
+        stamps_on_ref(
+            &folder.path,
+            "54",
+            &[
+                &format!("[stamp] {} round 2", role),
+                &format!(
+                    "[questions] {} {}\n\n{}: Decide: the front brake, or both?\n<details>\n\nreplaces: {}\n\nWhy it comes up: you asked which train. Every one.\n\n</details>\n",
+                    prefix, new, new, old
+                ),
+            ],
+        );
+        let name = format!("{}.{}", prefix, new);
+        let (out, _) = stdout(&folder.path, &["status", "54"]);
+        assert!(out.contains(&format!("\nquestions open: {}\n", name)), "{}", out);
+        // The ask-back has its answer, the new question, which is the person's.
+        let (out, _, _) = json_of(&folder.path, None, &["54"]);
+        let lines = json::lines(&out);
+        let line = plan_line(&lines, "54");
+        assert_eq!(line.at("questions").strings(), [name.as_str()], "{}", out);
+        assert_eq!(line.at("move").as_str(), Some("person"), "{}", out);
+        assert_eq!(waits(line), (Some("person"), Some("question")), "{}", out);
+        assert_eq!(line.at("waits_for").at("name").as_str(), Some(name.as_str()), "{}", out);
+    }
+}

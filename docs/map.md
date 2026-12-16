@@ -126,8 +126,8 @@ The functions named are the main ones, not all.
 - `src/findings.rs`: the findings of the reviewer and the fixups of the fixer; whether a reviewer's comment of a round is on the change at all (`has_review_of`, #765).
   Functions: `findings_in`, `name_of`, `fixup_of`, `check`.
   Areas: ROLE. Tests: `tests/findings.rs`.
-- `src/answer.rs`: `wb answer`: the open questions of a plan, read from the plan's ref alone, shown one at a time, and the answers written as signed commits on the ref; nothing is read from or posted to the tracker (#659).
-  Functions: `answer`, `open_questions`, `waits_for`.
+- `src/answer.rs`: `wb answer`: the open questions of a plan, read from the plan's ref alone, shown one at a time, and the answers and the ask-backs (#732) written as signed commits on the ref; nothing is read from or posted to the tracker (#659).
+  Functions: `answer`, `open_questions`, `waits_for`, `asked_back`, `first_read`.
   Areas: ANSWER. Tests: `tests/answer.rs`, `tests/thread.rs`, `tests/no_plan.rs` (a word that is no plan, #818).
 - `src/brought.rs`: the roles read without a login: `wb` brings the plan's text (by `issue_text` alone) and the questions and answers of the plan's ref into the view, and after the session writes the questions and the needs_person as commits on the ref; it posts only the review's findings, the fix's answers and the needs_person of a change with no plan on the change (#659).
   Functions: `bring_in`, `bring_in_for`, `post_questions`, `post_written`, `record_questions_of`.

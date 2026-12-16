@@ -1656,26 +1656,27 @@ fn test_WB_ANSWER_43_the_program_records_the_planner_s_questions_in_one_commit_w
 fn test_WB_ANSWER_43_each_question_is_one_line_and_the_rest_is_folded_under_details() {
     for role in ROLES {
         let text = prompt(role);
-        assert!(text.contains("- Each question is one line, its name and what is unclear. The rest is folded under `<details>`. The commit is in this form:"), "{}", role);
+        assert!(text.contains("- Each question is one line, its name and its `Decide:`. The rest is folded under `<details>`. The commit is in this form:"), "{}", role);
         // No tracker shows the questions (#659).
         assert!(!text.contains("which the tracker shows closed"), "{}", role);
         let form = questions_form(role);
         let lines: Vec<&str> = form.split('\n').collect();
-        assert_eq!(lines[1], "q1: <what is unclear>", "{}: {}", role, form);
+        assert_eq!(lines[1], "q1: Decide: <one line>", "{}: {}", role, form);
         assert_eq!(lines[2], "<details>", "{}: {}", role, form);
         for line in [
-            "Why it matters: <one or two sentences>",
+            "Why it comes up: <two or three sentences>",
             "1. (<role>) <the first choice>",
             "2. (<role>) <the second choice>",
             "Suggested: 1, because <the reason>",
+            "Details: <the paths, rows, tests and code it rests on>",
             "</details>",
-            "q2: <what is unclear>",
+            "q2: Decide: <one line>",
         ] {
             assert!(lines.contains(&line), "{}: {}: {}", role, line, form);
         }
         // The details end before the next question starts.
         let end = lines.iter().position(|line| *line == "</details>").unwrap();
-        let next = lines.iter().position(|line| *line == "q2: <what is unclear>").unwrap();
+        let next = lines.iter().position(|line| *line == "q2: Decide: <one line>").unwrap();
         assert!(end < next, "{}: {}", role, form);
     }
 }
@@ -1878,9 +1879,10 @@ fn test_WB_ROLE_100_a_question_holds_what_is_unclear_why_it_matters_the_choices_
     for role in ROLES {
         let text = prompt(role);
         for what in [
-            "A question is written so that a person can answer it without opening the code. In plain words, it holds what is unclear, why it matters, the choices, each with the role that acts on it, a suggested answer, and nothing else:",
-            "  - What is unclear: one sentence, in the issue's own words where it has them.",
-            "  - Why it matters: what the change does differently by the answer, in one or two sentences, without the code's names unless the person needs them to answer.",
+            // Since #732 (WB-ROLE-341) what is unclear is its `Decide:`, and why it matters its `Why it comes up:`.
+            "A question is written so that a person can answer it without opening the code. In plain words, it holds what the person decides, why it comes up, the choices, each with the role that acts on it, a suggested answer, the details, and nothing else:",
+            "  - `Decide:` one line, in the words of the issue and of the person,",
+            "  - `Why it comes up:` two or three sentences,",
             "  - The choices, numbered from 1, where there are any.",
             "  - A suggested answer, marked as a suggestion, with its reason in one sentence: `Suggested: 1, because …`. It names its choice by number. You never act on it before a person answers.",
             "  - Nothing else: no recap of the issue, and no list of what you read.",
@@ -2113,11 +2115,12 @@ fn test_WB_ROLE_106_each_question_goes_in_full_into_the_issue_s_file_in_the_form
     let question: Vec<&str> = lines[at + 1..].iter().map(|line| line.trim_end()).collect();
     for line in [
         "  - |",
-        "    {plan}.q1: <what is unclear>",
-        "    Why it matters: <one or two sentences>",
+        "    {plan}.q1: Decide: <one line>",
+        "    Why it comes up: <two or three sentences>",
         "    1. (<role>) <the first choice>",
         "    2. (<role>) <the second choice>",
         "    Suggested: 1, because <the reason>",
+        "    Details: <the paths, rows, tests and code it rests on>",
     ] {
         assert!(question.contains(&line), "{}: {}", line, form);
     }
@@ -2242,7 +2245,7 @@ fn test_WB_ROLE_113_the_review_and_the_fix_read_the_change_as_the_program_brough
 fn test_WB_ROLE_114_the_four_write_each_question_in_full_to_a_file_and_the_program_records_the_new_ones() {
     for role in ASKERS {
         let point = asking_point(role);
-        assert!(point.contains("You post nothing: you write each question in full to the file {questions}, its first line `q<n>: <what is unclear>`, then the rest of it."), "{}: {}", role, point);
+        assert!(point.contains("You post nothing: you write each question in full to the file {questions}, its first line `q<n>: Decide: <one line>`, then the rest of it."), "{}: {}", role, point);
         assert!(
             point.contains("The program records the questions after your session"),
             "{}: {}",
@@ -2512,4 +2515,143 @@ fn test_WB_ROLE_331_the_step_of_how_the_work_comes_back_is_the_last_paragraph_of
         let last = text.trim_end().rsplit("\n\n").next().unwrap();
         assert_eq!(last, comes_back(role), "{}", role);
     }
+}
+
+// ---- #732 (WB-ROLE-341, WB-ROLE-342): a question says what the person decides, and is asked again after an ask-back ----
+
+#[test]
+fn test_WB_ROLE_341_the_form_of_a_question_is_decide_why_it_comes_up_the_options_the_suggestion_and_details_in_order() {
+    let mut forms: Vec<(&str, String)> = ROLES.iter().map(|role| (*role, questions_form(role))).collect();
+    // The planner writes its questions in the plan's file, whose form it is shown too.
+    let body = part("planner", "## What you produce");
+    let yaml = body
+        .split_once("```yaml\n")
+        .and_then(|(_, rest)| rest.split_once("```"))
+        .and_then(|(form, _)| form.split_once("\nquestions:\n"))
+        .expect("the form of the plan's file")
+        .1;
+    forms.push(("planner", yaml.to_string()));
+    for (role, form) in forms {
+        let mut from = 0;
+        for part in [
+            "q1: Decide: <",
+            "Why it comes up: <",
+            "1. (<role>) <",
+            "2. (<role>) <",
+            "Suggested: 1, because <",
+            "Details: <",
+        ] {
+            let at = form[from..]
+                .find(part)
+                .unwrap_or_else(|| panic!("{}: {:?} is not there, or not in its place: {}", role, part, form));
+            from += at + part.len();
+        }
+    }
+}
+
+#[test]
+fn test_WB_ROLE_341_each_part_of_a_question_says_what_it_holds() {
+    for role in ROLES {
+        for (lead, held) in [
+            (
+                "  - `Decide:`",
+                &[
+                    "one line",
+                    "in the words of the issue and of the person",
+                    "no path, row ID or function name",
+                ][..],
+            ),
+            (
+                "  - `Why it comes up:`",
+                &[
+                    "two or three sentences",
+                    "what the issue wants",
+                    "what stands in the way or is left open",
+                ],
+            ),
+            (
+                "  - The choices, numbered from 1, where there are any.",
+                &["what it means for the person and for the work"],
+            ),
+            ("  - A suggested answer,", &["its reason in one sentence"]),
+            (
+                "  - `Details:`",
+                &["the paths, rows, tests and code the question rests on"],
+            ),
+        ] {
+            let point = line_of(role, lead);
+            for words in held {
+                assert!(point.contains(words), "{}: {}: {}", role, words, point);
+            }
+        }
+    }
+}
+
+#[test]
+fn test_WB_ROLE_341_no_role_keeps_the_form_of_before() {
+    for role in ROLES {
+        let text = prompt(role);
+        for gone in [
+            "Why it matters",
+            "why it matters",
+            "What is unclear",
+            "<what is unclear>",
+        ] {
+            assert!(!text.contains(gone), "{}: {}", role, gone);
+        }
+    }
+}
+
+#[test]
+fn test_WB_ROLE_342_a_question_with_an_ask_back_is_asked_again_in_the_next_round_naming_the_one_it_replaces() {
+    for role in ROLES {
+        // The point shows the line of an ask-back as `questions` holds it, so that the role knows one.
+        let line = format!("`q1?{}: ", role);
+        let text = prompt(role);
+        let point = text
+            .split('\n')
+            .find(|point| point.contains(&line))
+            .unwrap_or_else(|| panic!("{}: no point shows an ask-back, {:?}", role, line));
+        for words in [
+            "ask-back",
+            "next round",
+            "in other words",
+            "with the next number",
+            "`Why it comes up:`",
+            "in the options",
+            "`replaces: <question>`",
+        ] {
+            assert!(point.contains(words), "{}: {}: {}", role, words, point);
+        }
+    }
+}
+
+#[test]
+fn test_WB_ROLE_342_the_line_replaces_is_asked_for_in_one_form_the_number_alone() {
+    // The text names a question in more than one form: `q1`, and `{plan}.tester.q1` in the first line of an answer.
+    for role in ROLES {
+        let text = prompt(role);
+        let point = text
+            .split('\n')
+            .find(|point| point.contains("`replaces: <question>`"))
+            .unwrap_or_else(|| panic!("{}: no point names the line `replaces:`", role));
+        assert!(
+            point.contains("by `q<n>` alone, as `replaces: q1`"),
+            "{}: {}",
+            role,
+            point
+        );
+        assert!(!point.contains("short name"), "{}: {}", role, point);
+    }
+}
+
+#[test]
+fn test_WB_ROLE_342_the_planner_keeps_no_question_it_has_replaced_in_the_plan_s_file() {
+    // `wb accept` takes a file only where `questions` is empty: a question replaced and kept there would never go.
+    let text = prompt("planner");
+    let point = text
+        .split('\n')
+        .find(|point| point.contains("`replaces: <question>`"))
+        .unwrap_or_else(|| panic!("no point names the line `replaces:`"));
+    assert!(point.contains("is not kept under `questions`"), "{}", point);
 }

@@ -146,8 +146,11 @@ struct Found {
     answered: Vec<String>,
     /// The questions whose answer was amended (#553), by their whole names.
     amended: Vec<String>,
-    /// The role and the question the newest answer that names a role waits for (#226).
+    /// The role and the question the plan waits for, as `waits_of` gives them: an answer that names `person`, else a
+    /// question asked back (#732), else the newest answer that names a role (#226).
     waits: Option<(String, String)>,
+    /// Whether a question is open that the person asked back (#732).
+    asked_back: bool,
     /// The reason of a needs_person that no stamp has come after, as one line, escaped and cut (#311).
     person: Option<String>,
     /// The same reason as it was written, for the block `Needs a person:` of `wb status <plan>` (#368). It is never on a
@@ -338,7 +341,10 @@ impl Plan {
             Says::Nothing => {}
             Says::Running => parts.extend(found.running_words()),
             Says::DoneWaiting => parts.push(DONE_WAITING.to_string()),
-            Says::Next => parts.extend(self.next_words().map(|words| format!("next: {}", words))),
+            Says::Next => {
+                let next = self.next_words().map(|words| format!("next: {}", words));
+                parts.extend(next.or_else(|| found.needs_person_words()));
+            }
             Says::NeedsPerson => parts.extend(found.needs_person_words()),
         }
         parts.join(", ")
@@ -1172,9 +1178,11 @@ fn read_issue(
     complete(root, patterns, local, None, None, said)
 }
 
-/// The role and the question the plan `number` waits for, as its newest answer names them (#226). A wait for a person
-/// ends with that person's `[edit]` or acceptance after the answer (WB-STATUS-441), and a plan that is done has none
-/// (WB-STATUS-118). Worked out from the records each time.
+/// The role and the question the plan `number` waits for, as its newest answer that names a role gives them (#226). A
+/// wait for a person ends with that person's `[edit]` or acceptance after the answer (WB-STATUS-441), and a plan that is
+/// done has none (WB-STATUS-118). A question the person asked back waits for the role that asked it (#732), before an
+/// answer that waits for a role, and after one that waits for a person: an ask-back lifts no refusal of `wb start`
+/// (WB-BUILD-461). Worked out from the records each time.
 fn waits_of(
     root: &str,
     number: &str,
@@ -1183,8 +1191,12 @@ fn waits_of(
     counted: &[String],
     done: bool,
 ) -> Option<(String, String)> {
-    answer::waits_for(number, counted)
-        .filter(|(role, _)| role != PERSON || !(done || acted_since_answer(root, number, ledger, keys)))
+    let answered = answer::waits_for(number, counted)
+        .filter(|(role, _)| role != PERSON || !(done || acted_since_answer(root, number, ledger, keys)));
+    if answered.as_ref().is_some_and(|(role, _)| role == PERSON) {
+        return answered;
+    }
+    answer::asked_back(number, counted).filter(|_| !done).or(answered)
 }
 
 /// Whether a person has acted on the plan's file since the newest answer that names a role: a signed `[edit]` after
@@ -1405,6 +1417,7 @@ fn read_local(
         }
     }
     let waits = waits_of(root, number, &ledger, keys, &counted, closed.is_some());
+    let asked_back = answer::asked_back(number, &counted).is_some();
     // Only the plan's ref says it, never a comment; a job that is done waits for no one (#311).
     let person_raw = ledger.person().filter(|_| closed.is_none());
     // A reason that holds a character that a prompt never holds is printed nowhere, and the line says so (#368).
@@ -1495,6 +1508,7 @@ fn read_local(
         answered,
         amended,
         waits,
+        asked_back,
         person,
         from,
         empty,

@@ -292,8 +292,8 @@ fn test_WB_ANSWER_24_wb_answer_shows_the_question_a_comment_on_the_tracker_claim
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
-        out_of(&run).contains("54.tester.q1 (1 of 2): Which brake?")
-            && out_of(&run).contains("54.tester.q2 (2 of 2): Which unit?"),
+        out_of(&run).contains("\ntester.q1 (1 of 2): Which brake?\n")
+            && out_of(&run).contains("\ntester.q2 (2 of 2): Which unit?\n"),
         "{}",
         out_of(&run)
     );
@@ -536,7 +536,7 @@ fn test_WB_ANSWER_22_show_reads_the_questions_of_the_ref_and_needs_no_tracker_an
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(
-        out_of(&run).contains("54.tester.q1 (1 of 2): Which brake?"),
+        out_of(&run).contains("\ntester.q1 (1 of 2): Which brake?\n"),
         "{}",
         out_of(&run)
     );
@@ -922,7 +922,7 @@ fn test_WB_ROLE_313_an_answer_commit_after_the_reverted_stamp_is_taken_back_and_
     assert!(out.contains("questions open: 54.tester.q1, 54.tester.q2\n"), "{}", out);
     assert!(!out.contains("waits for"), "{}", out);
     let shown = answer(&folder.path, &["54", "--show"], "");
-    assert!(out_of(&shown).contains("54.tester.q1 (1 of 2)"), "{}", out_of(&shown));
+    assert!(out_of(&shown).contains("\ntester.q1 (1 of 2): "), "{}", out_of(&shown));
 }
 
 // ---- WB-ANSWER-21 / 26: the questions a session is brought are those of the ref ----

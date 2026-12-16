@@ -428,6 +428,102 @@ fn test_WB_BUILD_461_start_refuses_for_the_wait_exactly_where_wb_status_says_it(
     check(&bench, &plan, "an answer after that acceptance", true);
 }
 
+/// A question that the person asked back (#732) lifts no refusal: whichever came first, an answer that names `person`
+/// is shown and enforced until the person has acted, and then the plan waits for the role that was asked.
+#[test]
+fn test_WB_BUILD_461_an_ask_back_beside_an_answer_for_a_person_does_not_lift_the_refusal() {
+    for ask_back_first in [true, false] {
+        let bench = bench();
+        let plan = bench.plan_after(&["tester", "coder"]);
+        let ask_back = || {
+            bench.ask(&plan, "tester", "q1");
+            let run = wb(&bench.repo.path, &["answer", &plan], "? which tests\n");
+            assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+        };
+        if ask_back_first {
+            ask_back();
+            bench.handed_to_a_person(&plan, "coder", "q1");
+        } else {
+            bench.handed_to_a_person(&plan, "coder", "q1");
+            ask_back();
+        }
+
+        assert_waits(&bench, &plan, "coder.q1");
+        let json = bench.json(&plan);
+        let name = format!("{}.coder.q1", plan);
+        assert_eq!(json.at("move").as_str(), Some("person"), "{:?}", json);
+        assert_eq!(json.at("waits_for").at("reason").as_str(), Some("answer"), "{:?}", json);
+        assert_eq!(
+            json.at("waits_for").at("name").as_str(),
+            Some(name.as_str()),
+            "{:?}",
+            json
+        );
+        assert!(bench.status(&[]).contains("Plans waiting for you:\n"));
+        let before = bench.everything();
+        for role in ROLES {
+            for more in [&[][..], &["-n"]] {
+                let args = start_of(role, more);
+                let (status, out, err) = bench.start(&args);
+                assert_eq!(status, 1, "{:?}: {}{}", args, out, err);
+                assert!(
+                    format!("{}{}", out, err).contains(&words("coder", "q1")),
+                    "{:?}: {}{}",
+                    args,
+                    out,
+                    err
+                );
+                assert_eq!(bench.everything(), before, "{:?} wrote: {}{}", args, out, err);
+            }
+        }
+
+        // The person acts: that wait ends, and the question asked back is the tester's to ask again.
+        bench.accept_anew(&plan, "4a1d2e8b");
+        assert!(!bench.says_waits(&plan), "{}", bench.status(&[&plan]));
+        let json = bench.json(&plan);
+        assert_eq!(json.at("move").as_str(), Some("agent"), "{:?}", json);
+        assert_eq!(json.at("waits_for").at("role").as_str(), Some("tester"), "{:?}", json);
+        let (_, out, err) = bench.start(&start_of("tester", &["-n"]));
+        assert!(!format!("{}{}", out, err).contains("waits for you"), "{}{}", out, err);
+    }
+}
+
+/// The same with a third question open, that nobody has answered: the answer that waits for a person decides, not the
+/// question open; and once the person has acted, the ask-back does.
+#[test]
+fn test_WB_ANSWER_261_an_answer_for_a_person_comes_before_the_ask_back_and_a_third_question_that_is_open() {
+    let bench = bench();
+    let plan = bench.plan_after(&["tester", "coder"]);
+    bench.handed_to_a_person(&plan, "coder", "q1");
+    bench.ask(&plan, "tester", "q1");
+    let run = wb(&bench.repo.path, &["answer", &plan], "? which tests\n");
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    bench.ask(&plan, "coder", "q2");
+
+    assert_waits(&bench, &plan, "coder.q1");
+    let json = bench.json(&plan);
+    assert_eq!(json.at("move").as_str(), Some("person"), "{:?}", json);
+    assert_eq!(json.at("waits_for").at("reason").as_str(), Some("answer"), "{:?}", json);
+    let list = bench.status(&[]);
+    assert!(list.contains("Plans waiting for you:\n"), "{}", list);
+    assert!(list.contains("2 questions open"), "{}", list);
+    assert!(list.contains("to answer its questions)"), "{}", list);
+    let short = bench.status(&["-s"]);
+    assert_eq!(short.get(1..2), Some("W"), "{}", short);
+
+    bench.accept_anew(&plan, "4a1d2e8b");
+    let json = bench.json(&plan);
+    assert_eq!(json.at("move").as_str(), Some("agent"), "{:?}", json);
+    assert_eq!(json.at("waits_for").at("role").as_str(), Some("tester"), "{:?}", json);
+    let name = format!("{}.tester.q1", plan);
+    assert_eq!(
+        json.at("waits_for").at("name").as_str(),
+        Some(name.as_str()),
+        "{:?}",
+        json
+    );
+}
+
 #[test]
 fn test_WB_BUILD_461_a_plan_that_is_done_is_not_refused_for_a_wait() {
     let bench = bench();

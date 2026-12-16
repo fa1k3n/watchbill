@@ -198,19 +198,19 @@ pub fn bring_in(root: &str, issue: &str, view: &Path) -> Result<Brought, String>
     Ok(Brought { hash })
 }
 
-/// One question of the plan's file: its number and the line of what is unclear, then the rest as it was written.
+/// One question of the plan's file: its number and the line of what the person decides, then the rest as it was written.
 struct Question {
     number: u64,
     short: String,
     rest: String,
 }
 
-/// A question of the plan's file of `issue`: its first line `<plan>.q<n>: <what is unclear>`, then the rest.
+/// A question of the plan's file of `issue`: its first line `<plan>.q<n>: <what the person decides>`, then the rest.
 fn question_of(issue: &str, text: &str) -> Result<Question, String> {
     question_led(&format!("{}.", issue), "of the plan's file", text)
 }
 
-/// A question whose first line is `<lead>q<n>: <what is unclear>`, then the rest; `whose` says where it was read.
+/// A question whose first line is `<lead>q<n>: <what the person decides>`, then the rest; `whose` says where it was read.
 fn question_led(lead: &str, whose: &str, text: &str) -> Result<Question, String> {
     let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
     let named = first
@@ -1015,7 +1015,7 @@ fn split_questions(text: &str) -> Result<Vec<String>, String> {
             None if line.trim().is_empty() => {}
             None => {
                 return Err(format!(
-                    "{} does not start with a question, `q<n>: <what is unclear>`, but with {}",
+                    "{} does not start with a question, `q<n>: Decide: <one line>`, but with {}",
                     crate::view::QUESTIONS,
                     crate::issue::shown(line)
                 ))

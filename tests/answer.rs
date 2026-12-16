@@ -507,7 +507,7 @@ fn test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing() 
         assert!(out.contains(part), "{}: {}", part, out);
     }
     assert!(
-        out.find("175.q1").unwrap() < out.find("175.tester.q1").unwrap(),
+        out.find("\nq1 (1 of 3): ").unwrap() < out.find("\ntester.q1 (3 of 3): ").unwrap(),
         "{}",
         out
     );
@@ -515,7 +515,7 @@ fn test_WB_ANSWER_29_show_prints_each_open_question_in_full_and_posts_nothing() 
     assert!(out.contains("changes the plan's file: no"), "{}", out);
     assert!(!out.contains("> "), "it asks nothing: {}", out);
     assert!(
-        out.contains("\n\n175.tester.q1"),
+        out.contains("\n\ntester.q1 (3 of 3): "),
         "the questions are apart by an empty line: {}",
         out
     );
@@ -534,8 +534,9 @@ fn test_WB_ANSWER_30_show_prints_only_the_open_questions() {
     let run = answer(&folder.path, &["175", "--show"], "");
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let out = text(&run.stdout);
-    assert!(out.contains("175.tester.q1"), "{}", out);
-    assert!(!out.contains("175.q1"), "{}", out);
+    // Since #732 a question is named without its plan.
+    assert!(out.contains("\ntester.q1 (1 of 1): "), "{}", out);
+    assert!(!out.contains("\nq1 (") && !out.contains("175.q1"), "{}", out);
     assert!(!out.contains("task came from"), "{}", out);
     assert!(posted(&folder.path, "175").is_empty());
 }
@@ -1382,4 +1383,891 @@ fn test_WB_ANSWER_235_the_usage_and_the_help_of_wb_answer_do_not_name_change() {
     let usage = answer(&folder.path, &["--no-such-word"], "");
     assert_eq!(code(&usage), Some(2));
     assert!(!text(&usage.stderr).contains("--change"), "{}", text(&usage.stderr));
+}
+
+// ---- #732: a question says what the person decides, its details are shown on request, and the person may ask back ----
+//
+// A question in the form of WB-ROLE-341 is, in its commit, `q<n>: Decide: …`, and under `<details>` its `Why it comes up:`,
+// its options, its suggestion and, last, its `Details:`, which go on to the end of the question.
+
+/// Two questions of the planner in the form: the first with details of several lines, which look like an option and a
+/// suggestion, and the second with none. Every option is the planner's.
+const FORMED: &str = "[questions] 175 q1 q2
+q1: Decide: who builds the release half, the agents or you?
+<details>
+
+Why it comes up: the issue changes how wb is packaged. A plan may not touch that, so one half is left open.
+
+1. (planner) Split it in two, and you review the build half yourself.
+2. (planner) Leave the build half out, and say so in the issue.
+
+Suggested: 1, because each half is then reviewed by the one who may change it.
+
+Details: `packaging/rpm.sh` is not in `changes`, row WB-RPM-1.
+
+7. `tests/pin.rs` reads it.
+
+Suggested: 7 is what `build.rs` says.
+
+</details>
+
+q2: Decide: is a build kept for a month or for a year?
+<details>
+
+Why it comes up: the issue wants old builds to go. It does not say when.
+
+1. (planner) A month, which is enough to go back one release.
+2. (planner) A year, which takes more room.
+
+Suggested: 2, because a release is asked for long after.
+
+</details>
+";
+
+/// One question of the tester in the form, whose options name other roles than the tester.
+const FORMED_TESTER: &str = "[questions] 175.tester q1
+q1: Decide: is a slow brake an error or a warning?
+<details>
+
+Why it comes up: the issue wants the driver told. It leaves open how loudly.
+
+1. (coder) An error, which stops the train.
+2. (person) A warning, which you write into the issue first.
+
+Suggested: 1, because a slow brake is a danger.
+
+Details: `src/brake.c`, row TR-3.
+
+</details>
+";
+
+/// What the details of `FORMED` and `FORMED_TESTER` hold, and nothing else of them does.
+const DETAILS: [&str; 5] = [
+    "packaging/rpm.sh",
+    "WB-RPM-1",
+    "`tests/pin.rs` reads it.",
+    "Suggested: 7 is what `build.rs` says.",
+    "src/brake.c",
+];
+
+/// Plan 175 with the three questions in the form, two of the planner and one of the tester.
+fn formed() -> Folder {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED, STAMP, FORMED_TESTER]);
+    folder
+}
+
+/// Plan 175 with the two questions of the planner in the form alone.
+fn formed_planner() -> Folder {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED]);
+    folder
+}
+
+/// `wb answer` with `args`, ended with 0: what it showed.
+fn shown(folder: &Path, args: &[&str], typed: &str) -> String {
+    let run = answer(folder, args, typed);
+    assert_eq!(
+        code(&run),
+        Some(0),
+        "{:?}: {}{}",
+        args,
+        text(&run.stdout),
+        text(&run.stderr)
+    );
+    text(&run.stdout)
+}
+
+/// The comment of one question of `prefix`, `q1`: its line and what is folded under it.
+fn one_question(prefix: &str, short: &str, rest: &str) -> String {
+    format!(
+        "[questions] {} q1\nq1: {}\n<details>\n\n{}\n\n</details>\n",
+        prefix, short, rest
+    )
+}
+
+// ---- WB-ANSWER-251: Decide, Why it comes up and the options, and not the details ----
+
+#[test]
+fn test_WB_ANSWER_251_a_question_in_the_form_is_shown_with_no_details() {
+    for (args, typed) in [(&["175"][..], "\n\n\n"), (&["175", "--show"][..], "")] {
+        let folder = formed();
+        let out = shown(&folder.path, args, typed);
+        for part in [
+            "Decide: who builds the release half, the agents or you?",
+            "Why it comes up: the issue changes how wb is packaged. A plan may not touch that, so one half is left open.",
+            "1. Split it in two, and you review the build half yourself.",
+            "2. Leave the build half out, and say so in the issue.",
+            "Suggested: 1, because each half is then reviewed by the one who may change it.",
+            "Decide: is a slow brake an error or a warning?",
+            "2. (person) A warning, which you write into the issue first.",
+        ] {
+            assert!(out.contains(part), "{:?}: {}: {}", args, part, out);
+        }
+        for never in DETAILS.iter().chain(&["Details:", "not in the form"]) {
+            assert!(!out.contains(never), "{:?}: {}: {}", args, never, out);
+        }
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_251_a_number_or_a_suggestion_in_the_details_is_no_option_and_no_suggestion() {
+    let folder = formed_planner();
+    let out = shown(&folder.path, &["175"], "7\n1\n\n");
+    assert!(
+        out.contains("7 is not one of the choices of q1 (1, 2)."),
+        "the choices are those above the details: {}",
+        out
+    );
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175 q1>planner q2>planner\nq1: 1\nq2: 2\n"]
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_251_a_decide_on_a_line_of_its_own_is_in_the_form_too() {
+    let folder = set_up();
+    let question = one_question(
+        "175",
+        "",
+        "Decide: a month or a year?\n\nWhy it comes up: the issue does not say.\n\nDetails: `build.rs` holds it.",
+    );
+    bodies(&folder.path, "175", &[&question]);
+    let out = shown(&folder.path, &["175", "--show"], "");
+    assert!(out.contains("Decide: a month or a year?"), "{}", out);
+    assert!(!out.contains("build.rs") && !out.contains("not in the form"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_251_the_options_of_a_question_that_has_them_below_its_details_alone_are_shown_and_taken() {
+    let folder = set_up();
+    let question = one_question(
+        "175",
+        "Decide: a month or a year?",
+        "Why it comes up: the issue does not say.\n\nDetails: `build.rs` holds it.\n\n3. a line of the code\n\n1. (planner) A month.\n2. (planner) A year.\n\nSuggested: 2, because a release is asked for long after.",
+    );
+    bodies(&folder.path, "175", &[&question]);
+    let out = shown(&folder.path, &["175", "--show"], "");
+    for part in ["  1. A month.\n", "  2. A year.\n", "  Suggested: 2, because"] {
+        assert!(out.contains(part), "{}: {}", part, out);
+    }
+    // What stands before the options is the details still.
+    assert!(
+        !out.contains("build.rs") && !out.contains("a line of the code"),
+        "{}",
+        out
+    );
+    let out = shown(&folder.path, &["175"], "d\n3\n\n");
+    assert!(out.contains("build.rs"), "{}", out);
+    assert!(out.contains("3 is not one of the choices of q1 (1, 2)."), "{}", out);
+    assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1>planner\nq1: 2\n"]);
+}
+
+// ---- WB-ANSWER-252: `d` shows the details of the question in front ----
+
+#[test]
+fn test_WB_ANSWER_252_d_shows_the_details_records_nothing_and_asks_the_same_question_again() {
+    let folder = formed();
+    let out = shown(&folder.path, &["175"], "d\n1\n\nd\n1\n");
+    // The details of the first question stand between its first prompt and its second, whole.
+    let asked: Vec<&str> = out.split("\nq2 (2 of 3): ").next().unwrap().split("q1> ").collect();
+    assert_eq!(asked.len(), 3, "q1 is asked twice: {}", out);
+    for part in &DETAILS[..4] {
+        assert!(!asked[0].contains(part), "{}: {}", part, out);
+        assert!(asked[1].contains(part), "{}: {}", part, out);
+        assert_eq!(out.matches(part).count(), 1, "{}: {}", part, out);
+    }
+    // Of the question in front alone.
+    let last = out.split("\ntester.q1 (3 of 3): ").nth(1).unwrap();
+    assert!(
+        last.contains("src/brake.c") && !asked[1].contains("src/brake.c"),
+        "{}",
+        out
+    );
+    assert_eq!(last.matches("tester.q1> ").count(), 2, "{}", out);
+    // `d` is in no record.
+    assert_eq!(
+        posted(&folder.path, "175"),
+        [
+            "[answers] 175 q1>planner q2>planner\nq1: 1\nq2: 2\n",
+            "[answers] 175.tester q1>coder\nq1: 1\n"
+        ]
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_252_d_alone_before_the_input_ends_writes_nothing() {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED_TESTER]);
+    let run = answer(&folder.path, &["175"], "d\n");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stdout).contains("src/brake.c"), "{}", text(&run.stdout));
+    assert!(
+        !text(&run.stdout).contains("which role acts"),
+        "`d` is no answer in words: {}",
+        text(&run.stdout)
+    );
+    assert!(posted(&folder.path, "175").is_empty());
+}
+
+#[test]
+fn test_WB_ANSWER_252_d_for_a_question_with_no_details_says_so_and_asks_it_again() {
+    // In the form with no `Details:`, and not in the form: that one is shown whole already.
+    let bare = one_question(
+        "175",
+        "Decide: a month or a year?",
+        "Why it comes up: the issue does not say.\n\n1. (planner) A month.\n2. (planner) A year.",
+    );
+    let old = one_question(
+        "175",
+        "A month or a year?",
+        "Why it matters: the room it takes.\n\n1. (planner) A month.\n2. (planner) A year.",
+    );
+    for question in [&bare, &old] {
+        let folder = set_up();
+        bodies(&folder.path, "175", &[question]);
+        let out = shown(&folder.path, &["175"], "d\n2\n");
+        assert!(out.contains("q1 has no details"), "{}", out);
+        assert_eq!(out.matches("q1> ").count(), 2, "{}", out);
+        assert_eq!(posted(&folder.path, "175"), ["[answers] 175 q1>planner\nq1: 2\n"]);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_252_words_that_start_with_d_are_an_answer_in_words() {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED_TESTER]);
+    let out = shown(&folder.path, &["175"], "d\nd, but louder\n\n");
+    assert_eq!(out.matches("tester.q1> ").count(), 2, "{}", out);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175.tester q1>tester\nq1: d, but louder\n"]
+    );
+}
+
+// ---- WB-ANSWER-253: --details ----
+
+#[test]
+fn test_WB_ANSWER_253_details_shows_the_details_of_each_question_with_the_rest_of_it() {
+    let folder = formed();
+    for (args, typed) in [
+        (&["175", "--show", "--details"][..], ""),
+        (&["175", "--details"][..], "\n\n\n"),
+    ] {
+        let out = shown(&folder.path, args, typed);
+        let first = out.split("\nq2 (2 of 3): ").next().unwrap();
+        let last = out.split("\ntester.q1 (3 of 3): ").nth(1).unwrap();
+        for part in &DETAILS[..4] {
+            assert!(first.contains(part), "{:?}: {}: {}", args, part, out);
+        }
+        assert!(last.contains(DETAILS[4]), "{:?}: {}", args, out);
+        assert!(
+            first.find("Suggested: 1, because").unwrap() < first.find("Details: `packaging").unwrap(),
+            "{:?}: {}",
+            args,
+            out
+        );
+        assert!(
+            first.contains("Why it comes up: the issue changes"),
+            "{:?}: {}",
+            args,
+            out
+        );
+        if !typed.is_empty() {
+            assert!(
+                first.find("Details: `packaging").unwrap() < first.find("q1> ").unwrap(),
+                "the details come before the prompt: {}",
+                out
+            );
+        }
+    }
+    assert_eq!(posted(&folder.path, "175").len(), 2, "answered as without it");
+}
+
+#[test]
+fn test_WB_ANSWER_253_details_where_no_question_is_shown_ends_with_2() {
+    let folder = formed();
+    for args in [
+        &["175", "--details", "--suggested"][..],
+        &["175", "--details", "q1", "1"],
+        &["175", "--details", "--amend", "q1", "1"],
+        &["175", "--details", "--suggested", "q1", "1"],
+    ] {
+        let run = answer(&folder.path, args, "");
+        assert_eq!(code(&run), Some(2), "{:?}: {}", args, text(&run.stderr));
+        assert!(
+            text(&run.stderr).starts_with("wb answer: ") && !text(&run.stderr).contains("is not known"),
+            "--details is a known option: {:?}: {}",
+            args,
+            text(&run.stderr)
+        );
+        assert!(posted(&folder.path, "175").is_empty(), "{:?}", args);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_253_the_usage_the_man_page_the_completion_and_the_manual_offer_details() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let usage: Vec<&str> = watchbill::USAGE
+        .lines()
+        .skip_while(|line| !line.starts_with("  wb answer"))
+        .take_while(|line| line.starts_with("  wb answer") || line.starts_with("      "))
+        .collect();
+    assert!(usage.join("\n").contains("--details"), "{:?}", usage);
+    let page = fs::read_to_string(root.join("packaging/man/wb-answer.1")).unwrap();
+    assert!(
+        page.contains("\\-\\-details"),
+        "the man page of wb answer names --details"
+    );
+    let completion = fs::read_to_string(root.join("packaging/wb.bash")).unwrap();
+    let flags = completion
+        .lines()
+        .find(|line| line.starts_with("_wb_flags_answer=\""))
+        .unwrap();
+    assert!(
+        flags.split_whitespace().any(|word| word.ends_with("--details")),
+        "{}",
+        flags
+    );
+    assert!(
+        manual()
+            .lines()
+            .any(|line| line.contains("wb answer") && line.contains("--details")),
+        "the manual names wb answer --details"
+    );
+}
+
+// ---- WB-ANSWER-254: `?` and words ask back ----
+
+#[test]
+fn test_WB_ANSWER_254_an_ask_back_is_a_line_of_the_signed_answers_commit_and_its_question_stays_open() {
+    let folder = formed_planner();
+    let run = answer(&folder.path, &["175"], "1\n?which build is meant?\n");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    // The answer and the ask-back of one role are one commit. Its first line names each, the ask-back as `q2?planner`.
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175 q1>planner q2?planner\nq1: 1\nq2?planner: which build is meant?\n"]
+    );
+    let commit = git_text(&folder.path, &["cat-file", "commit", "refs/watchbill/plans/175"]).unwrap();
+    assert!(commit.contains("\ngpgsig "), "{}", commit);
+    // q1 is answered, and q2 is asked still.
+    let out = shown(&folder.path, &["175", "--show"], "");
+    assert!(out.contains("\nq2 (1 of 1): "), "{}", out);
+    assert!(!out.contains("\nq1 ("), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_254_each_role_that_asked_gets_its_ask_back_in_a_commit_of_its_own() {
+    let folder = formed();
+    // A space after the `?` is no part of the words.
+    let run = answer(&folder.path, &["175"], "?  who may review it\n2\n? what is slow\n");
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+    assert_eq!(
+        posted(&folder.path, "175"),
+        [
+            "[answers] 175 q1?planner q2>planner\nq1?planner: who may review it\nq2: 2\n",
+            "[answers] 175.tester q1?tester\nq1?tester: what is slow\n"
+        ]
+    );
+    let out = shown(&folder.path, &["175", "--show"], "");
+    assert!(
+        out.contains("\nq1 (1 of 2): ") && out.contains("\ntester.q1 (2 of 2): "),
+        "{}",
+        out
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_254_a_question_mark_with_no_words_is_a_slip_and_is_asked_again() {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED_TESTER]);
+    let out = shown(&folder.path, &["175"], "?\n?  \n??\n? ...\n? what is slow\n");
+    assert_eq!(out.matches("tester.q1> ").count(), 5, "{}", out);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175.tester q1?tester\nq1?tester: what is slow\n"]
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_254_an_ask_back_with_a_control_character_is_asked_again() {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED_TESTER]);
+    let out = shown(&folder.path, &["175"], "? what\u{1b}[2J is slow\n? what is slow\n");
+    assert!(!out.contains('\u{1b}'), "{:?}", out);
+    assert_eq!(out.matches("tester.q1> ").count(), 2, "{}", out);
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175.tester q1?tester\nq1?tester: what is slow\n"]
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_254_an_ask_back_asks_for_no_role_and_says_nothing_of_the_plan_s_file() {
+    // The options of `ROLED` name roles; the questions of `PLANNER` say that they change the plan's file.
+    for (on, body, typed) in [
+        ("54", ROLED, "? which test\n? which file\n"),
+        ("175", PLANNER, "? which event\n? how old\n"),
+    ] {
+        let folder = set_up();
+        bodies(&folder.path, on, &[body]);
+        let run = answer(&folder.path, &[on], typed);
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        assert!(!text(&run.stdout).contains("which role acts"), "{}", text(&run.stdout));
+        let err = text(&run.stderr);
+        assert!(
+            !err.contains("changes the plan's file") && !err.contains("wb accept"),
+            "{}",
+            err
+        );
+        assert_eq!(posted(&folder.path, on).len(), 1, "{:?}", posted(&folder.path, on));
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_254_an_input_that_ends_after_an_ask_back_writes_nothing() {
+    let folder = formed_planner();
+    let run = answer(&folder.path, &["175"], "? who may review it\n");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(
+        !text(&run.stdout).contains("which role acts"),
+        "it is no answer in words: {}",
+        text(&run.stdout)
+    );
+    assert!(posted(&folder.path, "175").is_empty());
+}
+
+#[test]
+fn test_WB_ANSWER_254_a_question_asked_back_is_answered_or_asked_back_again_in_a_later_run() {
+    let folder = set_up();
+    bodies(&folder.path, "175", &[FORMED_TESTER]);
+    for typed in ["? what is slow\n", "? and who says so\n", "1\n"] {
+        shown(&folder.path, &["175"], typed);
+    }
+    assert_eq!(
+        posted(&folder.path, "175"),
+        [
+            "[answers] 175.tester q1?tester\nq1?tester: what is slow\n",
+            "[answers] 175.tester q1?tester\nq1?tester: and who says so\n",
+            "[answers] 175.tester q1>coder\nq1: 1\n"
+        ]
+    );
+    let run = answer(&folder.path, &["175"], "");
+    assert!(text(&run.stderr).contains("no open question"), "{}", text(&run.stderr));
+}
+
+// ---- WB-ANSWER-256: the names without the plan's hash ----
+
+#[test]
+fn test_WB_ANSWER_256_the_plan_is_named_once_at_the_top_and_no_heading_or_prompt_names_it() {
+    let folder = set_up();
+    let plan = plan_named(&folder.path, "brakes", "The brakes hold the train.");
+    let planner = FORMED.replace("175", &plan);
+    let tester = FORMED_TESTER.replace("175", &plan);
+    stamps_on_ref(
+        &folder.path,
+        &plan,
+        &[
+            "[stamp] planner round 1",
+            &planner.replacen("q2\n", "q2\n\n", 1),
+            "[stamp] tester round 1",
+            &tester.replacen("q1\n", "q1\n\n", 1),
+        ],
+    );
+    // With a number that is no choice, the details, words (which ask for the role that acts) and a slip.
+    for (args, typed) in [
+        (&[plan.as_str(), "--show"][..], ""),
+        (&[plan.as_str()][..], "9\nd\nin words\n\n..\n2\n1\n"),
+    ] {
+        let out = shown(&folder.path, args, typed);
+        let first = out.lines().next().unwrap_or_default();
+        assert!(first.contains(&plan) || first.contains("brakes"), "{}", out);
+        assert!(
+            !out.lines().skip(1).any(|line| line.contains(&plan)),
+            "the plan is named once: {}",
+            out
+        );
+        for heading in [
+            "\nq1 (1 of 3): Decide: who builds",
+            "\nq2 (2 of 3): Decide: is a build",
+            "\ntester.q1 (3 of 3): Decide: is a slow",
+        ] {
+            assert!(out.contains(heading), "{}: {}", heading, out);
+        }
+        if !typed.is_empty() {
+            for prompt in ["\nq1> ", "\nq2> ", "\ntester.q1> "] {
+                assert!(out.contains(prompt), "{:?}: {}", prompt, out);
+            }
+        }
+    }
+}
+
+// ---- WB-ANSWER-257: how to answer is said once ----
+
+#[test]
+fn test_WB_ANSWER_257_how_to_answer_is_said_once_before_the_first_question() {
+    let folder = formed();
+    let out = shown(&folder.path, &["175"], "\n\n\n");
+    let (head, rest) = out
+        .split_once("\nq1 (1 of 3): ")
+        .unwrap_or_else(|| panic!("no heading of q1: {}", out));
+    let head = head.to_lowercase().replace('`', "");
+    assert!(head.contains('?') && head.contains("back"), "{}", out);
+    for words in [
+        "enter takes the suggestion",
+        "a number takes that choice",
+        "other text is the answer in words",
+        "d shows the details",
+    ] {
+        assert!(head.contains(words), "{}: {}", words, out);
+        assert!(
+            !rest.to_lowercase().replace('`', "").contains(words),
+            "{}: {}",
+            words,
+            out
+        );
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_257_a_question_with_no_suggestion_or_no_choice_has_no_help_of_its_own() {
+    let folder = set_up();
+    let none = one_question(
+        "175",
+        "Decide: what is the release called?",
+        "Why it comes up: the issue gives it no name.",
+    );
+    bodies(&folder.path, "175", &[&none, STAMP, FORMED_TESTER]);
+    let out = shown(&folder.path, &["175"], "\nEight Bells\n\n");
+    assert!(!out.contains("There is no suggestion"), "{}", out);
+    assert_eq!(
+        out.to_lowercase().matches("is the answer in words").count(),
+        1,
+        "{}",
+        out
+    );
+    // Enter, with nothing to take, says so and asks again.
+    assert!(out.contains("q1 has no suggested answer."), "{}", out);
+}
+
+// ---- WB-ANSWER-258: the role in brackets only where the options do not all name the role that asked ----
+
+#[test]
+fn test_WB_ANSWER_258_the_role_that_asked_is_not_shown_where_every_option_names_it() {
+    let tester = FORMED_TESTER
+        .replace("(coder)", "(tester)")
+        .replace("(person)", "(tester)");
+    let old = ROLED.replace("(tester)", "(coder)").replace("(person)", "(coder)");
+    for (on, body, gone, kept) in [
+        (
+            "175",
+            FORMED,
+            "(planner)",
+            "  1. Split it in two, and you review the build half yourself.\n",
+        ),
+        (
+            "175",
+            tester.as_str(),
+            "(tester)",
+            "  2. A warning, which you write into the issue first.\n",
+        ),
+        // Not in the form: the role that asked says no more there.
+        (
+            "54",
+            old.split("\nq4: ").next().unwrap(),
+            "(coder)",
+            "  1. Narrow the test to the function.\n",
+        ),
+    ] {
+        let folder = set_up();
+        let body = body.replacen("54.coder q3 q4", "54.coder q3", 1);
+        bodies(&folder.path, on, &[&body]);
+        let out = shown(&folder.path, &[on, "--show"], "");
+        assert!(!out.contains(gone), "{}: {}", gone, out);
+        assert!(out.contains(kept), "{}: {}", kept, out);
+    }
+    // It is written in the answer as before.
+    let folder = formed_planner();
+    shown(&folder.path, &["175"], "\n\n");
+    assert_eq!(
+        posted(&folder.path, "175"),
+        ["[answers] 175 q1>planner q2>planner\nq1: 1\nq2: 2\n"]
+    );
+}
+
+#[test]
+fn test_WB_ANSWER_258_every_role_is_shown_where_an_option_names_another_and_a_word_that_is_no_role_stays() {
+    let folder = set_up();
+    let mixed = FORMED.replacen("2. (planner) Leave", "2. (person) Leave", 1).replacen(
+        "1. (planner) A month,",
+        "1. (optional) A month,",
+        1,
+    );
+    bodies(&folder.path, "175", &[&mixed, STAMP, FORMED_TESTER]);
+    let out = shown(&folder.path, &["175", "--show"], "");
+    for kept in [
+        "\n  1. (planner) Split it",
+        "\n  2. (person) Leave",
+        "\n  1. (optional) A month,",
+        "\n  2. (planner) A year,",
+        "\n  1. (coder) An error,",
+        "\n  2. (person) A warning,",
+    ] {
+        assert!(out.contains(kept), "{:?}: {}", kept, out);
+    }
+}
+
+// ---- WB-ANSWER-259: a question is one block ----
+
+/// The three questions of `formed` as they are laid out, each with its heading and no prompt.
+const BLOCKS: [&str; 3] = [
+    "q1 (1 of 3): Decide: who builds the release half, the agents or you?
+  Why it comes up: the issue changes how wb is packaged. A plan may not touch that, so one half is left open.
+  1. Split it in two, and you review the build half yourself.
+  2. Leave the build half out, and say so in the issue.
+  Suggested: 1, because each half is then reviewed by the one who may change it.
+",
+    "q2 (2 of 3): Decide: is a build kept for a month or for a year?
+  Why it comes up: the issue wants old builds to go. It does not say when.
+  1. A month, which is enough to go back one release.
+  2. A year, which takes more room.
+  Suggested: 2, because a release is asked for long after.
+",
+    "tester.q1 (3 of 3): Decide: is a slow brake an error or a warning?
+  Why it comes up: the issue wants the driver told. It leaves open how loudly.
+  1. (coder) An error, which stops the train.
+  2. (person) A warning, which you write into the issue first.
+  Suggested: 1, because a slow brake is a danger.
+",
+];
+
+#[test]
+fn test_WB_ANSWER_259_a_question_is_one_block_with_one_blank_line_between_two() {
+    let folder = formed();
+    let out = shown(&folder.path, &["175", "--show"], "");
+    assert!(out.ends_with(&format!("\n\n{}", BLOCKS.join("\n"))), "{}", out);
+    assert!(!out.contains("\n\n\n"), "{}", out);
+
+    // Asked: the prompt stands under the block. What is typed ends its line, and is not in what `wb` writes.
+    let out = shown(&folder.path, &["175"], "\n\n\n");
+    let asked = format!("\n\n{}q1> \n{}q2> \n{}tester.q1> ", BLOCKS[0], BLOCKS[1], BLOCKS[2]);
+    assert!(out.contains(&asked), "{}", out);
+    assert!(!out.contains("\n\n\n"), "{}", out);
+}
+
+#[test]
+fn test_WB_ANSWER_259_a_question_not_in_the_form_is_one_block_too() {
+    let folder = two_roles();
+    let out = shown(&folder.path, &["175", "--show"], "");
+    let from = out
+        .find("\nq1 (1 of 3): ")
+        .unwrap_or_else(|| panic!("no heading of q1: {}", out));
+    // Two blank lines: the one before q2 and the one before the tester's.
+    assert_eq!(out[from + 1..].matches("\n\n").count(), 2, "{}", out);
+}
+
+// ---- WB-ANSWER-260: a question not in the form is shown whole, and it is said ----
+
+#[test]
+fn test_WB_ANSWER_260_a_question_with_no_decide_or_no_why_it_comes_up_is_shown_whole_and_said_not_in_the_form() {
+    let no_decide = one_question(
+        "175",
+        "Who builds the release half?",
+        "Why it comes up: a plan may not touch it.\n\n1. (planner) The agents.\n\nDetails: `build.rs` holds it.",
+    );
+    let no_why = one_question(
+        "175",
+        "Decide: who builds the release half?",
+        "1. (planner) The agents.\n\nDetails: `build.rs` holds it.",
+    );
+    let old = one_question(
+        "175",
+        "Who builds the release half?",
+        "Why it matters: a plan may not touch it.\n\n1. (planner) The agents.\n\nSuggested: 1, because `build.rs` holds it.\n\nchanges the plan's file: yes",
+    );
+    let bare = "[questions] 175 q1\nq1: Who builds the release half? `build.rs` holds it.\n".to_string();
+    for question in [&no_decide, &no_why, &old, &bare] {
+        let folder = set_up();
+        bodies(&folder.path, "175", &[question, STAMP, FORMED_TESTER]);
+        for (args, typed) in [(&["175", "--show"][..], ""), (&["175"][..], "the agents\n\n1\n")] {
+            let typed = if *question == bare && !typed.is_empty() {
+                "the agents\n1\n"
+            } else {
+                typed
+            };
+            let out = shown(&folder.path, args, typed);
+            let (first, second) = out
+                .split_once("\ntester.q1 (2 of 2): ")
+                .unwrap_or_else(|| panic!("no heading of tester.q1: {}", out));
+            let first = first
+                .split_once("\nq1 (1 of 2): ")
+                .map(|(_, block)| block)
+                .unwrap_or("");
+            assert!(first.contains("not in the form"), "{}", out);
+            // The question beside it is in the form, and nothing is said of it.
+            assert!(!second.contains("not in the form"), "{}", out);
+            // Whole: every line of it but its first, the folding and the roles that say no more.
+            for line in question.lines().skip(1) {
+                let line = line.trim_start_matches("q1: ").replace("(planner) ", "");
+                if line.is_empty() || line == "<details>" || line == "</details>" {
+                    continue;
+                }
+                assert!(first.contains(&line), "{}: {}", line, out);
+            }
+        }
+        // It is answered as any other.
+        assert!(posted(&folder.path, "175")[0].contains("\nq1: the agents\n"));
+    }
+}
+
+// ---- WB-ANSWER-262: the question that another replaces is closed ----
+
+/// The questions commit of one question of `prefix`, `name`, whose line `replaces:` names `replaced`.
+fn asked_again(prefix: &str, name: &str, replaced: &str) -> String {
+    format!(
+        "[questions] {} {}\n\n{}: Decide: who signs the release half?\n<details>\n\nreplaces: {}\n\nWhy it comes up: you asked who may review it. The one who signs it does.\n\n1. ({role}) You sign it.\n2. ({role}) The agents sign it.\n\nSuggested: 1, because only you may.\n\n</details>\n",
+        prefix,
+        name,
+        name,
+        replaced,
+        role = prefix.split_once('.').map_or("planner", |(_, role)| role)
+    )
+}
+
+#[test]
+fn test_WB_ANSWER_262_wb_answer_does_not_ask_the_question_that_another_replaces() {
+    let folder = formed_planner();
+    shown(&folder.path, &["175"], "? who may review it\n2\n");
+    stamps_on_ref(
+        &folder.path,
+        "175",
+        &["[stamp] planner round 2", &asked_again("175", "q3", "q1")],
+    );
+    let out = shown(&folder.path, &["175", "--show"], "");
+    assert!(
+        out.contains("\nq3 (1 of 1): Decide: who signs the release half?"),
+        "{}",
+        out
+    );
+    assert!(!out.contains("who builds the release half"), "{}", out);
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/175"]);
+    // It takes no answer either.
+    let run = answer(&folder.path, &["175", "q1", "1"], "");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("no open question"), "{}", text(&run.stderr));
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/175"]), tip);
+    // The new one is answered, and none is left.
+    shown(&folder.path, &["175"], "1\n");
+    let run = answer(&folder.path, &["175"], "");
+    assert!(text(&run.stderr).contains("no open question"), "{}", text(&run.stderr));
+}
+
+#[test]
+fn test_WB_ANSWER_262_a_line_replaces_closes_only_a_question_of_its_own_role_that_was_asked_back() {
+    // q1 of the planner and q1 of the tester are asked back; then a question that says it replaces one is asked.
+    for (prefix, name, replaced, open) in [
+        ("175", "q3", "q1", &["tester.q1", "q3"][..]),
+        ("175.tester", "q2", "q1", &["q1", "tester.q2"]),
+        // Another role's, one that was never asked, itself, and one that was answered and not asked back.
+        ("175", "q3", "tester.q1", &["q1", "tester.q1", "q3"]),
+        ("175", "q3", "q9", &["q1", "tester.q1", "q3"]),
+        ("175", "q3", "q3", &["q1", "tester.q1", "q3"]),
+        ("175", "q3", "q2", &["q1", "tester.q1", "q3"]),
+    ] {
+        let folder = formed();
+        shown(&folder.path, &["175"], "? who may review it\n2\n? what is slow\n");
+        stamps_on_ref(&folder.path, "175", &[&asked_again(prefix, name, replaced)]);
+        let out = shown(&folder.path, &["175", "--show"], "");
+        let headings: Vec<&str> = out
+            .lines()
+            .filter(|line| line.contains(&format!(" of {}): ", open.len())))
+            .filter_map(|line| line.split(' ').next())
+            .collect();
+        assert_eq!(headings, open, "{} {} replaces {}: {}", prefix, name, replaced, out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_262_the_line_replaces_reads_a_name_as_wb_answer_does_held_to_the_role_that_asks() {
+    const PLANNER: [&str; 2] = ["tester.q1", "q3"];
+    const TESTER: [&str; 2] = ["q1", "tester.q2"];
+    const NONE: [&str; 3] = ["q1", "tester.q1", "q3"];
+    const NONE_OF_TESTER: [&str; 3] = ["q1", "tester.q1", "tester.q2"];
+    for (prefix, name, replaced, open) in [
+        ("175", "q3", "planner.q1", &PLANNER[..]),
+        ("175", "q3", "175.q1", &PLANNER),
+        ("175", "q3", "`q1`", &PLANNER),
+        ("175", "q3", "`175.q1`.", &PLANNER),
+        ("175.tester", "q2", "tester.q1", &TESTER),
+        ("175.tester", "q2", "175.tester.q1", &TESTER),
+        ("175.tester", "q2", "`tester.q1`", &TESTER),
+        // Another role's or another plan's, whatever form it has.
+        ("175", "q3", "175.tester.q1", &NONE),
+        ("175", "q3", "coder.q1", &NONE),
+        ("175", "q3", "176.q1", &NONE),
+        ("175.tester", "q2", "planner.q1", &NONE_OF_TESTER),
+        ("175.tester", "q2", "175.q1", &NONE_OF_TESTER),
+        ("175.tester", "q2", "176.tester.q1", &NONE_OF_TESTER),
+        // One name and nothing else: a line of two, or of a name and words, closes none.
+        ("175", "q3", "q1, q2", &NONE),
+        ("175", "q3", "q1 q2", &NONE),
+        ("175", "q3", "q1 (who builds it)", &NONE),
+        ("175", "q3", "", &NONE),
+    ] {
+        let folder = formed();
+        shown(&folder.path, &["175"], "? who may review it\n2\n? what is slow\n");
+        stamps_on_ref(&folder.path, "175", &[&asked_again(prefix, name, replaced)]);
+        let out = shown(&folder.path, &["175", "--show"], "");
+        let headings: Vec<&str> = out
+            .lines()
+            .filter(|line| line.contains(&format!(" of {}): ", open.len())))
+            .filter_map(|line| line.split(' ').next())
+            .collect();
+        assert_eq!(headings, open, "{} {} replaces {}: {}", prefix, name, replaced, out);
+    }
+}
+
+#[test]
+fn test_WB_ANSWER_262_amend_of_a_question_that_another_replaces_does_not_say_that_it_is_open() {
+    let folder = formed_planner();
+    shown(&folder.path, &["175"], "? who may review it\n2\n");
+    // Asked back, it is open still, and the refusal says so.
+    let run = answer(&folder.path, &["175", "--amend", "q1", "1"], "");
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    assert!(text(&run.stderr).contains("175.q1 is open"), "{}", text(&run.stderr));
+    stamps_on_ref(
+        &folder.path,
+        "175",
+        &["[stamp] planner round 2", &asked_again("175", "q3", "q1")],
+    );
+    let tip = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/175"]);
+
+    let run = answer(&folder.path, &["175", "--amend", "q1", "1"], "");
+
+    let said = text(&run.stderr);
+    assert_eq!(code(&run), Some(1), "{}", said);
+    assert!(!said.contains("is open"), "{}", said);
+    assert!(
+        said.contains("the question 175.q1 was replaced by a later question, and has no answer to amend"),
+        "{}",
+        said
+    );
+    assert_eq!(git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/175"]), tip);
+}
+
+#[test]
+fn test_WB_ANSWER_262_a_question_the_person_did_not_ask_back_is_not_closed_by_a_round() {
+    // No model takes a question from the person: only an ask-back opens the way for another in its place.
+    let folder = formed_planner();
+    stamps_on_ref(
+        &folder.path,
+        "175",
+        &["[stamp] planner round 2", &asked_again("175", "q3", "q1")],
+    );
+    let out = shown(&folder.path, &["175", "--show"], "");
+    for heading in ["\nq1 (1 of 3): ", "\nq2 (2 of 3): ", "\nq3 (3 of 3): "] {
+        assert!(out.contains(heading), "{}: {}", heading, out);
+    }
 }

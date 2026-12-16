@@ -394,12 +394,14 @@ pub fn accept(
     if !not_run.is_empty() {
         body.push_str(&format!("not run: {}\n", not_run.join(", ")));
     }
-    let _ = writeln!(out, "{}: accepting {}", NAME, said(&head, &not_run));
-    let _ = writeln!(
+    crate::refusal::detail(out, format_args!("{}: accepting {}", NAME, said(&head, &not_run)));
+    crate::refusal::detail(
         out,
-        "{}: the work is the head of the branch {}, whatever branch is checked out",
-        NAME,
-        issue::shown(&branch)
+        format_args!(
+            "{}: the work is the head of the branch {}, whatever branch is checked out",
+            NAME,
+            issue::shown(&branch)
+        ),
     );
     // `--no-commit` keeps git's meaning (the review of #548): no commit is made and nothing is pushed. What would be
     // written is said, and the plan is not done.
@@ -451,12 +453,14 @@ pub fn accept(
                 );
             }
         };
-    let _ = writeln!(
+    crate::refusal::detail(
         out,
-        "{}: will write the acceptance on {}:\n{}",
-        NAME,
-        crate::stamps::full(issue),
-        body
+        format_args!(
+            "{}: will write the acceptance on {}:\n{}",
+            NAME,
+            crate::stamps::full(issue),
+            body
+        ),
     );
     let _ = out.flush();
     crate::interrupt::writing();
@@ -472,14 +476,26 @@ pub fn accept(
         unmake(&tag);
         return crate::refusal::limit(err, NAME, format_args!("{}", why));
     }
-    crate::refusal::inform(
+    crate::refusal::inform_detail(
         out,
         format_args!("{}: the work of plan {} is accepted.", NAME, issue::shown(issue)),
     );
     if let Some((made, _)) = &tag {
         // Pushed as `wb start` pushes its stamps (#708): `-q` leaves out the line of a push that holds, and not the command
         // that pushes the tag where it is not pushed.
-        return issue::push_tag(NAME, root, made, out, err);
+        let left = if not_run.is_empty() {
+            String::new()
+        } else {
+            format!(" (not run: {})", not_run.join(", "))
+        };
+        let accepted = format!(
+            "the work {} of {}{}",
+            crate::stamps::short_hash(&head),
+            crate::plan::called(root, issue),
+            left
+        );
+        let record = crate::stamps::full(issue);
+        return issue::push_tag(NAME, root, &accepted, made, Some(&record), out, err);
     }
     0
 }

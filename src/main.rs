@@ -18,6 +18,7 @@ fn main() -> ExitCode {
     let mut out = ManuallyDrop::new(unsafe { File::from_raw_fd(1) });
     let mut err = ManuallyDrop::new(unsafe { File::from_raw_fd(2) });
     let mut fault = ManuallyDrop::new(unsafe { File::from_raw_fd(2) });
+    watchbill::refusal::on_standard_error();
     let code = watchbill::guarded(
         || watchbill::run(&args, &mut io::stdin().lock(), &mut *out, &mut *err),
         &mut *fault,

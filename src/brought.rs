@@ -382,10 +382,12 @@ fn record_questions(
         return Ok(());
     }
     // Nothing of the questions is posted to the tracker (#659).
-    let _ = writeln!(
+    crate::refusal::detail(
         err,
-        "{}: wrote the questions as the commit {} on {}.",
-        name, commit, ledger.full
+        format_args!(
+            "{}: wrote the questions as the commit {} on {}.",
+            name, commit, ledger.full
+        ),
     );
     Ok(())
 }
@@ -920,19 +922,44 @@ fn say_and_post(ended: &Ended, on: &On, key: &str, comment: &str, err: &mut dyn 
         return Ok(());
     }
     let line = pattern_to_post(ended.root, key)?;
-    let _ = write!(
-        err,
-        "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}",
-        ended.name, on.word, on.value, key, comment
-    );
+    say_post(ended.name, on.word, on.value, key, comment, err);
     let said = starter::run(
         ended.root,
         key,
         &line.replace(&format!("{{{}}}", on.word), on.value),
         Some(comment.as_bytes()),
     )?;
-    let _ = err.write_all(&said);
+    say_posted(ended.name, on.word, on.value, comment, &said, err);
     Ok(())
+}
+
+/// Says what is about to be posted on `word` `value`, by the pattern `key`: with `-v` alone for `wb start` (#733).
+pub(crate) fn say_post(name: &str, word: &str, value: &str, key: &str, comment: &str, err: &mut dyn Write) {
+    crate::refusal::detail(
+        err,
+        format_args!(
+            "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}",
+            name,
+            word,
+            value,
+            key,
+            comment.strip_suffix('\n').unwrap_or(comment)
+        ),
+    );
+}
+
+/// Says what was posted: one line with the first line of `comment` (WB-CMD-405), or with `-v` what the pattern's command
+/// printed, `printed`, as what was posted is said before it.
+pub(crate) fn say_posted(name: &str, word: &str, value: &str, comment: &str, printed: &[u8], err: &mut dyn Write) {
+    if crate::refusal::terse() {
+        let first = comment.lines().next().unwrap_or_default();
+        crate::refusal::inform(
+            err,
+            format_args!("{}: posted {} on {} {}", name, crate::issue::shown(first), word, value),
+        );
+    } else {
+        let _ = err.write_all(printed);
+    }
 }
 
 /// Writes the questions of `text` that the plan's ref does not hold yet as one commit on it, as the planner's are written

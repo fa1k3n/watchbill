@@ -73,6 +73,7 @@ pub(crate) fn run_doctor(
                     }
                     Word::Long(option) if option == "color" => match color_value(parser) {
                         Ok(when) => {
+                            refusal::set_color(&when);
                             color = Some(when);
                             continue;
                         }

@@ -245,7 +245,7 @@ fn test_WB_VIEW_135_a_hook_whose_program_the_sandbox_does_not_hold_is_named_befo
     let command = format!("{} hook", recorder.display());
     bench.user_settings(&settings(&command, &["PreToolUse", "Stop"]));
 
-    let run = bench.start(&["start", "coder", "99"]);
+    let run = bench.start(&["start", "coder", "99", "-v"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     assert!(bench.started());
@@ -946,7 +946,7 @@ fn test_WB_VIEW_140_a_command_is_named_once_for_a_file_with_its_events_in_order(
     let bench = bench();
     bench.user_settings("{\"hooks\": {\"Stop\": [{\"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}]}], \"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}, {\"type\": \"command\", \"command\": \"/nonexistent-wb-test/b\"}]}, {\"matcher\": \"Edit\", \"hooks\": [{\"type\": \"command\", \"command\": \"/nonexistent-wb-test/a\"}]}]}}");
 
-    let run = bench.start(&["start", "coder", "99"]);
+    let run = bench.start(&["start", "coder", "99", "-v"]);
 
     assert_eq!(code(&run), Some(0), "{}", said(&run));
     let err = said(&run);
@@ -1183,4 +1183,20 @@ fn test_WB_VIEW_137_a_claude_folder_that_is_a_link_is_named_as_not_read() {
         .find(|line| line.contains("~/.claude/settings.json was not read"))
         .unwrap_or_else(|| panic!("{}", err));
     assert!(line.contains("~/.claude is not a plain folder"), "{}", line);
+}
+
+// ---- WB-CMD-406 (#733): by default a hook that will not run is one sentence, and names no document ----
+
+#[test]
+fn test_WB_CMD_406_a_hook_that_will_fail_is_one_line_by_default_and_names_no_document() {
+    let bench = bench();
+    bench.user_settings(&settings("/nonexistent-wb-test/a", &["Stop"]));
+
+    let run = bench.start(&["start", "coder", "99"]);
+
+    assert_eq!(code(&run), Some(0), "{}", said(&run));
+    let err = said(&run);
+    assert_eq!(err.lines().filter(|line| line.contains("hook")).count(), 1, "{}", err);
+    assert_eq!(err.lines().filter(|line| line.contains(FAILS)).count(), 1, "{}", err);
+    assert!(!err.contains("/usr/share/doc"), "{}", err);
 }

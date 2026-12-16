@@ -114,9 +114,21 @@ pub(crate) fn hand_out_in(
         &mut why,
     );
     if status != 0 {
+        // A start where the pin is all that differs says it in one line, with the step that mends it (WB-CMD-416).
+        let pin = check::pin_alone(&root, VERSION, Path::new(manifest::PACKAGE_FOLDER), &said).filter(|_| starting);
+        match &pin {
+            Some(pin) if refusal::terse() => {
+                refusal::limit(err, name, format_args!("{}\nhint: {}", pin.said, pin.hint));
+                return Err(status);
+            }
+            _ => {}
+        }
         refusal::limit(err, name, "nothing printed, the check of `wb check` does not hold.");
         let _ = err.write_all(&said);
         let _ = err.write_all(&why);
+        if let Some(pin) = pin {
+            refusal::hint(err, pin.hint);
+        }
         return Err(status);
     }
     // A role the revision does not have is refused before anything is derived for it.
@@ -175,9 +187,9 @@ pub(crate) fn hand_out_in(
             return Err(refused(err, &why));
         }
     }
-    // What was worked out is said first, so that a person sees it (#84).
+    // What was worked out is said first, so that a person sees it (#84): by `wb start` with `-v` alone (#733).
     if !worked.said.is_empty() {
-        let _ = writeln!(err, "{}: {}", name, worked.said.join(", "));
+        refusal::detail(err, format_args!("{}: {}", name, worked.said.join(", ")));
     }
     // The change of a reviewer or a fixer, once, and from where (#162): shown to the person, never asked of them.
     // It is from the branch where `--change` was not given and the change was worked out. `wb prompt` says it
@@ -189,10 +201,13 @@ pub(crate) fn hand_out_in(
                 (None, Some(branch)) => format!("from the branch {}", branch),
                 (None, None) => "worked out".to_string(),
             };
-            let _ = match words.get("plan") {
-                Some(issue) => writeln!(err, "{}: plan {}, change {} ({})", name, issue, change, from),
-                None => writeln!(err, "{}: change {}", name, change),
-            };
+            match words.get("plan") {
+                Some(issue) => {
+                    let _ = writeln!(err, "{}: plan {}, change {} ({})", name, issue, change, from);
+                }
+                // The line of the round names it (WB-CMD-404).
+                None => refusal::detail(err, format_args!("{}: change {}", name, change)),
+            }
         }
     }
     // A value derived that is not one plain line is not the caller's fault: refused, with where it came from.

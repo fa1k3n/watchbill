@@ -521,7 +521,7 @@ fn test_WB_BUILD_5_the_stamp_is_posted_on_the_issue_with_its_first_line_and_the_
 fn test_WB_BUILD_5_what_will_be_posted_is_said_on_standard_error() {
     let bench = bench();
     bench.changes("plan-54", &["174"]);
-    let run = bench.start(true, &["start", "reviewer", "54"]);
+    let run = bench.start(true, &["start", "reviewer", "54", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let posted = bench.posted("issue", "54").unwrap();
@@ -917,7 +917,7 @@ fn test_WB_BUILD_11_with_no_issue_comments_the_round_of_an_issue_is_worked_out_f
     // Since #236 the round of an issue needs no `issue_comments`.
     let bench = bench();
     bench.set("issue_comments", "");
-    let run = bench.start(true, &["start", "coder", "54"]);
+    let run = bench.start(true, &["start", "coder", "54", "-v"]);
     ok(&run);
     assert!(
         text(&run.stderr).contains("round 1 (no coder stamp on refs/watchbill/plans/54)"),
@@ -999,7 +999,7 @@ fn test_WB_BUILD_13_the_round_and_the_change_and_where_they_came_from_are_said_b
     let bench = bench();
     bench.changes("plan-54", &["174"]);
     bench.comments("issue", "54", &["[stamp] reviewer round 1"]);
-    let run = bench.start(true, &["start", "reviewer", "54"]);
+    let run = bench.start(true, &["start", "reviewer", "54", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let worked = err
@@ -1497,7 +1497,7 @@ fn test_WB_MON_1_the_program_writes_below_xdg_state_home_when_it_is_set_and_else
 fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted() {
     let bench = bench();
     let state = folder_named("state");
-    let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
+    let run = start_at(&bench, &state.path, true, &["start", "coder", "54", "-v"]);
     ok(&run);
     let line = format!(
         "wb start coder: will write the lines of this start in {}",
@@ -1508,7 +1508,7 @@ fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted
     assert!(err.find(&line).unwrap() < err.find("will post").unwrap(), "{}", err);
     // And for a start that is refused: after the refusal, where the lines of the refused start are (#299, WB-BUILD-201).
     let other = folder_named("state");
-    let run = start_at(&bench, &other.path, false, &["start", "coder", "54"]);
+    let run = start_at(&bench, &other.path, false, &["start", "coder", "54", "-v"]);
     let line = format!(
         "wb start coder: the lines of this refused start are in {}",
         only(&other.path).display()
@@ -1524,7 +1524,7 @@ fn test_WB_MON_2_the_folder_is_said_on_standard_error_before_the_stamp_is_posted
     let below = place.path.join("watchbill").join("sessions");
     fs::create_dir_all(place.path.join("watchbill")).unwrap();
     fs::write(&below, "").unwrap();
-    let run = start_at(&bench, &place.path, false, &["start", "coder", "54"]);
+    let run = start_at(&bench, &place.path, false, &["start", "coder", "54", "-v"]);
     assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
     let err = text(&run.stderr);
     let lines: Vec<&str> = err.lines().collect();
@@ -1585,7 +1585,7 @@ fn test_WB_BUILD_201_a_start_refused_at_the_terminal_says_where_its_lines_are_an
     // A start that goes on says, as before, the folder it will write, before the stamp is posted (WB-MON-2), and names no
     // refused start.
     let state = folder_named("state");
-    let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
+    let run = start_at(&bench, &state.path, true, &["start", "coder", "54", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let line = format!(
@@ -1598,7 +1598,7 @@ fn test_WB_BUILD_201_a_start_refused_at_the_terminal_says_where_its_lines_are_an
 
     // Refused at the terminal, before its session.
     let state = folder_named("state");
-    let run = start_at(&bench, &state.path, false, &["start", "coder", "54"]);
+    let run = start_at(&bench, &state.path, false, &["start", "coder", "54", "-v"]);
     said_as_refused(&run, &state.path, "limit:");
 }
 
@@ -1617,7 +1617,7 @@ fn test_WB_BUILD_201_a_start_refused_at_a_check_of_wb_prompt_says_where_the_line
         .unwrap()
         .replace("wb prompt:", "wb start coder:");
     let state = folder_named("state");
-    let run = start_at(&bench, &state.path, true, &["start", "coder", "54"]);
+    let run = start_at(&bench, &state.path, true, &["start", "coder", "54", "-v"]);
     said_as_refused(&run, &state.path, &first);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
 }
@@ -2409,7 +2409,7 @@ fn change_lines(err: &str) -> Vec<&str> {
 fn test_WB_BUILD_28_a_review_says_the_issue_and_the_change_found_from_the_branch_once_before_the_checks() {
     let bench = bench();
     bench.changes("plan-54", &["174"]);
-    let run = bench.start(true, &["start", "reviewer", "54"]);
+    let run = bench.start(true, &["start", "reviewer", "54", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let said = err
@@ -2424,7 +2424,7 @@ fn test_WB_BUILD_28_a_review_says_the_issue_and_the_change_found_from_the_branch
 #[test]
 fn test_WB_BUILD_28_a_change_given_is_said_as_given() {
     let bench = bench();
-    let run = bench.start(true, &["start", "reviewer", "54", "--change", "178"]);
+    let run = bench.start(true, &["start", "reviewer", "54", "--change", "178", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let said = err
@@ -2476,7 +2476,7 @@ fn test_WB_BUILD_28_wb_prompt_says_it_too_and_prints_the_prompt_alone_on_standar
 #[test]
 fn test_WB_BUILD_29_a_review_or_a_fix_with_no_issue_says_the_change_before_the_checks() {
     let bench = bench();
-    let run = bench.start(true, &["start", "reviewer", "--change", "178"]);
+    let run = bench.start(true, &["start", "reviewer", "--change", "178", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let said = err
@@ -2485,7 +2485,7 @@ fn test_WB_BUILD_29_a_review_or_a_fix_with_no_issue_says_the_change_before_the_c
     assert!(said < err.find("will post").unwrap(), "{}", err);
     assert_eq!(change_lines(&err), ["wb start reviewer: change 178"], "{}", err);
     bench.comments("change", "178", &["[stamp] reviewer round 1"]);
-    let run = bench.start(true, &["start", "fixer", "--change", "178"]);
+    let run = bench.start(true, &["start", "fixer", "--change", "178", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     assert_eq!(change_lines(&err), ["wb start fixer: change 178"], "{}", err);
@@ -2664,7 +2664,7 @@ fn differs_lines(err: &str) -> Vec<String> {
 fn test_WB_PROMPT_86_where_ran_differs_from_model_one_line_says_so_before_the_session() {
     let bench = bench();
     bench.changes("plan-54", &["174"]);
-    let run = bench.start(true, &["start", "reviewer", "54"]);
+    let run = bench.start(true, &["start", "reviewer", "54", "-v"]);
     ok(&run);
     let err = text(&run.stderr);
     let (model, _) = table("reviewer");
@@ -2681,7 +2681,7 @@ fn test_WB_PROMPT_86_where_ran_differs_from_model_one_line_says_so_before_the_se
         err
     );
     // The planner too: its model is its runner's `planner` model, and what ran is the runner's `model` line.
-    let run = bench.start(true, &["start", "planner", "54"]);
+    let run = bench.start(true, &["start", "planner", "54", "-v"]);
     ok(&run);
     let said = differs_lines(&text(&run.stderr));
     assert!(
@@ -3196,7 +3196,7 @@ fn test_WB_BUILD_405_an_unattended_start_whose_key_the_list_holds_with_start_alo
     let before = refs_of(&bench);
 
     for terminal in [false, true] {
-        let run = bench.start(terminal, &["start", "coder", "54", "--unattended"]);
+        let run = bench.start(terminal, &["start", "coder", "54", "--unattended", "-v"]);
         refused(&bench, &run, 1, &[key.as_str(), "unattended"]);
         assert!(!text(&run.stderr).contains("is not known"), "{}", text(&run.stderr));
     }

@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 
 use crate::detect::{origin_host, Setup, NONE};
 use crate::init::{self, CONFIG_FILE, CONFIG_FOLDER};
-use crate::manifest::MANIFEST_FILE;
+use crate::manifest::{self, MANIFEST_FILE};
 use crate::yamlfile::{self, Document, Node, Part, Value};
 
 /// The lines `wb init` writes that are settings a person decides, not patterns: `wb upgrade` never adds them. A
@@ -807,6 +807,38 @@ fn old_plans(root: &str) -> Vec<String> {
     found
 }
 
+/// What is left over of one kind (WB-CMD-418): a line `warning:` with how many, where and since when no command reads
+/// them, and a line `hint:` with what to do. Nothing where there is none.
+fn left_over(err: &mut dyn Write, count: usize, what: &str, place: &str, since: &str, hint: &str) {
+    if count == 0 {
+        return;
+    }
+    let (plural, are) = if count == 1 { ("", "is") } else { ("s", "are") };
+    let _ = writeln!(
+        err,
+        "warning: {} {}{} {} {} not read since {}",
+        count, what, plural, place, are, since
+    );
+    crate::refusal::hint(err, hint);
+}
+
+/// What to do with `count` refs of one kind, of which `to_take` hold a job still to be taken into a plan: the others are
+/// only to be deleted, as a plan holds their job already or it was taken out.
+fn left_hint(count: usize, to_take: usize) -> String {
+    const DELETE: &str = "\"git update-ref -d <ref>\"";
+    let each = if count == 1 { "it" } else { "each" };
+    if to_take == 0 {
+        format!("{} is in a plan already or was taken out: {}", each, DELETE)
+    } else if to_take == count {
+        format!("take {} into a plan with \"wb plan -b\", then {}", each, DELETE)
+    } else {
+        format!(
+            "take {} of them into a plan with \"wb plan -b\", then {} for each of the {}",
+            to_take, DELETE, count
+        )
+    }
+}
+
 fn refused(err: &mut dyn Write, why: &str) -> i32 {
     crate::refusal::limit(err, "wb upgrade", format_args!("{}. Nothing written.", why))
 }
@@ -819,6 +851,7 @@ pub fn upgrade(
     version: &str,
     package: &Path,
     dry_run: bool,
+    verbose: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -907,17 +940,36 @@ pub fn upgrade(
     // none is moved: a plan's files are on its branch, which wb upgrade does not touch.
     // A name is shown escaped, and given a command to paste only where it is a plan's plain name with one of its endings
     // (the review of #432): anyone who can push a file there writes its name.
-    for path in old_plans(root) {
-        let how = match crate::issue::plain_old_file(&path) {
-            true => format!("`{}`", crate::issue::move_command(&path)),
-            false => "`git mv`, to a name of letters, digits, '.', '_' and '-'".to_string(),
-        };
-        let _ = writeln!(
+    // By default all of them are one warning with one hint, as git's (WB-CMD-418); with `-v` each has its own line.
+    let left = old_plans(root);
+    if verbose {
+        for path in &left {
+            let how = match crate::issue::plain_old_file(path) {
+                true => format!("`{}`", crate::issue::move_command(path)),
+                false => "`git mv`, to a name of letters, digits, '.', '_' and '-'".to_string(),
+            };
+            let _ = writeln!(
+                err,
+                "wb upgrade: {} is under {}/, where plans were before revision 0.13.0, and wb reads no plan there. wb upgrade moves none: move it on its branch with {}.",
+                crate::issue::shown(path),
+                crate::issue::OLD_FOLDER,
+                how
+            );
+        }
+    } else {
+        let one = left.len() == 1;
+        left_over(
             err,
-            "wb upgrade: {} is under {}/, where plans were before revision 0.13.0, and wb reads no plan there. wb upgrade moves none: move it on its branch with {}.",
-            crate::issue::shown(&path),
-            crate::issue::OLD_FOLDER,
-            how
+            left.len(),
+            "file",
+            &format!("under {}/", crate::issue::OLD_FOLDER),
+            "0.13.0",
+            &format!(
+                "git mv {0} to {1}/ on {2} branch, or git rm {0}",
+                if one { "it" } else { "them" },
+                crate::issue::FOLDER,
+                if one { "its" } else { "their" }
+            ),
         );
     }
 
@@ -975,8 +1027,48 @@ pub fn upgrade(
         Err(why) => return refused(err, &why),
     };
     // The refs of 0.12.0 are read by no command (#365): each is named, and none is changed.
-    for (full, why) in crate::plan::old_refs(root) {
-        let _ = writeln!(err, "wb upgrade: {} is {}. It is left as it is.", full, why);
+    // So is a plan of the old form (#521), which `wb status` names in one line with no repair.
+    let refs = crate::plan::old_refs(root);
+    let old_form = crate::plan::old_form_refs(root);
+    if verbose {
+        for (full, why, _) in &refs {
+            let _ = writeln!(err, "wb upgrade: {} is {}. It is left as it is.", full, why);
+        }
+        for (_, why) in &old_form {
+            let _ = writeln!(err, "wb upgrade: {}. It is left as it is.", why);
+        }
+    } else {
+        let of = |kind: crate::plan::OldRef| {
+            refs.iter()
+                .filter(|(full, _, _)| crate::plan::OldRef::of(full) == kind)
+                .count()
+        };
+        let jobs = of(crate::plan::OldRef::Job);
+        let to_take = refs
+            .iter()
+            .filter(|(full, _, to_take)| *to_take && crate::plan::OldRef::of(full) == crate::plan::OldRef::Job)
+            .count();
+        for (count, to_take, place, since) in [
+            (jobs, to_take, format!("under {}", crate::plan::JOBS_PREFIX), "0.14.0"),
+            (
+                of(crate::plan::OldRef::Of0120),
+                of(crate::plan::OldRef::Of0120),
+                "of 0.12.0 under refs/watchbill/".to_string(),
+                "0.13.0",
+            ),
+            (
+                old_form.len(),
+                old_form.len(),
+                format!("of the old form under {}", crate::plan::PREFIX),
+                "0.14.0",
+            ),
+        ] {
+            let hint = left_hint(count, to_take);
+            left_over(err, count, "ref", &place, since, &hint);
+        }
+        if !(left.is_empty() && refs.is_empty() && old_form.is_empty()) {
+            crate::refusal::hint(err, "\"wb upgrade -n -v\" names each with its own command");
+        }
     }
     // The line of `.gitignore` that keeps a plan's file out of a commit (#404), where it is not there.
     let ignore = match crate::issue::ignore_line_missing(Path::new(root)) {
@@ -999,10 +1091,15 @@ pub fn upgrade(
             .map_err(|why| crate::refusal::limit(err, "wb upgrade", format_args!("{}", why)))
     };
     if steps.is_empty() && lines.is_empty() {
+        let revision = if verbose {
+            pin.hash.clone()
+        } else {
+            manifest::short(&pin.hash)
+        };
         if fetch.is_empty() && !ignore {
             crate::refusal::inform(
                 out,
-                format_args!("wb upgrade: the repository is at the installed revision, version {}, revision {}. Nothing to do: nothing written.", version, pin.hash),
+                format_args!("wb upgrade: the repository is at the installed revision, version {}, revision {}. Nothing to do: nothing written.", version, revision),
             );
             return 0;
         }
@@ -1010,7 +1107,7 @@ pub fn upgrade(
         let _ = writeln!(
             out,
             "wb upgrade: the repository is at the installed revision, version {}, revision {}.",
-            version, pin.hash
+            version, revision
         );
         let _ = writeln!(
             out,
@@ -1069,14 +1166,26 @@ pub fn upgrade(
         Ok(_) => {}
     }
 
-    let _ = writeln!(
-        out,
-        "wb upgrade: the repository is pinned to version {}, revision {}; the installed wb is version {}, revision {}.",
+    let (from, from_hash) = (
         pinned.as_deref().unwrap_or("(none)"),
         pinned_hash.as_deref().unwrap_or("(none)"),
-        version,
-        pin.hash
     );
+    let _ = if verbose {
+        writeln!(
+            out,
+            "wb upgrade: the repository is pinned to version {}, revision {}; the installed wb is version {}, revision {}.",
+            from, from_hash, version, pin.hash
+        )
+    } else {
+        writeln!(
+            out,
+            "upgrade {} -> {} ({} -> {})",
+            crate::issue::shown(from),
+            version,
+            manifest::short(from_hash),
+            manifest::short(&pin.hash)
+        )
+    };
     let _ = writeln!(
         out,
         "{}",

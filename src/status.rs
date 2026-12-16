@@ -2656,21 +2656,25 @@ pub fn status(
     // A ref of 0.12.0, or a job of `wb add` before #655 under refs/watchbill/jobs/, is read by no command (#365, #655):
     // listed under Not read, with how to take its text into a plan.
     let mut added_failed: Vec<(String, String, String)> = Vec::new();
+    // What the long form says of each, in one line (WB-CMD-420).
+    let mut added_short: Vec<String> = Vec::new();
     if only.is_none() {
-        added_failed.extend(
-            crate::plan::old_refs(root)
-                .into_iter()
-                .map(|(full, why)| (full.clone(), why, full)),
-        );
+        for (full, why, _) in crate::plan::old_refs(root) {
+            added_short.push(crate::plan::OldRef::of(&full).said().to_string());
+            added_failed.push((full.clone(), why, full));
+        }
         // A ref under refs/watchbill/plans/ that is not as wb writes a plan's ref: a symbolic ref or a copy (#365).
-        added_failed.extend(
-            crate::plan::not_plans(root)
-                .into_iter()
-                .map(|(full, why, _)| (full.clone(), why, full)),
-        );
+        for (full, why, _) in crate::plan::not_plans(root) {
+            added_short.push(crate::plan::not_plan_short(&full, &why));
+            added_failed.push((full.clone(), why, full));
+        }
     }
-    for (shown, why, _) in &added_failed {
-        let _ = writeln!(err, "wb status: the ref {} was not read: {}", shown, issue::shown(why));
+    // The long form says each once, under Not read. The forms with no such reason on standard output say it here, and so
+    // does a `--stage` that leaves Not read out.
+    if look.form != Form::Long || !show_failed {
+        for (shown, why, _) in &added_failed {
+            let _ = writeln!(err, "wb status: the ref {} was not read: {}", shown, issue::shown(why));
+        }
     }
     let failed_code = if failed.is_empty() && added_failed.is_empty() {
         0
@@ -2831,10 +2835,21 @@ pub fn status(
             .chain(
                 added_failed
                     .iter()
-                    .map(|(shown, why, _)| format!("  {}  {}\n", shown, issue::shown(why))),
+                    .zip(&added_short)
+                    .map(|((shown, _, _), short)| format!("  {}  {}\n", shown, issue::shown(short))),
             )
             .collect();
-        sections.push(format!("{}:\n{}", NOT_READ, lines));
+        // What `wb upgrade` names with its own command; any other line says its repair itself (WB-CMD-420).
+        let mended = added_failed
+            .iter()
+            .zip(&added_short)
+            .any(|((full, _, _), short)| crate::plan::upgrade_names(full, short));
+        let hint = if hints && mended {
+            "  (use \"wb upgrade -n -v\" to see what to do with each old ref)\n"
+        } else {
+            ""
+        };
+        sections.push(format!("{}:\n{}{}", NOT_READ, hint, lines));
     }
     if show_failed && !diagnosis.is_empty() {
         let lines: String = diagnosis.iter().map(|line| format!("  {}\n", line)).collect();

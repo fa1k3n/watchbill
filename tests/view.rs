@@ -6347,7 +6347,7 @@ fn test_WB_VIEW_73_the_planner_runs_in_a_view_of_every_file_of_head_with_no_hist
     let bench = on_99();
     bench.session("pwd > {log}/pwd\ngit ls-files > {log}/files\ngit rev-list --all --count > {log}/count\ngit remote > {log}/remotes\n");
 
-    let run = bench.start(&["start", "planner", "99"]);
+    let run = bench.start(&["start", "planner", "99", "-v"]);
 
     ok(&run);
     assert_eq!(bench.left("pwd").trim(), bench.root());
@@ -6614,7 +6614,7 @@ fn test_WB_VIEW_80_a_role_with_no_issue_s_file_runs_in_a_writable_view_of_every_
     let bench = on_99();
     bench.session("pwd > {log}/pwd\ngit ls-files > {log}/files\ngit rev-list --all --count > {log}/count\necho x > src/written.c && echo yes > {log}/written\n");
 
-    let run = bench.start(&["start", "coder", "99"]);
+    let run = bench.start(&["start", "coder", "99", "-v"]);
 
     ok(&run);
     assert_eq!(bench.left("pwd").trim(), bench.root());
@@ -6740,7 +6740,7 @@ fn test_WB_VIEW_84_before_a_view_of_the_whole_tree_starts_it_says_how_many_files
             .map(|line| line.split_whitespace().nth(3).unwrap().parse::<u64>().unwrap())
             .sum();
 
-        let run = bench.start(&["start", role, "99"]);
+        let run = bench.start(&["start", role, "99", "-v"]);
 
         ok(&run);
         let err = text_of(&run.stderr);
@@ -7405,13 +7405,13 @@ fn test_WB_BUILD_141_a_file_with_no_question_or_none_new_posts_nothing_after_the
     );
 }
 
-// ---- WB-BUILD-202: after a planner round, the next step as hint lines in git's form, naming no checkout ----
+// ---- WB-CMD-421 (WB-BUILD-202 before #733): after a planner round, the next step as hint lines in git's form, naming no checkout ----
 
 /// The hint of a planner round whose plan's file of 54 holds questions.
-const ANSWER_HINT: &str = "  (use \"wb answer 54...\" to answer them, then \"wb start planner 54\" to plan again)";
+const ANSWER_HINT: &str = "  (use \"wb answer 54\" to answer them, then \"wb start planner 54\" to plan again)";
 
 /// The hint of a planner round whose plan's file of 54 holds none.
-const ACCEPT_HINT: &str = "  (use \"wb accept 54...\" to accept the plan)";
+const ACCEPT_HINT: &str = "  (use \"wb accept 54\" to accept the plan)";
 
 /// The plan's file of 54 as a planner writes it with no question.
 fn no_questions() -> String {
@@ -7444,8 +7444,8 @@ fn hints_of(run: &Output) -> Vec<String> {
 }
 
 #[test]
-fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_questions_the_hint_names_wb_answer_and_wb_start_planner() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_after_a_planner_round_whose_file_holds_questions_the_hint_names_wb_answer_and_wb_start_planner() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     let bench = bench();
@@ -7456,8 +7456,8 @@ fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_questions_the_hint_n
 }
 
 #[test]
-fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_no_question_the_hint_names_wb_accept() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_after_a_planner_round_whose_file_holds_no_question_the_hint_names_wb_accept() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     let bench = bench();
@@ -7468,8 +7468,8 @@ fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_no_question_the_hint
 }
 
 #[test]
-fn test_WB_BUILD_202_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_planner_round_off() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_planner_round_off() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // With `status_hints: true` the hint is there; with `false`, none, with questions or without.
@@ -7493,8 +7493,8 @@ fn test_WB_BUILD_202_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_pla
 }
 
 #[test]
-fn test_WB_BUILD_202_with_q_a_planner_round_prints_no_hint() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_with_q_a_planner_round_prints_no_hint() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // Without -q the hint is there; with -q or --quiet, none, with questions or without.
@@ -7519,7 +7519,7 @@ fn test_WB_BUILD_202_with_q_a_planner_round_prints_no_hint() {
 }
 
 #[test]
-fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
+fn test_WB_CMD_421_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
     // The planner's file of a kept view comes back onto the plan's ref by `--take-back` (#404): the next step is named,
     // as `wb status` names it. A take-back posts no questions commit (#606), so where the file holds questions there is
     // nothing for `wb answer` yet, and no hint is given (the review of 555e031).
@@ -7561,7 +7561,7 @@ fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
 }
 
 #[test]
-fn test_WB_BUILD_202_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
+fn test_WB_CMD_421_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
     for quiet in ["-q", "--quiet"] {
         let bench = bench();
         let (folder, _) = keep(
@@ -7584,8 +7584,8 @@ fn test_WB_BUILD_202_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
 }
 
 #[test]
-fn test_WB_BUILD_202_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_no_hint() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_no_hint() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // The first round brings the file back and names the next step; a second round that writes the same file brings
@@ -7609,8 +7609,8 @@ fn test_WB_BUILD_202_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_
 }
 
 #[test]
-fn test_WB_BUILD_202_a_planner_round_that_ends_with_1_for_another_limit_prints_no_hint() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_a_planner_round_that_ends_with_1_for_another_limit_prints_no_hint() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // The session ends with 3: the file comes back onto the plan's ref all the same, the start ends with 1, and the next
@@ -9557,7 +9557,7 @@ fn test_WB_PUSH_192_the_review_s_findings_are_posted_on_the_change_under_a_first
         0,
     );
 
-    let run = bench.start(&["start", "reviewer", "54"]);
+    let run = bench.start(&["start", "reviewer", "54", "-v"]);
 
     ok(&run);
     let posted = bench.left("posted-change-174");
@@ -10152,7 +10152,7 @@ fn test_WB_VIEW_149_the_stamp_the_lines_and_the_start_say_the_endpoints_the_sess
     let port = free_port();
     reaching(&bench, &format!("['127.0.0.1:{}', api.example.org:443]", port));
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     let posted = bench.posted();
@@ -10187,7 +10187,7 @@ fn test_WB_VIEW_149_a_runner_with_no_reach_is_said_to_reach_no_network() {
     }
     let bench = bench();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     assert!(bench.posted().contains("\nreach: none\n"), "{}", bench.posted());
@@ -10208,7 +10208,7 @@ fn test_WB_BUILD_196_a_runner_with_an_empty_reach_starts_and_the_start_says_it_r
     let bench = bench();
     assert!(read(&bench.organisation()).contains("    reach: []\n"));
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     assert!(bench.started(), "{:?}", bench.calls());
@@ -10324,7 +10324,7 @@ fn test_WB_VIEW_150_after_the_session_wb_says_how_many_connections_were_refused_
     )
     .unwrap();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     // A refusal does not change how the session ended.
     ok(&run);
@@ -10372,7 +10372,7 @@ fn test_WB_VIEW_376_the_last_lines_of_start_name_each_host_refused_with_its_coun
     )
     .unwrap();
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     ok(&run);
     let err = text(&run.stderr);
@@ -11235,6 +11235,7 @@ fn test_WB_REVERT_192_where_the_take_back_keeps_the_view_the_end_names_no_branch
     // Changed by #415 (reading 2): where the take-back keeps the view, the end is written all the same, for how the
     // session ended, but with no branch and no head. Before, no end was written at all. Changed by #658: `wb checkout`,
     // which could not go back to it, is cut, and the line no longer names it.
+    // Changed by #733: the line is said only with -v (WB-CMD-405), and the line that names the view kept stays by default.
     if !sandbox("test_WB_REVERT_192") {
         return;
     }
@@ -11243,7 +11244,7 @@ fn test_WB_REVERT_192_where_the_take_back_keeps_the_view_the_end_names_no_branch
         "echo 'the third secret' > src/secret.c && git add src/secret.c && git commit -q -m 'Out of the view'\n",
     );
 
-    let run = bench.start(&["start", "coder", "54"]);
+    let run = bench.start(&["start", "coder", "54", "-v"]);
 
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
     assert!(
@@ -14722,7 +14723,7 @@ fn test_WB_ANSWER_245_the_needs_person_of_a_review_of_a_change_with_no_plan_is_p
     let bench = bench();
     writing_session(&bench, "needs_person", PERSON_NEEDED, 1);
 
-    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+    let run = bench.start(&["start", "reviewer", "--change", "174", "-v"]);
 
     // Whatever the session ended with.
     assert_eq!(code(&run), Some(1), "{}", text_of(&run.stderr));
@@ -15916,6 +15917,130 @@ fn test_WB_ANSWER_262_the_question_the_planner_s_next_round_asks_in_place_of_one
         out
     );
     assert!(!out.contains("does the front brake hold the train"), "{}", out);
+}
+
+// ---- WB-CMD-404, 407 and 409 (#733): one line before the session, and the proxy's one line after it ----
+
+/// A session that asks the proxy for each of `places`, one connection to each, and ends with 0.
+fn asking_session(bench: &Bench, places: &[&str]) {
+    reaching(bench, &format!("['127.0.0.1:{}']", free_port()));
+    let asks: String = places
+        .iter()
+        .map(|place| {
+            format!(
+                "exec 3<>/dev/tcp/127.0.0.1/3128 && printf 'CONNECT {} HTTP/1.1\\r\\n\\r\\n' >&3 && read -r -t 15 status <&3; exec 3<&-\n",
+                place
+            )
+        })
+        .collect();
+    fs::write(
+        bench.at("session.sh"),
+        format!(
+            "#!/bin/bash\necho start >> {}/calls\n{}exit 0\n",
+            bench.log.path.display(),
+            asks
+        ),
+    )
+    .unwrap();
+}
+
+#[test]
+fn test_WB_CMD_407_the_connections_the_proxy_refused_are_one_line_and_the_hosts_are_in_wb_log() {
+    if !sandbox("test_WB_CMD_407") {
+        return;
+    }
+    for (places, said) in [
+        (
+            &["example.org:443", "example.net:443", "example.org:443"][..],
+            "wb start coder: the proxy refused 3 connections; see wb log 54",
+        ),
+        (
+            &["example.org:443"],
+            "wb start coder: the proxy refused 1 connection; see wb log 54",
+        ),
+    ] {
+        let bench = bench();
+        asking_session(&bench, places);
+
+        let run = bench.start(&["start", "coder", "54"]);
+
+        ok(&run);
+        let err = text(&run.stderr);
+        let lines: Vec<&str> = err.lines().filter(|line| line.contains("refused")).collect();
+        assert_eq!(lines, [said], "{}", err);
+        assert!(!err.contains("example."), "{}", err);
+        // What the line points to holds the hosts (WB-CMD-408).
+        let log = text(&wb(&bench.repo.path, &["log", "54"], "").stdout);
+        for place in places {
+            assert!(log.contains(&format!("      {}\n", place)), "{}: {}", place, log);
+        }
+    }
+}
+
+#[test]
+fn test_WB_CMD_407_of_a_change_with_no_plan_the_line_names_the_file_that_holds_the_hosts() {
+    if !sandbox("test_WB_CMD_407") {
+        return;
+    }
+    let bench = bench();
+    asking_session(&bench, &["example.org:443"]);
+
+    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    let lines: Vec<&str> = err.lines().filter(|line| line.contains("refused")).collect();
+    assert_eq!(
+        lines,
+        [format!(
+            "wb start reviewer: the proxy refused 1 connection; see {}",
+            bench.lines().join("refused").display()
+        )],
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_CMD_404_a_review_of_a_change_with_no_plan_names_the_change_and_says_its_posts_in_one_line_each() {
+    if !sandbox("test_WB_CMD_404") {
+        return;
+    }
+    let bench = bench();
+    writing_session(&bench, "needs_person", PERSON_NEEDED, 0);
+
+    let run = bench.start(&["start", "reviewer", "--change", "174"]);
+
+    ok(&run);
+    let err = text(&run.stderr);
+    let round: Vec<&str> = err.lines().filter(|line| line.contains(" round 1 of ")).collect();
+    assert_eq!(round.len(), 1, "{}", err);
+    assert!(
+        round[0].starts_with("wb start reviewer: round 1 of change 174, stand-in (")
+            && round[0].ends_with("), in a view"),
+        "{}",
+        err
+    );
+    // A change with no plan is seen whole, which is a fact for the person (WB-CMD-406).
+    assert_eq!(
+        err.lines()
+            .filter(|line| line.contains("there is no plan's file, so the session runs in a view of every file of "))
+            .count(),
+        1,
+        "{}",
+        err
+    );
+    let posted: Vec<&str> = err.lines().filter(|line| line.contains("posted ")).collect();
+    assert_eq!(
+        posted,
+        [
+            "wb start reviewer: posted [stamp] reviewer round 1 on change 174",
+            "wb start reviewer: posted [needs_person] 174.reviewer on change 174"
+        ],
+        "{}",
+        err
+    );
+    assert!(!err.contains("will post on"), "{}", err);
 }
 
 // ---- WB-BUILD-466, WB-BUILD-467 (#751): the take-back that brings a round's work in writes the round's end ----

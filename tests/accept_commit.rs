@@ -169,7 +169,7 @@ fn test_WB_TASK_24_what_was_staged_before_stays_staged_and_nothing_is_committed(
 fn test_WB_TASK_25_it_says_what_it_will_make_before_it_says_it_is_made() {
     let folder = on_the_branch();
 
-    let run = wb(&folder.path, &["accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     let said = text(&run.stdout);
@@ -295,7 +295,7 @@ fn test_WB_TASK_6_a_refusal_on_the_plain_path_says_nothing_of_a_write_and_commit
     let before = files(&folder.path);
     let commits = count(&folder.path);
 
-    let run = wb(&folder.path, &["accept", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "54"], "");
 
     assert_eq!(code(&run), Some(1));
     assert!(!text(&run.stdout).contains("will make"), "{}", text(&run.stdout));

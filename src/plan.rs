@@ -205,8 +205,9 @@ pub fn fetch_said(root: &str, lines: &[&str]) -> String {
 
 /// The refs of 0.12.0 under `refs/watchbill/`, which no command reads: each that is not a plan's, with how to take its
 /// text in again. A ref under `refs/watchbill/jobs/`, a job of `wb add` before #655, is read here alone, to say how to
-/// move it into a plan, and never written on (#655).
-pub fn old_refs(root: &str) -> Vec<(String, String)> {
+/// move it into a plan, and never written on (#655). With each, whether there is a job in it still to be taken into a
+/// plan: not of a job that a plan holds already, or that was taken out (WB-CMD-418).
+pub(crate) fn old_refs(root: &str) -> Vec<(String, String, bool)> {
     let listed = git_line(root, &["for-each-ref", "--format=%(refname)", OLD_PREFIX], None).unwrap_or_default();
     // The plans not removed, read once, only where there is a job of before #655 to look for in them.
     let live = if listed.lines().any(|full| full.starts_with(take::JOBS_PREFIX)) {
@@ -219,30 +220,91 @@ pub fn old_refs(root: &str) -> Vec<(String, String)> {
         .filter(|full| !full.starts_with(PREFIX))
         .map(|full| {
             let shown = crate::issue::shown(full);
-            let why = if full.starts_with(take::JOBS_PREFIX) {
+            let (why, to_take) = if full.starts_with(take::JOBS_PREFIX) {
                 job_of_before(root, &shown, &live)
             } else {
-                format!(
+                let why = format!(
                     "a ref of 0.12.0, which no command reads: write the text of each of its jobs to a file with `git cat-file blob {}:sources/<hash> > <file>`, take it into a plan with `wb plan -b <plan> -F <file>`, then delete the ref with `git update-ref -d {}`",
                     shown, shown
-                )
+                );
+                (why, true)
             };
-            (full.to_string(), why)
+            (full.to_string(), why, to_take)
         })
         .collect()
+}
+
+/// The kinds of refs under `refs/watchbill/` that no command reads, as one line names them (WB-CMD-418, WB-CMD-420).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OldRef {
+    /// A job of `wb add` before #655.
+    Job,
+    /// A ref of 0.12.0.
+    Of0120,
+}
+
+impl OldRef {
+    pub(crate) fn of(full: &str) -> OldRef {
+        if full.starts_with(take::JOBS_PREFIX) {
+            OldRef::Job
+        } else {
+            OldRef::Of0120
+        }
+    }
+
+    /// What the long form of `wb status` says of the ref, in one line.
+    pub(crate) fn said(self) -> &'static str {
+        match self {
+            OldRef::Job => "a job of wb add (before #655)",
+            OldRef::Of0120 => "a ref of 0.12.0",
+        }
+    }
+}
+
+/// The plans of the old form under `PREFIX` (#521), which no command reads: each as its full name and how to take its
+/// jobs in again.
+pub(crate) fn old_form_refs(root: &str) -> Vec<(String, String)> {
+    not_plans(root)
+        .into_iter()
+        .filter(|(full, why, _)| *why == old_form_said(full))
+        .map(|(full, why, _)| (full, why))
+        .collect()
+}
+
+/// What the long form of `wb status` says of a plan of the old form.
+const OLD_FORM: &str = "a plan of the old form (before #521)";
+
+/// Whether `wb upgrade -v` names the ref `full`, of which the long form of `wb status` says `short`, with its own command:
+/// a ref of `old_refs`, or a plan of the old form.
+pub(crate) fn upgrade_names(full: &str, short: &str) -> bool {
+    !full.starts_with(PREFIX) || short == OLD_FORM
+}
+
+/// What the long form of `wb status` says of a ref of `not_plans` whose whole words are `why` (WB-CMD-420): a plan of
+/// the old form shortly, as `wb upgrade -v` says how to mend it; a symbolic ref or a copy with its repair, and without
+/// the ref, which the line names.
+pub(crate) fn not_plan_short(full: &str, why: &str) -> String {
+    if why == old_form_said(full) {
+        return OLD_FORM.to_string();
+    }
+    why.strip_prefix(&format!("{} is not as wb writes it: it is ", full))
+        .unwrap_or(why)
+        .to_string()
 }
 
 /// How to move the job of `wb add` before #655 that the ref `shown` holds, by what its commit holds (#655): a job taken
 /// out by `wb rm` or `wb add -e` has the marker `removed` and is only deleted; a job whose text is a job of a plan of
 /// `live` already (planned by `wb plan <job>`) is only deleted; any other is taken into a plan with what its `job.yml`
 /// holds, by `--from` where it was taken in by `--from`, and by its text in a file otherwise, where the text was kept.
-fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> String {
+/// With it, whether the job is to be taken into a plan, and not only deleted.
+fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> (String, bool) {
     let delete = format!("delete the ref with `git update-ref -d {}`", shown);
     if git(root, &["cat-file", "-e", &format!("{}:removed", shown)], None).is_ok() {
-        return format!(
+        let why = format!(
             "a job of wb add before #655, taken out by wb rm or wb add -e, which no command reads: there is nothing to move, so {}",
             delete
         );
+        return (why, false);
     }
     let yml = git(root, &["cat-file", "blob", &format!("{}:job.yml", shown)], None)
         .ok()
@@ -255,12 +317,13 @@ fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> St
             .iter()
             .find_map(|(plan, jobs)| jobs.iter().find(|job| job.hash == *hash).map(|job| (plan, job)))
         {
-            return format!(
+            let why = format!(
                 "a job of wb add before #655, which no command reads: its text is the job {} of the plan {} already, so there is nothing to move: {}",
                 job.shown(),
                 self::shown(plan),
                 delete
             );
+            return (why, false);
         }
     }
     let mut flags = String::new();
@@ -273,7 +336,7 @@ fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> St
     if let Some(level) = field("level") {
         flags.push_str(&format!(" --level {}", quoted(&level)));
     }
-    if from.is_some() {
+    let why = if from.is_some() {
         format!(
             "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Take it in again from its issue with `wb plan -b <plan>{}`, then {}",
             flags, delete
@@ -288,7 +351,8 @@ fn job_of_before(root: &str, shown: &str, live: &[(String, Vec<PlanJob>)]) -> St
             "a job of wb add before #655, which no command reads: a job is taken in only into a plan. Write its text to a file with `git cat-file blob {}:text > <file>`, take it into a plan with `wb plan -b <plan> -F <file>{}`, then {}",
             shown, flags, delete
         )
-    }
+    };
+    (why, true)
 }
 
 /// A word as a shell takes it: as it is where it holds only letters, digits and `-_.,:/@+#`, in single quotes otherwise.
@@ -356,6 +420,29 @@ pub fn shown(name: &str) -> String {
         name.chars().take(SHOWN).collect()
     } else {
         crate::issue::shown(name)
+    }
+}
+
+/// What a person calls a plan in a sentence (#733): its name, or its first 12 hex digits where it has none. A command
+/// that is printed takes `typed`, as two plans may hold one name.
+pub(crate) fn called(root: &str, plan: &str) -> String {
+    let word = branch_word(root, plan);
+    if word == plan {
+        shown(plan)
+    } else {
+        word
+    }
+}
+
+/// The word every command that is printed gives for a plan (#733), one that `resolve` takes: what a person calls it,
+/// where that names it alone; else its first 12 hex digits, as where another plan, removed or not, holds the same name
+/// (WB-JOB-293).
+pub(crate) fn typed(root: &str, plan: &str) -> String {
+    let word = called(root, plan);
+    if resolve(root, &word).is_ok_and(|found| found == plan) {
+        word
+    } else {
+        shown(plan)
     }
 }
 
@@ -1482,7 +1569,8 @@ pub fn intake(
         verbose,
     };
     let fault = || name_fault(root, name);
-    let taken = match take::take(COMMAND, root, folder, organisation, &reading, &fault, out, err) {
+    let mut detail = Vec::new();
+    let taken = match take::take(COMMAND, root, folder, organisation, &reading, &fault, &mut detail, err) {
         Ok(taken) => taken,
         Err(code) => return code,
     };
@@ -1547,6 +1635,9 @@ pub fn intake(
     // A second intake of a job of the plan: the job as it is after it.
     let again = match held {
         Some(job) if job.intakes.contains(&took) => {
+            if given.verbose {
+                let _ = out.write_all(&detail);
+            }
             crate::refusal::inform(
                 out,
                 format_args!(
@@ -1567,13 +1658,13 @@ pub fn intake(
         }
         None => None,
     };
-    // It says first the plan and the job, then what it writes.
     let from = crate::issue::shown(took.from.as_deref().unwrap_or(&took.source));
     let plan_said = this.map_or_else(|| "<the hash of its first commit>".to_string(), shown);
+    let said = &mut detail;
     match &again {
         Some((job, level)) => {
             let _ = writeln!(
-                out,
+                said,
                 "{}: the text is {} of the plan {} already: a second intake of it, from {} at the level {}. The plan's jobs stay as they are; the job's level is {}, the most restrictive of its intakes.",
                 COMMAND,
                 if verbose {
@@ -1589,7 +1680,7 @@ pub fn intake(
         }
         None => {
             let _ = writeln!(
-                out,
+                said,
                 "{}: {}, of the job:",
                 COMMAND,
                 match this {
@@ -1598,9 +1689,9 @@ pub fn intake(
                 }
             );
             let _ = if verbose {
-                writeln!(out, "  {}  -  from {}", shown_hash, from)
+                writeln!(said, "  {}  -  from {}", shown_hash, from)
             } else {
-                writeln!(out, "  a text of {} bytes  -  from {}", taken.bytes.len(), from)
+                writeln!(said, "  a text of {} bytes  -  from {}", taken.bytes.len(), from)
             };
         }
     }
@@ -1611,17 +1702,17 @@ pub fn intake(
         "<the hash of the text>"
     };
     let message = intake_message(this, Some(name), hash_said, &took);
-    let _ = writeln!(out, "It writes:");
+    let _ = writeln!(said, "It writes:");
     if verbose {
-        let _ = writeln!(out, "  the blob {} of the text", hash);
+        let _ = writeln!(said, "  the blob {} of the text", hash);
     } else {
-        let _ = writeln!(out, "  the blob of the text");
+        let _ = writeln!(said, "  the blob of the text");
     }
-    let _ = writeln!(out, "  a tree of the text of each job of the plan, under {}/", JOBS);
+    let _ = writeln!(said, "  a tree of the text of each job of the plan, under {}/", JOBS);
     match &plan {
         Some((_, plan)) => {
             let _ = writeln!(
-                out,
+                said,
                 "  a commit after {}, {}, with the message:",
                 plan.commit,
                 signed_line(&signing)
@@ -1629,33 +1720,37 @@ pub fn intake(
         }
         None => {
             let _ = writeln!(
-                out,
+                said,
                 "  a commit, the first of the plan, with no parent, {}, with the message:",
                 signed_line(&signing)
             );
         }
     }
     for line in message.lines() {
-        let _ = writeln!(out, "    {}", line);
+        let _ = writeln!(said, "    {}", line);
     }
     match this {
         Some(this) => {
-            let _ = writeln!(out, "  the ref {}{} moved to it", PREFIX, this);
+            let _ = writeln!(said, "  the ref {}{} moved to it", PREFIX, this);
         }
         None => {
             let _ = writeln!(
-                out,
+                said,
                 "  the ref {}<the hash of the commit> made at it: the plan is named by its first commit",
                 PREFIX
             );
         }
     }
-    let _ = writeln!(out, "  that ref pushed to origin, with no force");
+    let _ = writeln!(said, "  that ref pushed to origin, with no force");
     let _ = writeln!(
-        out,
+        said,
         "It starts nothing: wb start planner {} starts the planner.",
-        plan_said
+        crate::issue::shown(name)
     );
+    // Said first with `-v` alone (#733); without it, the one line of what was written says it.
+    if given.verbose {
+        let _ = out.write_all(&detail);
+    }
     crate::interrupt::writing();
     let failed = |err: &mut dyn Write, why: String| {
         crate::refusal::limit(err, COMMAND, format_args!("{}. No ref is written.", why))
@@ -1684,15 +1779,34 @@ pub fn intake(
         Err(why) => return failed(err, why),
     };
     let full = format!("{}{}", PREFIX, made);
+    // The one line of what was written (WB-CMD-419): the plan with its jobs as they are now, and this intake's source.
+    let jobs = held.len() + usize::from(again.is_none());
     let wrote = format!(
-        "Wrote {}: {} commit {}, of the plan {} ({}).",
-        full,
-        if tip.is_some() { "moved to" } else { "made at" },
-        last,
+        "plan {} ({}): {} job{}{}{}",
         crate::issue::shown(name),
-        shown(&made)
+        shown(&made),
+        jobs,
+        if jobs == 1 { "" } else { "s" },
+        if from == "none" {
+            String::new()
+        } else {
+            format!(", from {}", from)
+        },
+        if again.is_some() { ", already a job of it" } else { "" }
     );
-    push_plan(
+    let wrote = if given.verbose {
+        Said::Whole(format!(
+            "Wrote {}: {} commit {}, of the plan {} ({}).",
+            full,
+            if tip.is_some() { "moved to" } else { "made at" },
+            last,
+            crate::issue::shown(name),
+            shown(&made)
+        ))
+    } else {
+        Said::Short(wrote)
+    };
+    let code = push_plan(
         COMMAND,
         root,
         &full,
@@ -1702,7 +1816,14 @@ pub fn intake(
         ("The intake holds", "The intake is not written"),
         out,
         err,
-    )
+    );
+    if code == 0 {
+        crate::refusal::inform(
+            out,
+            format_args!("  (use \"wb start planner {}\" to plan it)", typed(root, &made)),
+        );
+    }
+    code
 }
 
 /// Why the work of the plan of `name` has started, if it has: its branch, local or at `origin`, holds a commit that the
@@ -2286,8 +2407,8 @@ pub fn show(root: &str, name: &str, out: &mut dyn Write, err: &mut dyn Write) ->
 /// `wb accept <plan> [--no-commit] [-v]` (#365): accepts what waits for a person. Of a plan of `wb plan`: its plan's file while
 /// it is `written`, the work once the plan is accepted and the work is there; where nothing waits, 1 and the plan's
 /// state. Of a name with no plan, as #282 has it: its plan's file where it is not accepted as it stands, else the work.
-/// It says first which it accepts. `state` is this machine's state folder, where the views kept are. `verbose` (`-v`)
-/// names the questions a refusal of the plan's file counts (#725).
+/// It says one line for what it wrote, and with `verbose` (`-v`) what it accepts first and each step (#733). `state` is this machine's state folder, where the views kept are. `verbose`
+/// names also the questions a refusal of the plan's file counts (#725).
 pub fn accept(
     root: &str,
     given: &str,
@@ -2297,12 +2418,45 @@ pub fn accept(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    const COMMAND: &str = "wb accept";
     let name = match resolve(root, given) {
         Ok(name) => name,
-        Err(why) => return crate::refusal::limit(err, COMMAND, format_args!("{}. Nothing written.", why)),
+        Err(why) => return crate::refusal::limit(err, ACCEPT, format_args!("{}. Nothing written.", why)),
     };
-    let name = name.as_str();
+    // Named by the word its commands take: by its short hash where another plan, removed or not, holds its name
+    // (WB-CMD-414). A word that names no plan is said as it was given (WB-TASK-351).
+    if is_hash(&name) && tip_of(root, &format!("{}{}", PREFIX, name)).is_some() {
+        crate::refusal::name_plan(&name, &typed(root, &name));
+    }
+    if verbose {
+        return accept_named(root, &name, commit, verbose, state, out, err);
+    }
+    if commit {
+        crate::refusal::set_terse();
+        return accept_named(root, &name, commit, verbose, state, out, err);
+    }
+    // `-n` says what it would write, and a refusal stands alone (WB-CMD-413): what it says waits for how it ends.
+    let mut said = Vec::new();
+    let code = accept_named(root, &name, commit, verbose, state, &mut said, err);
+    if code == 0 {
+        let _ = out.write_all(&said);
+    }
+    code
+}
+
+/// The name of the command, as its lines start.
+const ACCEPT: &str = "wb accept";
+
+/// `accept`, of the plan of the whole name `name`.
+fn accept_named(
+    root: &str,
+    name: &str,
+    commit: bool,
+    verbose: bool,
+    state: Option<&Path>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    const COMMAND: &str = ACCEPT;
     // While a planner round of the plan runs on this machine, what would be accepted is about to be replaced: nothing
     // is accepted until the session ends (#704). A session cut off is not running.
     let planner = state
@@ -2813,11 +2967,19 @@ pub fn remove(root: &str, name: &str, state: Option<&Path>, out: &mut dyn Write,
         &full,
         &made,
         Some(&plan.commit),
-        &format!("Wrote {}: moved to commit {}.", full, made),
+        &Said::Whole(format!("Wrote {}: moved to commit {}.", full, made)),
         ("The removal holds", "The removal is not written"),
         out,
         err,
     )
+}
+
+/// The line of what `push_plan` pushes, and how its push is said.
+enum Said {
+    /// A sentence, after which the push is another.
+    Whole(String),
+    /// The one line of `wb plan -b` (WB-CMD-419), which ends with whether it is pushed.
+    Short(String),
 }
 
 /// Pushes `commit` to the plan's ref `full` at `origin`, with no force, before the local ref moves to it from `old` (or
@@ -2834,7 +2996,7 @@ fn push_plan(
     full: &str,
     commit: &str,
     old: Option<&str>,
-    wrote: &str,
+    wrote: &Said,
     said: (&str, &str),
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -2882,20 +3044,37 @@ fn push_plan(
     }
     match pushed {
         crate::stamps::Pushed::Remote => {
-            crate::refusal::inform(out, format_args!("{} Pushed it to origin.", wrote));
+            match wrote {
+                Said::Whole(wrote) => crate::refusal::inform(out, format_args!("{} Pushed it to origin.", wrote)),
+                Said::Short(wrote) => crate::refusal::inform(out, format_args!("{}, pushed", wrote)),
+            }
             0
         }
         crate::stamps::Pushed::Local => {
-            crate::refusal::inform(out, format_args!("{}", wrote));
-            let _ = writeln!(
-                out,
-                "{}: there is no remote: once origin is set up, push the plan with\n  git push origin {}",
-                command, full
-            );
+            match wrote {
+                Said::Whole(wrote) => {
+                    crate::refusal::inform(out, format_args!("{}", wrote));
+                    let _ = writeln!(
+                        out,
+                        "{}: there is no remote: once origin is set up, push the plan with\n  git push origin {}",
+                        command, full
+                    );
+                }
+                Said::Short(wrote) => {
+                    let _ = writeln!(
+                        out,
+                        "{}, not pushed: there is no remote\n  (use \"git push origin {}\" once origin is set up)",
+                        wrote, full
+                    );
+                }
+            }
             0
         }
         crate::stamps::Pushed::Lost(why) | crate::stamps::Pushed::Failed(why) => {
-            let _ = writeln!(out, "{}", wrote);
+            let _ = match wrote {
+                Said::Whole(wrote) => writeln!(out, "{}", wrote),
+                Said::Short(wrote) => writeln!(out, "{}, not pushed", wrote),
+            };
             crate::refusal::limit(
                 err,
                 command,

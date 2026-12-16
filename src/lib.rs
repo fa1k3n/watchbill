@@ -110,7 +110,7 @@ pub const USAGE: &str = "usage:
   wb init [--yes | -y] [-q | --quiet]
   wb check [-v | --verbose] [-q | --quiet]
   wb doctor [-v | --verbose] [--color[=<when>]] [-q | --quiet]
-  wb upgrade [--dry-run | -n] [-q | --quiet]
+  wb upgrade [--dry-run | -n] [-v | --verbose] [-q | --quiet]
   wb plan -b <plan> (-F <file> | -m <text>... | --from <adapter> <number>)
             [--source <address>] [--level <level>]
             [-v | --verbose] [-q | --quiet]
@@ -199,8 +199,10 @@ pub const USAGE: &str = "usage:
             wb init would write that the file lacks; no other line is changed.
             It puts the fetch line of the plans, +refs/watchbill/plans/*, in
             place of +refs/watchbill/*:refs/watchbill/* of 0.12.0, and says so,
-            and names on standard error each ref of 0.12.0 under
-            refs/watchbill/, which wb reads no more, and changes none.
+            and says on standard error, by kind, how many files and refs of
+            before are there that wb reads no more, with what to do, and
+            changes none; -v (--verbose) names each with its own command, and
+            says both revisions whole.
             It says each write first, then writes, runs the check of wb check
             and says the command that commits the change: it commits nothing.
             --dry-run (-n) says the same and writes nothing. Ends with 0 when it is
@@ -216,8 +218,9 @@ pub const USAGE: &str = "usage:
             point 15). A job is taken in only into a plan: wb plan -b <name>
             takes a text into the plan by an intake, the text given by exactly
             one of -F <file>, -m <text>... and --from <adapter> <number>, with
-            --source <address> and --level <level>; -v (--verbose) prints the
-            hash of the job too; -n, -F -, -a and a job named are used wrongly
+            --source <address> and --level <level>; -v (--verbose) says first
+            what it writes, with the hash of the job; -n, -F -, -a and a job
+            named are used wrongly
             beside it, as is a text with no -b, and wb plan with no text is
             used wrongly. -b <name> (--name) names the
             plan, as its branch is made from it: the name is written once, as
@@ -234,8 +237,9 @@ pub const USAGE: &str = "usage:
             job, an intake, whose tree holds the text of each job of the plan
             under jobs/<hash> and nothing else; the first has no parent. A plan
             of the old form, whose tip holds plan.yml, is refused by name. It
-            says first the plan and the job, pushes the intake to origin with
-            no force, then writes the ref, and starts nothing; with no remote
+            pushes the intake to origin with no force, then writes the ref,
+            says one line, plan <name> (<short>): <n> jobs, with its source and
+            whether it is pushed, and starts nothing; with no remote
             at all it names git push origin refs/watchbill/plans/<hash>. Where
             origin holds a commit on the ref that the repository does not, it
             writes nothing, names git fetch origin and the same command again,
@@ -423,11 +427,16 @@ pub const USAGE: &str = "usage:
             organisation's file clears a runner for it, for the planner a
             runner with start and planner up to the level of the repository,
             and the purpose of the role, the line purpose: of its role file.
-            -v (--verbose), given after the role, says in one line each what
-            the start records on the plan's ref and posts to no tracker (its
-            stamp, its questions, a needs_person), as stamp <short> recorded on
-            refs/watchbill/plans/<plan> (not posted to the tracker); without it
-            nothing is said of a copy that is not posted. --show-origin prints
+            It says one line before the session, round <n> of <plan>, the
+            runner and the model, and after it one line that names each commit
+            of the round on the plan's ref, with a line for what a person must
+            act on. -v (--verbose), given after the role, says also where the
+            lines of the start are, the size of the view, what the session
+            reaches, each commit and post before it is made, each host the
+            proxy refused, and what it records on the plan's ref and posts to
+            no tracker, as stamp <short> recorded on
+            refs/watchbill/plans/<plan> (not posted to the tracker).
+            --show-origin prints
             as prompt does. --unattended starts the session where no person
             is present: no terminal is asked for, the stamp says started:
             unattended where any other says started: person, and is signed
@@ -438,9 +447,9 @@ pub const USAGE: &str = "usage:
             --take-back, it ends with 2 and writes nothing. Ends with the session: 0 when
             it ended with 0, else 1; 1 when it is refused, 2 when it was used
             wrongly or the repository is not set up. -q (--quiet) leaves out
-            the size of a view of the whole tree and how to see what a commit
-            changes, and not a refusal, what it says before it posts or
-            writes, what is not pushed and the commands to push, or what
+            the line of the round and those of what was written, and how to see
+            what a commit changes, and not a refusal, what a person must act
+            on, what is not pushed and the commands to push, or what
             --prompt, --stamp, --parts, --show-origin and --list print
   revision  print the version of the package, the hash of its revision and the
             manifest: the hash of every file the revision holds. Writes
@@ -457,11 +466,13 @@ pub const USAGE: &str = "usage:
             script reads
   accept    accept what waits for a person on a plan: its plan's file while it
             is written, the work once the plan is accepted and the work is
-            there. The two never wait at once. It says first which it accepts.
+            there. The two never wait at once. It says one line for what it
+            accepted, with its tag and whether it is pushed; a refusal stands
+            alone and names the plan by its name.
             A plan's file lives on the plan's ref, refs/watchbill/plans/<plan>,
             as file.yml; accepting it reads it there, holds it to its form,
-            refuses it while it holds a question, says what will be made, and
-            signs a tag on the ref's commit that holds the file, with the
+            refuses it while it holds a question, and signs a tag on the ref's
+            commit that holds the file, with the
             SHA-256 of the file, the git user.name and user.email, the time in
             UTC and the jobs of the plan. It writes no file and commits nothing,
             so any branch may be checked out. An acceptance that holds is not
@@ -470,8 +481,8 @@ pub const USAGE: &str = "usage:
             the last planner round read every job of the plan as it is now: a
             plan that is stale ends with 1 and names wb start planner <plan>, and
             a job added, edited or taken out after an acceptance voids it.
-            Accepting the work says first accepting the work <commit> (not run:
-            <roles>), then writes the acceptance on the plan's ref as
+            Accepting the work says accepted the work <short> of <plan> (not
+            run: <roles>), and writes the acceptance on the plan's ref as
             [finished] <plan>, signed by the person with the role accept, with
             the head commit of the plan's branch, who and when, and its signed
             tag; nothing is committed on the branch. The branch is read
@@ -494,14 +505,16 @@ pub const USAGE: &str = "usage:
             remote at all that command is said, with 0. A plan posts
             nothing to the tracker. Ends with 0 when it is accepted, 1 when it is
             refused, 2 when it was used wrongly or the repository is not set
-            up. -q (--quiet) leaves out the check of the lists and the lines that
-            confirm the write and the commit, and not what it will write or
-            commit, the command to commit or push, or a refusal. A plan's file
+            up. -q (--quiet) leaves out the line of what was accepted where its
+            tag is pushed, and not the command to push, or a refusal. A plan's
+            file
             that holds questions is refused in one line, with the command that
             moves the plan on: wb answer <plan> while a question is open, wb
             start planner <plan> to fold in the answers or to plan again; no
-            question's text is printed. -v (--verbose) names after the refusal
-            the questions it counts, open or answered since the planner's last
+            question's text is printed. -v (--verbose) says first what it
+            accepts, what it checked and the tag with its message, and names
+            after the refusal the questions it counts, open or answered since
+            the planner's last
             round, one to a line after a tab
   status    list the plans in the flow as git status lists files, under two
             headings by whose move it is next: Plans waiting for you (a

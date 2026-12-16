@@ -504,7 +504,7 @@ fn test_WB_CMD_335_accept_q_says_what_it_will_write_and_leaves_out_the_rest() {
     let folder = on_the_branch();
     let head = say(&folder.path, &["rev-parse", "HEAD"]);
 
-    let run = wb(&folder.path, &["accept", "-q", "54"], "");
+    let run = wb(&folder.path, &["accept", "-v", "-q", "54"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     let out = out_of(&run);
@@ -562,7 +562,7 @@ fn test_WB_CMD_335_accept_q_of_a_file_that_is_not_there_is_refused_and_said() {
 fn test_WB_CMD_335_plan_b_q_says_what_it_writes_and_leaves_out_what_it_wrote() {
     let bench = bench();
 
-    let (status, out, err) = bench.plan(&["-b", "54", "-m", "The brakes hold.", "-q"]);
+    let (status, out, err) = bench.plan(&["-b", "54", "-m", "The brakes hold.", "-v", "-q"]);
 
     assert_eq!(status, 0, "{}{}", out, err);
     assert!(
@@ -601,7 +601,7 @@ fn test_WB_CMD_335_plan_accept_q_leaves_out_what_follows_the_write() {
     let plan = plan_named(&bench.repo.path, "54", "The brakes hold.");
     bench.planned();
 
-    let run = wb(&bench.repo.path, &["accept", &plan, "-q"], "");
+    let run = wb(&bench.repo.path, &["accept", &plan, "-v", "-q"], "");
 
     assert_eq!(code(&run), Some(0), "{}", err_of(&run));
     assert!(

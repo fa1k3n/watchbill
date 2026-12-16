@@ -40,7 +40,9 @@ pub use make::{
     branch_of, checked_out_elsewhere, discard, make, make_onto, make_whole_onto, source_of, Size, Source, View,
 };
 pub use paths::{hash, list, local_changes, local_changes_whole, local_message, paths, Kind, Local};
-pub use run::{last_change, new_session, run, run_in, run_out, run_reaching, run_saying, run_watched, works};
+pub use run::{
+    last_change, new_session, run, run_in, run_out, run_reaching, run_saying, run_watched, works, LastChange,
+};
 pub use sandbox::{
     arguments, arguments_in, arguments_out, arguments_reaching, without_logins, Layout, Plan, BROUGHT, BROUGHT_FOLDER,
     CHANGE_COMMENT, DESCRIPTION, LOGINS, NEEDS_PERSON, OUT_FOLDER, QUESTIONS, SYSTEM,

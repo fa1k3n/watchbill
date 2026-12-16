@@ -204,9 +204,10 @@ struct Found {
     /// Whether a reviewer's comment of that round is found on the plan's change, and its findings hold none of the level
     /// `must` or `open` (#765). False where the findings are not read.
     review_clean: bool,
-    /// The sessions of the plan that run on this machine (#704), as `clean::running` finds them: each as its role and
-    /// round, oldest first. Empty where no state folder is known.
-    running: Vec<(String, String)>,
+    /// The sessions of the plan that run on this machine (#704), oldest first, as `clean::Starts::running` finds them:
+    /// each with how long it has been quiet, and whether it is done (#770). Empty where no state folder is known, and
+    /// where the plan is read for `wb accept`, which asks for none.
+    running: Vec<crate::clean::Running>,
 }
 
 /// The rounds of review that the rule table allows (`review_rounds`), of the revision installed. The most restrictive,
@@ -261,7 +262,13 @@ impl Found {
     fn running_words(&self) -> Vec<String> {
         self.running
             .iter()
-            .map(|(role, round)| format!("running: {} round {}", issue::shown(role), issue::shown(round)))
+            .map(|session| {
+                format!(
+                    "running: {} round {}",
+                    issue::shown(&session.role),
+                    issue::shown(&session.round)
+                )
+            })
             .collect()
     }
 
@@ -285,6 +292,9 @@ impl Found {
         })
     }
 }
+
+/// What a plan's line says where a session of it is done and waits for a person to exit it (#770).
+const DONE_WAITING: &str = "done, waiting for you: exit the session to bring its work back";
 
 impl Plan {
     /// The words of the step that is next: a round with its command, as `coder round 3 (wb start coder 54)` (#557, #722),
@@ -330,6 +340,7 @@ impl Plan {
         match situation.says {
             Says::Nothing => {}
             Says::Running => parts.extend(found.running_words()),
+            Says::DoneWaiting => parts.push(DONE_WAITING.to_string()),
             Says::Next => {
                 let next = self.next_words().map(|words| format!("next: {}", words));
                 parts.extend(next.or_else(|| found.needs_person_words()));
@@ -1253,6 +1264,17 @@ struct Local {
     listing: bool,
 }
 
+impl Local {
+    /// The same with the sessions of the plan that run (#704), and what it comes to with them.
+    fn with_running(mut self, running: Vec<crate::clean::Running>) -> Local {
+        self.plan = Plan::of(Found {
+            running,
+            ..self.plan.found
+        });
+        self
+    }
+}
+
 /// Reads all of a plan that is in this repository (#570): the comments of the tracker and the open changes are left
 /// for `complete`. `Err` is why its ref could not be read.
 fn read_local(
@@ -1509,8 +1531,7 @@ fn read_local(
         review,
         findings_open: None,
         review_clean: false,
-        // Only the lines of the starts are read, never a view: within the bounds of `wb status` (#704).
-        running: starts.map(|starts| starts.running_of(number)).unwrap_or_default(),
+        running: Vec::new(),
     };
     Ok(Local {
         plan: Plan::of(found),
@@ -2542,7 +2563,15 @@ pub fn status(
                 with_title,
                 starts.as_ref(),
             ) {
-                Ok(mut local) => {
+                Ok(local) => {
+                    // The view of each session that runs is read here, once a run for every form (#770). A plan whose ref
+                    // is not as `wb` writes it has no line that says it.
+                    let mut local = match &starts {
+                        Some(starts) if local.plan.found.broken.is_none() => {
+                            local.with_running(starts.running(root, number))
+                        }
+                        _ => local,
+                    };
                     local.with_findings = with_title && matches!(look.form, Form::Long | Form::Json);
                     local.listing = only.is_none();
                     locals[at] = Some(local)
@@ -2925,7 +2954,12 @@ pub fn status(
             }
             lines.extend(crate::clean::cut_off(state, number).iter().map(|cut| cut.line()));
             // A session that runs, with how long it has run and been quiet (#267), and when its work comes back (#704).
-            for running in crate::clean::running(root, state, number) {
+            // A plan that was not read has no facts, and its sessions are read here.
+            let unread = match (facts_of_one, &starts) {
+                (None, Some(starts)) => starts.running(root, number),
+                _ => Vec::new(),
+            };
+            for running in facts_of_one.map_or(&unread, |found| &found.running) {
                 lines.push(running.line());
                 lines.push(format!(
                     "  its work comes back when the session ends (exit the session, or wb start {} {} --take-back)",

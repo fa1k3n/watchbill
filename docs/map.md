@@ -112,7 +112,7 @@ The functions named are the main ones, not all.
   Functions: `load`, `load_revision`, `renamed`.
   Areas: RULE. Tests: `tests/rules.rs`.
 - `src/confidentiality.rs`: the organisation's file, its resources, the `uses` of its runners (#388) and their `start` and `unattended` (#788), the level of a repository, and whether a runner is cleared for the planner.
-  Functions: `read`, `repository_level`, `clear_planner`.
+  Functions: `read`, `repository_level`, `clear_planner`, `program_in` (a runner's program, past `env`, #666), `env_by_path` (an `env` named by its path, looked at too).
   Areas: CONF, RES. Tests: `tests/confidentiality.rs`.
 
 ## The prompt and the roles

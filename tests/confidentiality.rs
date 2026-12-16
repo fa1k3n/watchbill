@@ -915,3 +915,26 @@ runners:
         assert!(read.unwrap().runners[0].local);
     }
 }
+
+// ---- WB-CONF-309 (#666): the program of a runner is read from its words as they are written ----
+
+#[test]
+fn test_WB_CONF_309_what_fills_a_placeholder_does_not_change_which_word_is_the_program() {
+    let words = |list: &[&str]| -> Vec<String> { list.iter().map(|word| word.to_string()).collect() };
+    let program = |written: &[&str], run: &[&str]| {
+        watchbill::confidentiality::program_in(&words(written), &words(run)).to_string()
+    };
+
+    // Filled, the word holds `=`: it is still the program, and the word after it is not.
+    assert_eq!(program(&["env", "{model}", "claude"], &["env", "a=b", "claude"]), "a=b");
+    // The text of a variable is passed over, whatever it is.
+    assert_eq!(
+        program(&["env", "A={prompt}", "claude"], &["env", "A=x\ny z", "claude"]),
+        "claude"
+    );
+    // An option of `env` that holds `=`, and a word with no name before `=`, are no variable.
+    let same = |list: &[&str]| program(list, list);
+    assert_eq!(same(&["env", "--unset=A", "claude"]), "--unset=A");
+    assert_eq!(same(&["env", "=A", "claude"]), "=A");
+    assert_eq!(same(&[]), "");
+}

@@ -1750,10 +1750,77 @@ impl Held<'_> {
             Held::Finished => "acceptance of the work",
         }
     }
+
+    /// The word of the one line that names every commit of a round (WB-CMD-409).
+    fn short_word(&self) -> &'static str {
+        match self {
+            Held::Questions => "questions",
+            Held::Answers => "answers",
+            Held::NeedsPerson => "needs_person",
+            Held::Fixer => "fixer's answers",
+            Held::End => "end",
+            _ => self.word(),
+        }
+    }
+}
+
+/// The most places refused that the end of a session names (#680); the count goes on.
+pub const MOST_PLACES: usize = 20;
+
+/// A commit written on a plan's ref, as `wb start` names it after the session (WB-CMD-409).
+pub(crate) struct Wrote {
+    word: &'static str,
+    commit: String,
+    full: String,
+    /// Whether it is on the local ref alone, as there is no remote.
+    pub(crate) local: bool,
+}
+
+thread_local! {
+    /// The commits `write_or_why` put on a plan's ref since `take_wrote` was last called, on this thread.
+    static WROTE: std::cell::RefCell<Vec<Wrote>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+impl Wrote {
+    /// Whether it is the end of a session.
+    pub(crate) fn is_end(&self) -> bool {
+        self.word == Held::End.short_word()
+    }
+}
+
+/// The commits written on a plan's ref since the last call, in the order they were written.
+pub(crate) fn take_wrote() -> Vec<Wrote> {
+    WROTE.with(std::cell::RefCell::take)
+}
+
+/// `wrote the plan's file <short> and the end <short> on <ref>, and pushed them`: the commits of one round after its
+/// session, in one line (WB-CMD-409). None where there is none.
+pub(crate) fn wrote_said(wrote: &[Wrote]) -> Option<String> {
+    let last = wrote.last()?;
+    let mut named: Vec<String> = wrote
+        .iter()
+        .map(|one| format!("the {} {}", one.word, crate::plan::shown(&one.commit)))
+        .collect();
+    let end = named.pop()?;
+    let all = if named.is_empty() {
+        end
+    } else {
+        format!("{} and {}", named.join(", "), end)
+    };
+    let pushed = match (last.local, wrote.len()) {
+        (true, _) => "",
+        (false, 1) => ", and pushed it",
+        (false, _) => ", and pushed them",
+    };
+    Some(format!("wrote {} on {}{}", all, last.full, pushed))
 }
 
 /// Says on `err`, after `name`, what `make` will write: the commit and how it is signed, and where it goes.
+/// Nothing where the command says its detail only with `-v` (#733).
 pub fn say(name: &str, root: &str, job: &str, held: &Held, signing: &Signing, err: &mut dyn Write) {
+    if crate::refusal::terse() {
+        return;
+    }
     let full = full(job);
     let how = format!(
         "signed by {}, with the role {} in {}",
@@ -2158,10 +2225,21 @@ pub fn write_or_why(
             made.full, made.commit, why, nothing, held
         )
     })?;
+    WROTE.with(|wrote| {
+        wrote.borrow_mut().push(Wrote {
+            word: held.short_word(),
+            commit: made.commit.clone(),
+            full: made.full.clone(),
+            local,
+        })
+    });
     if local {
-        let _ = writeln!(err, "{}: there is no remote origin, so the {} {} is on the local {} alone, and no start elsewhere is locked out by it", name, word, made.commit, made.full);
+        crate::refusal::detail(
+            err,
+            format_args!("{}: there is no remote origin, so the {} {} is on the local {} alone, and no start elsewhere is locked out by it", name, word, made.commit, made.full),
+        );
     } else {
-        crate::refusal::inform(
+        crate::refusal::inform_detail(
             err,
             format_args!(
                 "{}: wrote the {} {} on {}, and pushed it to origin",

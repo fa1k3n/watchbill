@@ -4,6 +4,7 @@ use super::color::{color_is_wanted, color_value};
 use super::shared::{a_name, whole_plan_of};
 use crate::init;
 use crate::issue;
+use crate::refusal;
 use crate::session_status;
 use crate::sessions;
 use crate::status;
@@ -83,7 +84,10 @@ pub(crate) fn run_status(parser: &mut Parser, out: &mut dyn Write, err: &mut dyn
                 return used(err, "'--color' is given once".to_string())
             }
             Word::Long(option) if option == "color" => match color_value(parser) {
-                Ok(when) => color = Some(when),
+                Ok(when) => {
+                    refusal::set_color(&when);
+                    color = Some(when)
+                }
                 Err(why) => return used(err, why),
             },
             Word::Long(option) if option == "session" && session.is_some() => {

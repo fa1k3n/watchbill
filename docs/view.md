@@ -59,9 +59,9 @@ No session that `wb start` starts runs as the person with the checkout writable.
   - **A runner with `reach: []`** gets no proxy and no forwarder, and the eight variables are taken out: the session reaches no network.
     A runner with no `reach` key at all is refused before that (#398): `wb start` ends with 1, in the words of `wb doctor`, naming the runner and the organisation's file, and says to add `reach: [<host>:<port>]` or `reach: []`.
   - **What is said.**
-    Before the session `wb` says the endpoints it reaches, or that it reaches no network.
+    Before the session `wb start -v` says the endpoints it reaches, or that it reaches no network.
     The stamp has the line `reach:`, and the lines of the start the file `reach`.
-    Each connection refused is a line of the file `refused` of the lines; nothing is said on the terminal while the session runs, and after it `wb` says once how many were refused and where they are named.
+    Each connection refused is a line of the file `refused` of the lines; nothing is said on the terminal while the session runs, and after it `wb` says once how many were refused: `the proxy refused <n> connections; see wb log <plan>`, which lists the hosts from the signed end (#733). For a change with no plan it names the file.
     A session that ends with 0, commits nothing and leaves nothing for `wb` to post is said on one line, `the <role> committed nothing`, and where the runner has `reach: []` it adds `and the session reached no network` (#398).
     A refusal does not change the exit status.
   - **How it ends.**
@@ -107,7 +107,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
   - **No notes** (#680).
     `wb` writes no note in `refs/notes/watchbill` and pushes none, at the end of a session or by `--take-back`.
     The signed end of a session names the commits taken back, one line `taken back: <hash>` each, oldest first, with `seconds: <n>`, how long it ran, and, where the proxy refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for each place, each once, at most 20; a place that cannot be read, or that holds `@` (user info, which may be a secret), is counted and not named.
-    The same places are the last lines `wb start` says, each with how many times it was refused, under a heading (#708):
+    The same places are the last lines `wb start -v` says, each with how many times it was refused, under a heading (#708):
 
     ```
     Hosts the proxy refused:
@@ -191,7 +191,7 @@ No session that `wb start` starts runs as the person with the checkout writable.
 - **A view of the whole tree** (#202).
   The planner, which reads the whole code by its role, and a role started with no plan's file (#116), also a reviewer or a fixer of a change with no plan, run in a view of every file of `HEAD`, made as any view is: a new repository with one commit, no history, no remote and no other object of the repository; a submodule is left out.
   The files are copied by git's own checkout from the view's index (one pack of the blobs of `HEAD`, streamed from the checkout into the view), never one `git show` for each.
-  Before the session `wb` says `the view holds the whole tree of HEAD: <n> files, <bytes> bytes` on standard error.
+  Before the session `wb start -v` says `the view holds the whole tree of HEAD: <n> files, <bytes> bytes` on standard error.
   There is no limit: a large tree is a slow start.
   The checkout's `.git` is in no sandbox: a hook, a ref, a replace ref or a setting that a session writes in its `.git` is the view's, and `wb` never runs git with it.
   The stamp's `view:` is `none`, as there is no list to hash.
@@ -344,12 +344,13 @@ It finds only what the sandbox holds: the system's folders, the view, and the ru
 Before a session in a view starts on a runner whose program is `claude`, `wb start <role>` reads Claude Code's settings: the person's `~/.claude/settings.json`, and the project's `.claude/settings.json` and `.claude/settings.local.json` as `HEAD` has them.
 Each is read only as a plain file of 1 MiB or less, by the one loader of `wb`: the file itself is never read through a link, and `~/.claude` must be a plain folder too (one that is a link is named, and not followed).
 A file of `HEAD` is read as a plain blob of 1 MiB or less; the working tree is never read.
-After the stamp is posted, and before it says that the session starts, it says on standard error, for each hook command whose program the sandbox does not hold, the file, the events, the command and why:
+After the stamp is posted, and before it says that the session starts, it says on standard error, with or without `-v`, for each hook command whose program the sandbox does not hold, the file, the events, the command and why:
 
 ```
 wb start coder: the hook `recorder hook` of ~/.claude/settings.json (PreToolUse, Stop) will fail in the view: /home/ada/.local/bin/recorder lies outside what the sandbox holds
-wb start coder: the session starts all the same. A hook's program and what it reads go in `binds` of the runner 'claude-code' in the organisation's file /etc/watchbill/organisation.yml, read-only (see /usr/share/doc/watchbill/docs/view.md, A runner's hooks)
 ```
+
+With `-v` a line after them says that the session starts all the same, and that a hook's program and what it reads go in `binds` of the runner in the organisation's file, read-only.
 
 - **The program** is the first word of the command, as the shell takes it, and nothing after it: a program after a pipe, or a script handed to an interpreter, is not looked at.
   It is held where it is a builtin of the shell that runs no program; where it has no `/` and the first folder of `PATH` that the sandbox holds it in holds it as an executable file; or where it is a path (absolute, `~/…`, `$CLAUDE_PROJECT_DIR/…`, or from the checkout) that lies, as written and as resolved, under `/usr`, `/bin`, `/sbin`, `/lib*`, `/etc` or a bind and is an executable file there, or lies in the checkout and the view holds it.

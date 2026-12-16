@@ -596,7 +596,8 @@ fn test_WB_JOB_14_a_write_that_fails_was_said_first_and_ends_with_1() {
     fs::write(bench.repo.path.join(".git").join(format!("{}.lock", plan)), "").unwrap();
     let file = bench.file();
 
-    let ran = bench.plan("97", &["-F", &file]);
+    // With -v since #733 (WB-CMD-419): by default nothing is said before the write.
+    let ran = bench.plan("97", &["-F", &file, "-v"]);
 
     assert_eq!(ran.code, 1, "{}{}", ran.out, ran.err);
     assert!(ran.err.contains("limit: "), "{}", ran.err);

@@ -319,7 +319,7 @@ impl Bench {
 
     /// `wb accept 54`, which must end with 0. The tag it made is kept in the bench's home, for `tag`.
     fn accept(&self) -> Output {
-        let run = self.wb(&["accept", &self.plan()]);
+        let run = self.wb(&["accept", "-v", &self.plan()]);
         assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
         let out = text(&run.stdout);
         if let Some((_, after)) = out.split_once("made the signed tag ") {
@@ -1530,7 +1530,7 @@ fn test_WB_TASK_252_a_list_with_no_key_line_on_main_is_missing_and_plan_accept_m
     let bench = bench_with(&no_key);
     bench.job();
     let before = snapshot(&bench);
-    let run = bench.wb(&["accept", "54"]);
+    let run = bench.wb(&["accept", "-v", "54"]);
     assert_eq!(code(&run), Some(1), "{}", out_of(&run));
     // Refused before any tag is made, not after one is made and removed again.
     assert!(!out_of(&run).contains("will make the signed tag"), "{}", out_of(&run));

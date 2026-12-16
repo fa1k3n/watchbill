@@ -125,6 +125,25 @@ fn a_helper_that_runs_wb_for_the_plan_tests_and_checks_nothing() {
             let args: Vec<&str> = std::iter::once("start")
                 .chain(words.iter().map(String::as_str))
                 .collect();
+            watchbill::reach::use_forwarder(Path::new(env!("CARGO_BIN_EXE_wb")));
+            start_in(&folder, &org, true, Some(Path::new(&state)), &args)
+        }
+        // The work of `fixes` accepted with no remote, then, in the same process and with origin set up again at the
+        // first of the words, a start.
+        "accept, then start" => {
+            let accept: Vec<OsString> = ["accept", "fixes"].iter().map(OsString::from).collect();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = watchbill::run(&accept, &mut std::io::empty(), &mut out, &mut err);
+            assert_eq!(code, 0, "{}{}", text(&out), text(&err));
+            assert!(text(&out).contains("there is no remote"), "{}", text(&out));
+            let added = Command::new("git")
+                .args(["remote", "add", "origin", &words[0]])
+                .status()
+                .unwrap();
+            assert!(added.success());
+            let args: Vec<&str> = std::iter::once("start")
+                .chain(words[1..].iter().map(String::as_str))
+                .collect();
             start_in(&folder, &org, true, Some(Path::new(&state)), &args)
         }
         "prompt" => {
@@ -870,10 +889,17 @@ fn test_WB_JOB_75_a_ref_of_0_12_is_listed_under_not_read_saying_how_to_take_its_
         .out
         .split_once("Not read:\n")
         .unwrap_or_else(|| panic!("{}", said.out));
-    let line = below.lines().next().unwrap_or_default();
+    // Below the hint that names `wb upgrade` (WB-CMD-420).
+    let line = below.lines().nth(1).unwrap_or_default();
     assert!(line.contains("refs/watchbill/54"), "{}", line);
-    assert!(line.contains("wb plan -b <plan> -F <file>"), "{}", line);
+    // How to take its text in again is said with why by the forms with no Not read (WB-CMD-420).
     let porcelain = bench.wb(&["status", "--porcelain"]);
+    let line = porcelain
+        .err
+        .lines()
+        .find(|line| line.contains("refs/watchbill/54"))
+        .unwrap_or_else(|| panic!("{}", porcelain.err));
+    assert!(line.contains("wb plan -b <plan> -F <file>"), "{}", line);
     assert!(porcelain.out.contains("** refs/watchbill/54"), "{}", porcelain.out);
     // No command reads it as a plan.
     let shown = bench.wb(&["plan", "show", "54"]);
@@ -886,7 +912,7 @@ fn test_WB_JOB_75_upgrade_names_each_ref_of_0_12_and_changes_none() {
     let full = old_ref(&bench, "54");
     let before = bench.git(&["for-each-ref"]);
 
-    let said = bench.wb(&["upgrade"]);
+    let said = bench.wb(&["upgrade", "-v"]);
 
     assert!(said.code == 0 || said.code == 1, "{}{}", said.out, said.err);
     let all = format!("{}{}", said.out, said.err);
@@ -910,11 +936,7 @@ fn accept_refused_stale(bench: &Bench) {
     let fixes = bench.h("fixes");
     let said = bench.wb(&["accept", "-n", &fixes]);
     assert_eq!(said.code, 1, "{}{}", said.out, said.err);
-    assert!(
-        said.err.contains(&format!("wb start planner {}", &fixes[..12])),
-        "{}",
-        said.err
-    );
+    assert!(said.err.contains("`wb start planner fixes`"), "{}", said.err);
     assert_eq!(bench.accept_tags("fixes"), 0);
 }
 
@@ -1014,7 +1036,7 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
     bench.planner_round("fixes");
     next_second();
 
-    let said = bench.wb(&["accept", &bench.h("fixes")]);
+    let said = bench.wb(&["accept", "-v", &bench.h("fixes")]);
 
     ok(&said);
     let first = said.out.lines().next().unwrap_or_default();
@@ -1034,7 +1056,7 @@ fn test_WB_TASK_76_accept_of_a_written_plan_accepts_its_file_and_makes_its_tag_a
 
     // The work: a tester's round, then wb accept accepts it, with its own tag.
     ok(&bench.start(&["tester", &bench.h("fixes")]));
-    let said = bench.wb(&["accept", &bench.h("fixes")]);
+    let said = bench.wb(&["accept", "-v", &bench.h("fixes")]);
 
     ok(&said);
     let first = said.out.lines().next().unwrap_or_default();
@@ -1230,9 +1252,10 @@ fn test_WB_JOB_75_not_read_says_the_ref_of_0_12_is_deleted_with_git_update_ref_d
     let bench = bench();
     old_ref(&bench, "54");
 
-    let said = bench.wb(&["status"]);
+    // The long form names it in one line, and the forms with no Not read say how it is deleted (WB-CMD-420).
+    let said = bench.wb(&["status", "--porcelain"]);
 
-    assert!(said.out.contains("git update-ref -d refs/watchbill/54"), "{}", said.out);
+    assert!(said.err.contains("git update-ref -d refs/watchbill/54"), "{}", said.err);
 }
 
 // ---- WB-JOB-65 and 72: only a plan's own ref is a plan; a copy or a symbolic ref is not as wb writes it ----
@@ -2174,7 +2197,7 @@ fn test_WB_BUILD_200_from_the_default_branch_the_planner_round_makes_the_plan_s_
     assert!(!bench.git_ok(&["rev-parse", "--verify", "-q", "refs/heads/plan-fixes"]));
     bench.planner_writes("fixes", &plan_text(&bench.h("fixes"), "fn brake()"));
 
-    let said = bench.start(&["planner", &bench.h("fixes")]);
+    let said = bench.start(&["planner", &bench.h("fixes"), "-v"]);
 
     ok(&said);
     let all = format!("{}{}", said.out, said.err);
@@ -2944,7 +2967,7 @@ fn says_the_push(said: &Said, tag: &str) -> bool {
     let name = tag.trim_start_matches("refs/tags/");
     format!("{}{}", said.out, said.err)
         .lines()
-        .any(|line| line.contains(name) && line.contains("origin") && !line.contains("git push origin"))
+        .any(|line| line.contains(name) && line.ends_with(", pushed"))
 }
 
 #[test]
@@ -3546,7 +3569,7 @@ fn test_WB_JOB_296_plan_remove_with_no_remote_keeps_the_removal_names_the_push_a
 fn test_WB_JOB_297_plan_b_of_a_new_plan_pushes_it_to_origin_and_says_the_push_in_what_it_writes() {
     let bench = bench();
 
-    let said = bench.take("fixes", &["-m", ONE]);
+    let said = bench.take("fixes", &["-m", ONE, "-v"]);
 
     ok(&said);
     let plan = bench.h("fixes");
@@ -3570,7 +3593,7 @@ fn test_WB_JOB_297_plan_b_into_a_plan_origin_holds_pushes_the_intake_and_a_force
     bench.git(&["push", "-q", "origin", &format!("{0}{1}:{0}{1}", PLANS, plan)]);
     let before = local_tip(&bench, &plan);
 
-    let said = bench.take("fixes", &["-m", TWO]);
+    let said = bench.take("fixes", &["-m", TWO, "-v"]);
 
     ok(&said);
     let tip = local_tip(&bench, &plan);
@@ -3694,4 +3717,1238 @@ fn test_WB_JOB_299_the_finished_commit_of_wb_accept_is_pushed_to_origin() {
     assert!(bench.finished_on_ref("fixes"), "{}{}", said.out, said.err);
     let tip = local_tip(&bench, &plan);
     assert_eq!(origin_tip(&bench, &plan), Some(tip), "{}{}", said.out, said.err);
+}
+
+// ---- #733: one line for each write, and the rest with -v (WB-CMD-404 to WB-CMD-420) ----
+
+/// What runs on the stand-in of the bench, where the stamp's model is `model`: a fact of WB-CMD-406.
+fn model_line(role: &str, model: &str) -> String {
+    format!(
+        "wb start {}: the stamp's model is {}, and the runner 'stand-in' runs a stand-in\n",
+        role, model
+    )
+}
+
+impl Bench {
+    /// The first 12 hex digits of the newest commit on the ref of `plan` whose first line starts with `first`.
+    fn newest(&self, plan: &str, first: &str) -> String {
+        let full = format!("{}{}", PLANS, self.h(plan));
+        let all = self.git(&["log", "--first-parent", "--format=%H %s", &full]);
+        all.lines()
+            .filter_map(|line| line.split_once(' '))
+            .find(|(_, subject)| subject.starts_with(first))
+            .map(|(hash, _)| hash[..12].to_string())
+            .unwrap_or_else(|| panic!("no {} in: {}", first, all))
+    }
+
+    /// The tag of `kind` (`accept` or `finished`) of the plan, with no `refs/tags/`.
+    fn tag_of(&self, kind: &str, plan: &str) -> String {
+        let tags = self.git(&[
+            "for-each-ref",
+            "--format=%(refname:lstrip=2)",
+            &format!("refs/tags/watchbill/{}/{}/", kind, self.h(plan)),
+        ]);
+        assert_eq!(tags.lines().count(), 1, "{}", tags);
+        tags.trim().to_string()
+    }
+
+    /// A planner round of `plan` whose session writes a plan's file with one question, which is then open.
+    fn asked(&self, plan: &str) {
+        self.on_branch(plan);
+        self.planner_writes(plan, &with_a_question(&self.h(plan)));
+        ok(&self.start(&["planner", plan]));
+    }
+
+    /// A pre-receive hook at origin that refuses every push that names `word`.
+    fn origin_refuses(&self, word: &str) {
+        let hook = self.origin.path.join("hooks").join("pre-receive");
+        fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        script(
+            &hook,
+            &format!(
+                "if grep -q '{}'; then echo 'the disk is full' >&2; exit 1; fi\nexit 0\n",
+                word
+            ),
+        );
+    }
+
+    /// The repository pinned to `version` and to a revision of its own, committed: the revision's hash.
+    fn pinned_to(&self, version: &str) -> String {
+        let base = self.repo.path.join(".watchbill");
+        let role = base.join("revision/roles/coder.md");
+        fs::write(&role, format!("{}\nA line of another revision.\n", read(&role))).unwrap();
+        let manifest = watchbill::manifest::manifest(&base).unwrap();
+        fs::write(base.join("revision.sha256"), &manifest).unwrap();
+        let hash = watchbill::manifest::hash_of(&manifest);
+        let yml: String = read(&config(&self.repo.path))
+            .lines()
+            .map(|line| {
+                if line.starts_with("watchbill: ") {
+                    format!("watchbill: {}\n", version)
+                } else if line.starts_with("revision: ") {
+                    format!("revision: '{}'\n", hash)
+                } else {
+                    format!("{}\n", line)
+                }
+            })
+            .collect();
+        fs::write(config(&self.repo.path), yml).unwrap();
+        self.git(&["add", "--", ".watchbill"]);
+        self.git(&["commit", "-q", "-m", "Another revision"]);
+        hash.to_string()
+    }
+}
+
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).to_string()
+}
+
+#[test]
+fn test_WB_CMD_404_a_planner_round_says_one_line_before_the_session_and_one_line_after_it_and_the_hint() {
+    if !sandboxed("test_WB_CMD_404") {
+        return;
+    }
+    let bench = bench();
+
+    let said = bench.round_one("fn brake()");
+
+    ok(&said);
+    assert_eq!(said.out, "");
+    let plan = bench.h("fixes");
+    let hint = said.err.lines().last().unwrap_or_default().to_string();
+    assert!(hint.starts_with("  (use \"wb accept "), "{}", said.err);
+    assert_eq!(
+        said.err,
+        format!(
+            "wb start planner: round 1 of fixes, stand-in (claude-opus-5-5), in a view\n{}\
+             wb start planner: wrote the plan's file {} and the end {} on {}{}, and pushed them\n{}\n",
+            model_line("planner", "claude-opus-5-5"),
+            bench.newest("fixes", "[file] "),
+            bench.newest("fixes", "[end] "),
+            PLANS,
+            plan,
+            hint
+        )
+    );
+}
+
+/// The last line a command said on standard error: the hint of the next step.
+fn last_line(said: &Said) -> &str {
+    said.err.lines().last().unwrap_or_default()
+}
+
+#[test]
+fn test_WB_CMD_421_the_hint_after_a_planner_round_names_the_plan_by_its_name() {
+    if !sandboxed("test_WB_CMD_421") {
+        return;
+    }
+    let bench = bench();
+
+    let said = bench.round_one("fn brake()");
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        "  (use \"wb accept fixes\" to accept the plan)",
+        "{}",
+        said.err
+    );
+
+    let plan = bench.h("fixes");
+    bench.planner_writes(&plan, &with_a_question(&plan));
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        "  (use \"wb answer fixes\" to answer them, then \"wb start planner fixes\" to plan again)",
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_421_the_hint_names_a_plan_by_its_short_hash_where_a_removed_plan_holds_its_name() {
+    if !sandboxed("test_WB_CMD_421") {
+        return;
+    }
+    let bench = bench();
+    let (first, second) = two_plans_named_fixes(&bench);
+    ok(&bench.wb(&["plan", "remove", &first]));
+    bench.planner_writes(&second, &plan_text(&second, "fn brake()"));
+
+    let said = bench.start(&["planner", &second]);
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        format!("  (use \"wb accept {}\" to accept the plan)", &second[..12]),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_421_the_hint_after_a_planner_round_names_a_plan_with_no_name_by_its_short_hash() {
+    if !sandboxed("test_WB_CMD_421") {
+        return;
+    }
+    let bench = bench();
+    let plan = bench.unnamed(ONE);
+    let short = &plan[..12];
+    bench.planner_writes(&plan, &with_a_question(&plan));
+
+    let said = bench.start(&["planner", &plan]);
+
+    ok(&said);
+    assert_eq!(
+        last_line(&said),
+        format!(
+            "  (use \"wb answer {}\" to answer them, then \"wb start planner {}\" to plan again)",
+            short, short
+        ),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_404_a_plan_with_no_name_is_said_by_its_first_12_hex_digits() {
+    if !sandboxed("test_WB_CMD_404") {
+        return;
+    }
+    let bench = bench();
+    let plan = bench.unnamed(ONE);
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["planner", &plan]);
+
+    ok(&said);
+    assert_eq!(
+        said.err.lines().next(),
+        Some(
+            format!(
+                "wb start planner: round 1 of {}, stand-in (claude-opus-5-5), in a view",
+                &plan[..12]
+            )
+            .as_str()
+        ),
+        "{}",
+        said.err
+    );
+}
+
+/// What `wb start` says only with `-v` (WB-CMD-405), each a part of a line of 0.14.0.
+const ONLY_WITH_V: [&str; 5] = [
+    "will write the lines of this start in ",
+    "the view holds the whole tree of ",
+    "the session reaches no network: the runner 'stand-in' has no reach",
+    "will write the stamp as a commit on ",
+    "will write the end of the session as a commit on ",
+];
+
+#[test]
+fn test_WB_CMD_405_what_wb_start_says_of_its_work_is_said_only_with_v() {
+    if !sandboxed("test_WB_CMD_405") {
+        return;
+    }
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.on_branch("fixes");
+    bench.session_commits_nothing();
+
+    let plain = bench.start(&["planner", "fixes"]);
+    let verbose = bench.start(&["planner", "fixes", "-v"]);
+
+    ok(&plain);
+    ok(&verbose);
+    for part in ONLY_WITH_V {
+        assert!(!plain.err.contains(part), "{}: {}", part, plain.err);
+        assert!(verbose.err.contains(part), "{}: {}", part, verbose.err);
+    }
+}
+
+#[test]
+fn test_WB_CMD_405_a_refused_start_says_the_refusal_alone_and_with_v_where_its_lines_are() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+
+    // Refused at the runner, which the organisation's file does not name.
+    let plain = bench.start(&["planner", "fixes", "--runner", "nobody"]);
+    let verbose = bench.start(&["planner", "fixes", "--runner", "nobody", "-v"]);
+
+    assert_eq!((plain.code, verbose.code), (1, 1), "{}{}", plain.err, verbose.err);
+    assert!(plain.err.contains("nobody"), "{}", plain.err);
+    let line = "the lines of this refused start are in ";
+    assert!(!plain.err.contains(line), "{}", plain.err);
+    assert!(verbose.err.contains(line), "{}", verbose.err);
+}
+
+#[test]
+fn test_WB_CMD_405_the_branch_a_planner_round_makes_is_said_in_one_line() {
+    if !sandboxed("test_WB_CMD_405") {
+        return;
+    }
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    let at = bench.git(&["rev-parse", "plan-fixes"]);
+    let lines: Vec<&str> = said.err.lines().filter(|line| line.contains("plan-fixes")).collect();
+    assert_eq!(
+        lines,
+        [format!("wb start planner: made the branch plan-fixes at {}", &at[..12])],
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_406_with_no_remote_the_start_says_so_once_in_one_sentence_that_names_no_document() {
+    if !sandboxed("test_WB_CMD_406") {
+        return;
+    }
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.on_branch("fixes");
+    bench.session_commits_nothing();
+    bench.git(&["update-ref", "refs/remotes/origin/main", "main"]);
+    no_remote(&bench);
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    let of_remote: Vec<&str> = said.err.lines().filter(|line| line.contains("no remote")).collect();
+    assert_eq!(
+        of_remote,
+        ["wb start planner: there is no remote origin, so the round is on this machine alone, and no start elsewhere is locked out"],
+        "{}",
+        said.err
+    );
+    assert!(!said.err.contains("/usr/share/doc"), "{}", said.err);
+    assert!(!said.err.contains("pushed"), "{}", said.err);
+    assert!(
+        said.err.contains(&format!(
+            "wb start planner: wrote the end {} on {}{}\n",
+            bench.newest("fixes", "[end] "),
+            PLANS,
+            bench.h("fixes")
+        )),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_406_a_start_after_another_command_with_no_remote_says_nothing_of_that_command_s_write() {
+    if !sandboxed("test_WB_CMD_406") {
+        return;
+    }
+    let bench = bench();
+    worked(&bench);
+    bench.job("doors", TWO);
+    bench.on_branch("doors");
+    bench.session_commits_nothing();
+    let url = bench.git(&["remote", "get-url", "origin"]);
+    no_remote(&bench);
+
+    let said = bench.child("accept, then start", &[url.trim(), "planner", "doors"]);
+
+    ok(&said);
+    assert!(said.err.contains("round 1 of doors, "), "{}", said.err);
+    assert!(!said.err.contains("no remote"), "{}", said.err);
+}
+
+/// A session of `bench` that asks the proxy for one host it does not reach, and ends with 0.
+fn session_asks_for_a_host(bench: &Bench) {
+    let reach = read(&bench.org).replace("reach: []", "reach: ['127.0.0.1:9']");
+    assert!(reach.contains("reach: ['127.0.0.1:9']"), "{}", reach);
+    fs::write(&bench.org, reach).unwrap();
+    script(
+        &bench.log.path.join("start.sh"),
+        "bash -c \"exec 3<>/dev/tcp/127.0.0.1/3128 && printf 'CONNECT example.org:443 HTTP/1.1\\\\r\\\\n\\\\r\\\\n' >&3 && read -r -t 15 status <&3\"\nexit 0\n",
+    );
+}
+
+#[test]
+fn test_WB_CMD_407_the_line_gives_wb_log_a_word_it_takes_where_a_removed_plan_holds_the_name_too() {
+    if !sandboxed("test_WB_CMD_407") {
+        return;
+    }
+    let bench = bench();
+    let (first, second) = two_plans_named_fixes(&bench);
+    ok(&bench.wb(&["plan", "remove", &first]));
+    session_asks_for_a_host(&bench);
+
+    let said = bench.start(&["planner", &second]);
+
+    ok(&said);
+    let line = said
+        .err
+        .lines()
+        .find(|line| line.contains("the proxy refused"))
+        .unwrap_or_else(|| panic!("{}", said.err));
+    assert_eq!(
+        line,
+        format!(
+            "wb start planner: the proxy refused 1 connection; see wb log {}",
+            &second[..12]
+        )
+    );
+    // The command printed is one wb takes, and it names the host.
+    let word = line.rsplit(' ').next().unwrap();
+    let log = bench.wb(&["log", word]);
+    ok(&log);
+    assert!(log.out.contains("      example.org:443\n"), "{}", log.out);
+}
+
+#[test]
+fn test_WB_CMD_406_a_model_other_than_the_stamp_s_is_one_sentence_by_default() {
+    if !sandboxed("test_WB_CMD_406") {
+        return;
+    }
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.on_branch("fixes");
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    assert!(
+        said.err.contains(&model_line("planner", "claude-opus-5-5")),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_409_a_round_that_writes_its_end_alone_names_it_and_the_plan_s_ref() {
+    if !sandboxed("test_WB_CMD_409") {
+        return;
+    }
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.on_branch("fixes");
+    bench.session_commits_nothing();
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    ok(&said);
+    let wrote: Vec<&str> = said.err.lines().filter(|line| line.contains(": wrote ")).collect();
+    assert_eq!(
+        wrote,
+        [format!(
+            "wb start planner: wrote the end {} on {}{}, and pushed it",
+            bench.newest("fixes", "[end] "),
+            PLANS,
+            bench.h("fixes")
+        )],
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_409_where_the_push_after_the_session_fails_no_line_says_it_was_pushed() {
+    if !sandboxed("test_WB_CMD_409") {
+        return;
+    }
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.on_branch("fixes");
+    // The session itself has origin refuse every push after it: the stamp went before, the end comes after.
+    let flag = bench.log.path.join("refuse");
+    let hook = bench.origin.path.join("hooks").join("pre-receive");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    script(
+        &hook,
+        &format!(
+            "if [ -e {} ]; then echo 'the disk is full' >&2; exit 1; fi\nexit 0\n",
+            flag.display()
+        ),
+    );
+    script(
+        &bench.log.path.join("start.sh"),
+        &format!("touch {}\nexit 0\n", flag.display()),
+    );
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(
+        said.err
+            .lines()
+            .next()
+            .is_some_and(|line| line.starts_with("wb start planner: round 1 of fixes, ")),
+        "{}",
+        said.err
+    );
+    assert!(
+        said.err.contains("the end of the session is not recorded"),
+        "{}",
+        said.err
+    );
+    assert!(
+        !said.err.contains("pushed it") && !said.err.contains("pushed them"),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_410_accept_of_the_plan_s_file_says_one_line_with_its_tag() {
+    let bench = bench();
+    written_plan(&bench);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    assert_eq!(
+        (said.out.as_str(), said.err.as_str()),
+        (
+            format!(
+                "wb accept: accepted fixes: tag {}, pushed\n",
+                bench.tag_of("accept", "fixes")
+            )
+            .as_str(),
+            ""
+        )
+    );
+}
+
+#[test]
+fn test_WB_CMD_410_accept_with_no_remote_says_the_command_that_pushes_the_tag() {
+    let bench = bench();
+    written_plan(&bench);
+    no_remote(&bench);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    let tag = bench.tag_of("accept", "fixes");
+    assert_eq!(
+        (said.out.as_str(), said.err.as_str()),
+        (
+            format!(
+                "wb accept: accepted fixes: tag {0}, not pushed: there is no remote\n  (use \"git push origin refs/tags/{0}\" once origin is set up)\n",
+                tag
+            )
+            .as_str(),
+            ""
+        )
+    );
+}
+
+#[test]
+fn test_WB_CMD_410_accept_whose_push_fails_says_the_tag_is_not_pushed_and_the_command_that_pushes_it() {
+    let bench = bench();
+    written_plan(&bench);
+    bench.origin_refuses("refs/tags/");
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let tag = bench.tag_of("accept", "fixes");
+    assert_eq!(
+        said.out,
+        format!("wb accept: accepted fixes: tag {}, not pushed\n", tag)
+    );
+    assert!(
+        said.err.starts_with("wb accept: limit: ") && said.err.contains(&format!("git push origin refs/tags/{}", tag)),
+        "{}",
+        said.err
+    );
+}
+
+/// The plan `fixes`, accepted, and a round of its tester, whose work waits for a person.
+fn worked(bench: &Bench) {
+    let plan = written_plan(bench);
+    ok(&bench.wb(&["accept", &plan]));
+    ok(&bench.start(&["tester", &plan]));
+}
+
+#[test]
+fn test_WB_CMD_411_accept_of_the_work_says_one_line_with_the_head_and_the_roles_not_run() {
+    let bench = bench();
+    worked(&bench);
+    let head = bench.git(&["rev-parse", "plan-fixes"]);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    assert_eq!(
+        (said.out.as_str(), said.err.as_str()),
+        (
+            format!(
+                "wb accept: accepted the work {} of fixes (not run: coder, reviewer, fixer): tag {}, pushed\n",
+                &head[..12],
+                bench.tag_of("finished", "fixes")
+            )
+            .as_str(),
+            ""
+        )
+    );
+    assert!(bench.finished_on_ref("fixes"));
+}
+
+#[test]
+fn test_WB_CMD_411_accept_of_the_work_with_no_remote_says_that_its_record_is_local_too_and_pushes_both() {
+    let bench = bench();
+    worked(&bench);
+    let url = bench.git(&["remote", "get-url", "origin"]);
+    no_remote(&bench);
+    let head = bench.git(&["rev-parse", "plan-fixes"]);
+
+    let said = bench.wb(&["accept", "fixes"]);
+
+    ok(&said);
+    let (full, tag) = (
+        format!("{}{}", PLANS, bench.h("fixes")),
+        bench.tag_of("finished", "fixes"),
+    );
+    let push = format!("git push origin {} refs/tags/{}", full, tag);
+    assert_eq!(
+        (said.out, said.err),
+        (
+            format!(
+                "wb accept: accepted the work {} of fixes (not run: coder, reviewer, fixer): tag {} and the acceptance on {}, not pushed: there is no remote\n  (use \"{}\" once origin is set up)\n",
+                &head[..12],
+                tag,
+                full,
+                push
+            ),
+            String::new()
+        )
+    );
+    // The command printed takes the record and the tag to origin.
+    bench.git(&["remote", "add", "origin", url.trim()]);
+    bench.git(&push.split(' ').skip(1).collect::<Vec<_>>());
+    let at_origin = bench.git(&["ls-remote", "origin"]);
+    assert!(
+        at_origin.contains(&format!("{}\t{}\n", bench.tip("fixes"), full)),
+        "{}",
+        at_origin
+    );
+    assert!(at_origin.contains(&format!("refs/tags/{}\n", tag)), "{}", at_origin);
+}
+
+#[test]
+fn test_WB_CMD_412_accept_v_says_the_tag_s_message_and_that_the_lists_were_not_checked() {
+    let bench = bench();
+    let plan = written_plan(&bench);
+    let held = bench.git(&["for-each-ref", "--format=%(objectname)", PLANS]);
+
+    let said = bench.wb(&["accept", "-v", "fixes"]);
+
+    ok(&said);
+    for part in [
+        format!("wb accept: accepting the plan's file of {}.\n", &plan[..12]),
+        "watchbill.yml has no `needs`, so the lists were not checked".to_string(),
+        format!(
+            "will make the signed tag refs/tags/{} on the commit {}, with the message:\n",
+            bench.tag_of("accept", "fixes"),
+            held.trim()
+        ),
+        "\nsha256: ".to_string(),
+        "\nby: Ada Lovelace <ada@example.org>\n".to_string(),
+    ] {
+        assert!(said.out.contains(&part), "{}: {}", part, said.out);
+    }
+    // The same plan with no -v says none of it.
+    let other = self::bench();
+    written_plan(&other);
+    let said = other.wb(&["accept", "fixes"]);
+    ok(&said);
+    assert_eq!(said.out.lines().count(), 1, "{}", said.out);
+}
+
+#[test]
+fn test_WB_CMD_412_accept_n_of_the_work_says_what_it_would_write_and_writes_nothing() {
+    let bench = bench();
+    worked(&bench);
+    let refs = bench.git(&["for-each-ref"]);
+
+    let said = bench.wb(&["accept", "-n", "fixes"]);
+
+    ok(&said);
+    assert!(said.out.contains("would write the acceptance on "), "{}", said.out);
+    assert!(said.out.contains("\nnot run: coder, reviewer, fixer\n"), "{}", said.out);
+    assert_eq!(bench.git(&["for-each-ref"]), refs);
+}
+
+/// `wb accept` refused: one line on standard error that starts with `limit:`, and nothing on standard output.
+fn refused_alone(bench: &Bench) -> String {
+    let said = bench.wb(&["accept", "fixes"]);
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_eq!(said.out, "", "{}", said.err);
+    assert!(said.err.starts_with("wb accept: limit: "), "{}", said.err);
+    assert_eq!(said.err.lines().count(), 1, "{}", said.err);
+    said.err
+}
+
+#[test]
+fn test_WB_CMD_413_a_refused_accept_says_the_refusal_alone() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.asked("fixes");
+
+    let err = refused_alone(&bench);
+
+    assert!(err.contains("1 question open"), "{}", err);
+    assert!(err.contains("\"wb answer fixes\""), "{}", err);
+}
+
+/// `wb accept <words>` refused: nothing on standard output, and standard error starts with its refusal, which holds
+/// `part`. A refusal that lists what it is of has a line for each after it, and no other line of `wb accept`.
+fn refused_first(bench: &Bench, words: &[&str], part: &str) {
+    for flag in [None, Some("-n")] {
+        let mut args = vec!["accept"];
+        args.extend(words);
+        args.extend(flag);
+        let said = bench.wb(&args);
+        assert_eq!(said.code, 1, "{:?}: {}{}", args, said.out, said.err);
+        assert_eq!(said.out, "", "{:?}: {}", args, said.err);
+        assert!(said.err.starts_with("wb accept: limit: "), "{:?}: {}", args, said.err);
+        assert!(said.err.contains(part), "{:?}: {}: {}", args, part, said.err);
+        assert_eq!(said.err.matches("wb accept: ").count(), 1, "{:?}: {}", args, said.err);
+    }
+}
+
+/// `watchbill.yml` with `line` after it, committed.
+fn with_setting(bench: &Bench, line: &str) {
+    let path = config(&bench.repo.path);
+    fs::write(&path, format!("{}{}\n", read(&path), line)).unwrap();
+    bench.git(&["commit", "-q", "-a", "-m", "A setting"]);
+}
+
+/// The plan `fixes` whose plan's file changes `src/brake.c`, written and waiting to be accepted.
+fn written_with_a_change(bench: &Bench) {
+    bench.job("fixes", ONE);
+    bench.on_branch("fixes");
+    let text = BARE_ISSUE.replace("{issue}", &bench.h("fixes"));
+    bench.planner_writes("fixes", &text.replace("changes: []", "changes: ['src/brake.c']"));
+    ok(&bench.start(&["planner", "fixes"]));
+}
+
+#[test]
+fn test_WB_CMD_413_each_other_reason_wb_accept_refuses_stands_alone_too() {
+    // No such plan; a plan accepted with no work; a plan removed.
+    let bench = bench();
+    refused_first(&bench, &["nosuch"], "nosuch");
+    written_plan(&bench);
+    ok(&bench.wb(&["accept", "fixes"]));
+    refused_first(
+        &bench,
+        &["fixes"],
+        "No tester, coder or fixer has committed work on it yet.",
+    );
+
+    // The plan's file is stale: a job came after the planner's round.
+    let stale = self::bench();
+    written_plan(&stale);
+    next_second();
+    stale.job("fixes", TWO);
+    refused_first(&stale, &["fixes"], "the plan fixes is stale");
+
+    // `watchbill.yml` is not as HEAD has it.
+    let changed = self::bench();
+    written_plan(&changed);
+    let path = config(&changed.repo.path);
+    fs::write(&path, format!("{}# by hand\nclassed: ['secret']\n", read(&path))).unwrap();
+    refused_first(&changed, &["fixes"], "Nothing read, nothing written.");
+
+    // A path of `changes` is a file of the build.
+    let build = self::bench();
+    written_with_a_change(&build);
+    with_setting(&build, "build_files: ['src']");
+    refused_first(&build, &["fixes"], "holds a file of the build");
+
+    // `needs` fails, and `needs` names a file that no list holds.
+    let needs = self::bench();
+    written_with_a_change(&needs);
+    with_setting(&needs, "needs: 'echo other/place.h; echo {file} > /dev/null'");
+    refused_first(&needs, &["fixes"], "leave out files that are needed to build");
+    let fails = self::bench();
+    written_with_a_change(&fails);
+    with_setting(&fails, "needs: 'false {file}'");
+    refused_first(&fails, &["fixes"], "Nothing written.");
+
+    // Git has no name for the person.
+    let nobody = self::bench();
+    written_plan(&nobody);
+    nobody.git(&["config", "user.name", ""]);
+    refused_first(&nobody, &["fixes"], "Nothing written.");
+}
+
+#[test]
+fn test_WB_CMD_413_a_refused_accept_of_the_work_says_the_refusal_alone() {
+    // The work is accepted already, and no commit came after it.
+    let bench = bench();
+    worked(&bench);
+    ok(&bench.wb(&["accept", "fixes"]));
+    refused_first(&bench, &["fixes"], "Nothing written.");
+
+    // The change touches classed code, which needs a person as verifier.
+    let classed = self::bench();
+    worked(&classed);
+    let path = config(&classed.repo.path);
+    let yml: String = read(&path)
+        .lines()
+        .filter(|line| !line.starts_with("classed:"))
+        .map(|line| format!("{}\n", line))
+        .collect();
+    fs::write(&path, yml).unwrap();
+    with_setting(&classed, "classed: ['.watchbill']");
+    refused_first(&classed, &["fixes"], "classed code");
+}
+
+#[test]
+fn test_WB_CMD_414_a_refusal_of_accept_names_the_plan_and_its_command_by_the_plan_s_name() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+
+    let err = refused_alone(&bench);
+
+    assert!(err.contains("the plan fixes "), "{}", err);
+    assert!(err.contains("wb start planner fixes"), "{}", err);
+    assert!(
+        !err.contains(&format!("wb start planner {}", &bench.h("fixes")[..12])),
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_CMD_414_where_a_removed_plan_holds_the_name_too_the_refusal_gives_a_command_that_wb_takes() {
+    let bench = bench();
+    let (first, second) = two_plans_named_fixes(&bench);
+    ok(&bench.wb(&["plan", "remove", &first]));
+    // With no sandbox the stand-in runs the session in the checkout, so the plan's branch is checked out.
+    bench.on_branch("fixes");
+    bench.planner_writes(&second, &with_a_question(&second));
+    ok(&bench.start(&["planner", &second]));
+
+    let said = bench.wb(&["accept", &second]);
+
+    assert_eq!((said.code, said.out.as_str()), (1, ""), "{}", said.err);
+    let command = format!("wb answer {}", &second[..12]);
+    assert!(said.err.contains(&format!("\"{}\"", command)), "{}", said.err);
+    // With no terminal to answer on, wb answer still reads the plan the word names: no refusal of the word itself.
+    let answer = bench.wb(&["answer", &second[..12]]);
+    assert!(!answer.err.contains("hold the name"), "{}", answer.err);
+    assert!(!answer.err.contains("there is no plan"), "{}", answer.err);
+}
+
+#[test]
+fn test_WB_CMD_414_with_no_name_a_refusal_of_accept_names_the_plan_by_its_first_12_hex_digits() {
+    let bench = bench();
+    let plan = bench.unnamed(ONE);
+    bench.asked(&plan);
+
+    let said = bench.wb(&["accept", &plan]);
+
+    assert_eq!((said.code, said.out.as_str()), (1, ""), "{}", said.err);
+    assert!(
+        said.err.contains(&format!("\"wb answer {}\"", &plan[..12])),
+        "{}",
+        said.err
+    );
+    assert!(!said.err.contains(&plan), "{}", said.err);
+}
+
+extern "C" {
+    fn posix_openpt(flags: i32) -> i32;
+    fn grantpt(fd: i32) -> i32;
+    fn unlockpt(fd: i32) -> i32;
+    fn ptsname(fd: i32) -> *const std::os::raw::c_char;
+}
+
+/// One pair of a terminal is made at a time: `ptsname` gives a place that the next call writes over.
+static TERMINAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// What `wb` says on standard error where that is a terminal, with `more` in its environment, and the status.
+fn on_a_terminal(bench: &Bench, args: &[&str], more: &[(&str, &str)]) -> (Option<i32>, String) {
+    use std::io::Read;
+    use std::os::fd::FromRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    const NOCTTY: i32 = 0o400;
+    let (mut master, slave) = {
+        let _one = TERMINAL.lock().unwrap_or_else(|held| held.into_inner());
+        // SAFETY: each call is given the descriptor the first one made, which the file owns from here on.
+        unsafe {
+            let fd = posix_openpt(2 | NOCTTY);
+            assert!(
+                fd >= 0 && grantpt(fd) == 0 && unlockpt(fd) == 0,
+                "no terminal could be made"
+            );
+            let name = std::ffi::CStr::from_ptr(ptsname(fd)).to_str().unwrap().to_string();
+            let slave = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(NOCTTY)
+                .open(name)
+                .unwrap();
+            (fs::File::from_raw_fd(fd), slave)
+        }
+    };
+    let mut command = Command::new(env!("CARGO_BIN_EXE_wb"));
+    command
+        .args(args)
+        .current_dir(&bench.repo.path)
+        .env_clear()
+        .envs(env_in(&bench.home.path))
+        .env("TERM", "xterm-256color")
+        .envs(more.iter().copied())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(slave));
+    let mut child = command.spawn().unwrap();
+    // The parent's copy of the other end goes with the command, so that the read ends when `wb` does.
+    drop(command);
+    let mut said = Vec::new();
+    let mut part = [0u8; 4096];
+    while let Ok(read) = master.read(&mut part) {
+        if read == 0 {
+            break;
+        }
+        said.extend_from_slice(&part[..read]);
+    }
+    let status = child.wait().unwrap();
+    (status.code(), text_of(&said).replace("\r\n", "\n"))
+}
+
+const RED_LIMIT: &str = "\x1b[31mlimit:\x1b[m ";
+const HINT: &str = "\x1b[33mhint:\x1b[m ";
+
+#[test]
+fn test_WB_CMD_415_on_a_terminal_the_word_of_a_refusal_is_red_and_the_hint_is_in_git_s_hint_colour() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+
+    let (status, said) = on_a_terminal(&bench, &["accept", "fixes"], &[]);
+
+    assert_eq!(status, Some(1), "{}", said);
+    assert!(said.starts_with(&format!("wb accept: {}", RED_LIMIT)), "{:?}", said);
+    assert_eq!(said.matches('\x1b').count(), 2, "{:?}", said);
+
+    bench.pinned_to("0.13.0");
+    let (status, said) = on_a_terminal(&bench, &["start", "tester", "fixes", "--runner", "stand-in"], &[]);
+    assert_eq!(status, Some(1), "{}", said);
+    assert!(
+        said.contains(&format!(": {}the repository is pinned to ", RED_LIMIT)),
+        "{:?}",
+        said
+    );
+    assert!(said.contains(&format!("\n{}run \"wb upgrade\"", HINT)), "{:?}", said);
+}
+
+#[test]
+fn test_WB_CMD_415_no_color_a_dumb_terminal_and_no_terminal_have_no_colour() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+
+    for more in [("NO_COLOR", "1"), ("TERM", "dumb")] {
+        let (status, said) = on_a_terminal(&bench, &["accept", "fixes"], &[more]);
+        assert_eq!(status, Some(1), "{:?}: {}", more, said);
+        assert!(said.starts_with("wb accept: limit: "), "{:?}: {:?}", more, said);
+        assert!(!said.contains('\x1b'), "{:?}: {:?}", more, said);
+    }
+    // An empty NO_COLOR is not set, as `wb status` reads it.
+    let (_, said) = on_a_terminal(&bench, &["accept", "fixes"], &[("NO_COLOR", "")]);
+    assert!(said.contains(RED_LIMIT), "{:?}", said);
+    let piped = bench.wb(&["accept", "fixes"]);
+    assert!(piped.err.starts_with("wb accept: limit: "), "{:?}", piped.err);
+    assert!(!piped.err.contains('\x1b'), "{:?}", piped.err);
+}
+
+/// `wb start planner fixes` in a repository pinned to `version`: what it said, refused, and the hash of the pin.
+fn start_pinned_to(version: &str, more: &[&str]) -> (String, String) {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let hash = bench.pinned_to(version);
+    let mut words = vec!["planner", "fixes"];
+    words.extend(more);
+    let said = bench.start(&words);
+    assert_eq!((said.code, said.out.as_str()), (1, ""), "{}", said.err);
+    assert!(!bench.calls().iter().any(|call| call == "start"), "{:?}", bench.calls());
+    // What the helper of the tests adds for a status that is not 0 is no word of wb.
+    let err = said
+        .err
+        .split("\n(the child ended with ")
+        .next()
+        .unwrap_or_default()
+        .to_string();
+    (err, hash)
+}
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[test]
+fn test_WB_CMD_416_a_start_in_a_repository_of_an_older_pin_says_one_line_and_the_hint_of_wb_upgrade() {
+    let (err, _) = start_pinned_to("0.13.0", &[]);
+    assert_eq!(
+        err,
+        format!(
+            "wb start planner: limit: the repository is pinned to 0.13.0, and wb is {}\nhint: run \"wb upgrade\" to move the pin, on a branch of its own\n",
+            VERSION
+        )
+    );
+}
+
+#[test]
+fn test_WB_CMD_416_where_the_installed_wb_is_the_older_one_the_hint_is_to_install() {
+    let (err, _) = start_pinned_to("99.0.0", &[]);
+    assert_eq!(
+        err,
+        format!(
+            "wb start planner: limit: the repository is pinned to 99.0.0, and wb is {}\nhint: install wb 99.0.0 or newer\n",
+            VERSION
+        )
+    );
+}
+
+#[test]
+fn test_WB_CMD_416_the_same_version_of_another_revision_is_said_with_both_revisions_short() {
+    let (err, hash) = start_pinned_to(VERSION, &[]);
+    let installed = watchbill::manifest::revision_hash(Path::new(watchbill::manifest::PACKAGE_FOLDER)).unwrap();
+    assert_eq!(
+        err,
+        format!(
+            "wb start planner: limit: the repository is pinned to {0} ({1}), and wb is {0} ({2})\nhint: run \"wb upgrade\" to move the pin, on a branch of its own\n",
+            VERSION,
+            &hash[..8],
+            &installed.to_string()[..8]
+        )
+    );
+}
+
+#[test]
+fn test_WB_CMD_416_with_v_both_revisions_are_whole_and_the_lines_of_the_start_are_named() {
+    let (plain, _) = start_pinned_to("0.13.0", &[]);
+    assert_eq!(plain.lines().count(), 2, "{}", plain);
+    let (err, hash) = start_pinned_to("0.13.0", &["-v"]);
+    assert!(
+        err.contains(&format!(
+            "the repository is pinned to version 0.13.0, revision {}; the installed wb is version ",
+            hash
+        )),
+        "{}",
+        err
+    );
+    assert!(
+        err.contains("nothing printed, the check of `wb check` does not hold"),
+        "{}",
+        err
+    );
+    assert!(err.contains("the lines of this refused start are in "), "{}", err);
+}
+
+#[test]
+fn test_WB_CMD_416_another_difference_is_said_with_its_lines_as_before() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    bench.pinned_to("0.13.0");
+    let role = bench.repo.path.join(".watchbill/revision/roles/tester.md");
+    fs::write(&role, "Changed by hand.\n").unwrap();
+    bench.git(&["commit", "-q", "-a", "-m", "By hand"]);
+
+    let said = bench.start(&["planner", "fixes"]);
+
+    assert_eq!(said.code, 1, "{}", said.err);
+    assert!(said.err.contains(".watchbill/revision/roles/tester.md"), "{}", said.err);
+    assert!(
+        said.err.contains("the check of `wb check` does not hold"),
+        "{}",
+        said.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_417_a_key_without_the_role_unattended_is_named_shortly_with_the_hint_that_grants_it() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+
+    let plain = bench.start(&["planner", "fixes", "--unattended"]);
+    let verbose = bench.start(&["planner", "fixes", "--unattended", "-v"]);
+
+    assert_eq!((plain.code, verbose.code), (1, 1), "{}{}", plain.err, verbose.err);
+    let err = plain.err.split("\n(the child ended with ").next().unwrap_or_default();
+    assert_eq!(
+        err,
+        "wb start planner: limit: your key (ada@example.org) may not start unattended\nhint: add \"unattended\" to its roles in .watchbill/signers, on a branch, and merge it\n"
+    );
+    let key = bench.public("ada");
+    assert!(verbose.err.contains(&key), "{}", verbose.err);
+    assert!(verbose.err.contains("hint: add \"unattended\""), "{}", verbose.err);
+}
+
+#[test]
+fn test_WB_CMD_419_plan_b_says_one_line_and_the_hint_that_names_the_plan() {
+    let bench = bench();
+
+    let first = bench.take("fixes", &["-m", ONE]);
+    let second = bench.take("fixes", &["-m", TWO, "--source", "a letter"]);
+
+    ok(&first);
+    ok(&second);
+    let short = bench.h("fixes")[..12].to_string();
+    let hint = "  (use \"wb start planner fixes\" to plan it)\n";
+    assert_eq!(
+        (first.out, first.err),
+        (
+            format!("plan fixes ({}): 1 job, pushed\n{}", short, hint),
+            String::new()
+        )
+    );
+    assert_eq!(
+        (second.out, second.err),
+        (
+            format!("plan fixes ({}): 2 jobs, from a letter, pushed\n{}", short, hint),
+            String::new()
+        )
+    );
+}
+
+#[test]
+fn test_WB_CMD_419_plan_b_from_the_tracker_names_the_adapter_and_the_number() {
+    let bench = bench();
+
+    let said = bench.take("fixes", &["--from", "github", "11"]);
+
+    ok(&said);
+    assert_eq!(
+        said.out.lines().next(),
+        Some(
+            format!(
+                "plan fixes ({}): 1 job, from github 11, pushed",
+                &bench.h("fixes")[..12]
+            )
+            .as_str()
+        ),
+        "{}",
+        said.out
+    );
+}
+
+#[test]
+fn test_WB_CMD_419_plan_b_with_no_remote_or_a_push_that_fails_says_so_and_the_command_that_pushes() {
+    let alone = bench();
+    no_remote(&alone);
+    let said = alone.take("fixes", &["-m", ONE]);
+    ok(&said);
+    let plan = alone.h("fixes");
+    assert_eq!(
+        said.out,
+        format!(
+            "plan fixes ({}): 1 job, not pushed: there is no remote\n  (use \"{}\" once origin is set up)\n  (use \"wb start planner fixes\" to plan it)\n",
+            &plan[..12],
+            push_by_hand(&plan)
+        )
+    );
+
+    let refusing = bench();
+    refusing.origin_refuses("refs/watchbill/plans/");
+    let said = refusing.take("fixes", &["-m", ONE]);
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    let plan = refusing.h("fixes");
+    assert_eq!(said.out, format!("plan fixes ({}): 1 job, not pushed\n", &plan[..12]));
+    assert!(said.err.contains(&push_by_hand(&plan)), "{}", said.err);
+}
+
+#[test]
+fn test_WB_CMD_419_plan_b_v_says_what_it_writes() {
+    let bench = bench();
+
+    let plain = bench.take("doors", &["-m", TWO]);
+    let verbose = bench.take("fixes", &["-m", ONE, "-v"]);
+
+    ok(&plain);
+    ok(&verbose);
+    for part in [
+        "It writes:\n",
+        "  a tree of the text of each job",
+        "    Name: fixes\n",
+        "the text is ",
+    ] {
+        assert!(verbose.out.contains(part), "{}: {}", part, verbose.out);
+        assert!(
+            !plain.out.contains(&part.replace("fixes", "doors")),
+            "{}: {}",
+            part,
+            plain.out
+        );
+    }
+}
+
+#[test]
+fn test_WB_CMD_420_a_ref_that_is_not_read_is_said_once_in_one_line_under_not_read() {
+    let bench = bench();
+    old_ref(&bench, "54");
+
+    let said = bench.wb(&["status"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_eq!(said.err, "");
+    assert!(
+        said.out.contains(
+            "Not read:\n  (use \"wb upgrade -n -v\" to see what to do with each old ref)\n  refs/watchbill/54  a ref of 0.12.0\n"
+        ),
+        "{}",
+        said.out
+    );
+    assert_eq!(said.out.matches("refs/watchbill/54").count(), 1, "{}", said.out);
+    // The way to mend it is what wb upgrade says with -v, and the porcelain form still says why on standard error.
+    let porcelain = bench.wb(&["status", "--porcelain"]);
+    assert!(
+        porcelain.err.contains("the ref refs/watchbill/54 was not read"),
+        "{}",
+        porcelain.err
+    );
+}
+
+#[test]
+fn test_WB_CMD_420_status_hints_false_leaves_out_the_hint_under_not_read() {
+    let bench = bench();
+    old_ref(&bench, "54");
+    let path = config(&bench.repo.path);
+    fs::write(&path, format!("{}status_hints: false\n", read(&path))).unwrap();
+    bench.git(&["commit", "-q", "-m", "No hints", "--", ".watchbill/watchbill.yml"]);
+
+    let said = bench.wb(&["status"]);
+
+    assert!(
+        said.out.contains("Not read:\n  refs/watchbill/54  a ref of 0.12.0\n"),
+        "{}",
+        said.out
+    );
+}
+
+#[test]
+fn test_WB_CMD_420_a_copy_of_a_plan_s_ref_keeps_its_repair_in_its_one_line() {
+    let bench = bench();
+    bench.job("fixes", ONE);
+    let copy = format!("{}{}", PLANS, "a".repeat(40));
+    bench.git(&["update-ref", &copy, &bench.tip("fixes")]);
+
+    let said = bench.wb(&["status"]);
+
+    assert_eq!(said.code, 1, "{}{}", said.out, said.err);
+    assert_eq!(said.err, "");
+    let lines: Vec<&str> = said
+        .out
+        .lines()
+        .filter(|line| line.starts_with(&format!("  {}  ", copy)))
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", said.out);
+    assert!(
+        lines[0].contains(&format!("git update-ref -d {}", copy)),
+        "{}",
+        said.out
+    );
+    // wb upgrade does not name it, so nothing sends the person there.
+    assert!(!said.out.contains("wb upgrade"), "{}", said.out);
 }

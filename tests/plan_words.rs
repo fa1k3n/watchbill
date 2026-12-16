@@ -274,7 +274,7 @@ fn test_WB_UPGRADE_14_wb_upgrade_names_each_file_under_watchbill_issues_and_move
         "Plans in the old folder",
     );
 
-    for args in [&["upgrade", "--dry-run"][..], &["upgrade"][..]] {
+    for args in [&["upgrade", "-v", "--dry-run"][..], &["upgrade", "-v"][..]] {
         let run = wb(&folder.path, args, "");
 
         let said = both(&run);
@@ -324,7 +324,7 @@ fn test_WB_UPGRADE_14_a_name_that_is_not_plain_is_shown_escaped_and_given_no_rea
     paths.extend(odd);
     commit(&folder.path, &paths, "Plans in the old folder, some with odd names");
 
-    let run = wb(&folder.path, &["upgrade", "--dry-run"], "");
+    let run = wb(&folder.path, &["upgrade", "-v", "--dry-run"], "");
 
     let err = text(&run.stderr);
     assert!(!err.contains('\u{1b}'), "{:?}", err);

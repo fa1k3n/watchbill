@@ -640,6 +640,12 @@ pub(crate) fn run_start(
         };
         return super::dry::dry_start(&dry, out, err);
     }
+    // What another command on this thread wrote on a plan's ref is not this start's to say (WB-CMD-409).
+    stamps::take_wrote();
+    // One line for each write, and the detail only with `-v` (#733): for a start of a session alone.
+    if !words.verbose {
+        refusal::set_terse();
+    }
     // The lines of this start (#124), from here on. The clock is read once: the folder's time is the stamp's.
     let seconds = now();
     let mut lines = sessions::Lines::new(name, state, seconds.clone(), role, words.get("plan"));
@@ -649,7 +655,7 @@ pub(crate) fn run_start(
         kept: Vec::new(),
     };
     let handed = hand_out(name, &words, folder, organisation, true, &mut kept);
-    let said = kept.kept;
+    let said = refusal::uncolored(&kept.kept);
     let handed = match handed {
         Ok(handed) => handed,
         Err(status) => {
@@ -745,12 +751,22 @@ pub(crate) fn run_start(
         Some(_) => match stamps::ready_started(root, words.unattended) {
             Ok(signing) => Some(signing),
             Err(why) => {
-                return refused(
-                    &mut lines,
-                    err,
-                    "sign",
-                    &format!("{}. Nothing is written, and no session is started", why),
-                )
+                // A key the list holds without the role is named shortly, with the step that grants it (WB-CMD-417).
+                let lacks = signers::lacks_role(root, "unattended").filter(|_| words.unattended);
+                let why = format!("{}. Nothing is written, and no session is started", why);
+                let why = match lacks {
+                    Some(identity) => format!(
+                        "{}\nhint: add \"unattended\" to its roles in {}, on a branch, and merge it",
+                        if refusal::terse() {
+                            format!("your key ({}) may not start unattended", identity)
+                        } else {
+                            why
+                        },
+                        signers::PATH
+                    ),
+                    None => why,
+                };
+                return refused(&mut lines, err, "sign", &why);
             }
         },
     };
@@ -1242,7 +1258,7 @@ pub(crate) fn run_start(
             if let (true, Some(commit)) = (words.verbose, &stamp_commit) {
                 let _ = writeln!(err, "{}", plan::recorded_said(name, "stamp", commit, &on));
             }
-            Ok(Vec::new())
+            Ok((Vec::new(), String::new()))
         }
         Some(line) => {
             // The copy of a stamp that is a commit names it (#240); the stamp of a change with no plan is the comment.
@@ -1250,23 +1266,18 @@ pub(crate) fn run_start(
                 Some(commit) => stamps::with_commit(stamp, commit),
                 None => stamp.clone(),
             };
-            let _ = write!(
-                err,
-                "{}: will post on {} {}, by `{}` of watchbill.yml:\n{}",
-                name, word, on, post, copy
-            );
+            brought::say_post(name, word, &on, post, &copy, err);
             starter::run(
                 root,
                 post,
                 &line.replace(&format!("{{{}}}", word), &on),
                 Some(copy.as_bytes()),
             )
+            .map(|said| (said, copy))
         }
     };
-    match posted {
-        Ok(said) => {
-            let _ = err.write_all(&said);
-        }
+    let posted = match posted {
+        Ok((said, copy)) => line.is_some().then_some((said, copy)),
         Err(why) => {
             discard(&prepared);
             let held = pushed_stamp
@@ -1281,6 +1292,34 @@ pub(crate) fn run_start(
             lines.close(None, sessions::Outcome::NotPosted { status: code, message }, err);
             return code;
         }
+    };
+    // The one line of the start (WB-CMD-404), once nothing before the session can refuse it any more.
+    let on_said = match &job {
+        Some(issue) => plan::called(root, issue),
+        None => format!("change {}", issue::shown(&on)),
+    };
+    refusal::inform(
+        err,
+        format_args!(
+            "{}: round {} of {}, {} ({}), in a view",
+            name,
+            round.as_deref().unwrap_or("1"),
+            on_said,
+            issue::shown(&runner),
+            issue::shown(&model.model)
+        ),
+    );
+    // The stamp is said by the line above; what is written from here on is named after the session (WB-CMD-409). With no
+    // remote no start elsewhere is locked out, which is said once (WB-CMD-406).
+    if stamps::take_wrote().iter().any(|stamp| stamp.local) && refusal::terse() {
+        let _ = writeln!(
+            err,
+            "{}: there is no remote origin, so the round is on this machine alone, and no start elsewhere is locked out",
+            name
+        );
+    }
+    if let Some((said, copy)) = posted {
+        brought::say_posted(name, word, &on, &copy, &said, err);
     }
     // A runner's hooks (#160) are looked at before the signals are held, so that a slow look can be ended (#317). The
     // folders of the organisation's file are covered in the sandbox, as `view::arguments_out` covers them.
@@ -1316,7 +1355,7 @@ pub(crate) fn run_start(
         } else {
             format!("the commit {}", stamps::short_hash(&prepared.view.head))
         };
-        refusal::inform(
+        refusal::inform_detail(
             err,
             format_args!(
                 "{}: the view holds the whole tree of {}: {} files, {} bytes",
@@ -1336,50 +1375,63 @@ pub(crate) fn run_start(
         let _ = writeln!(err, "{}: {}", name, line);
     }
     if !named.is_empty() {
-        let _ = writeln!(
+        refusal::detail(
             err,
-            "{}: the session starts all the same. A hook's program and what it reads go in `binds` of the runner '{}' in the organisation's file {}, read-only (see /usr/share/doc/watchbill/docs/view.md, A runner's hooks)",
-            name,
-            runner,
-            organisation.display()
+            format_args!(
+                "{}: the session starts all the same. A hook's program and what it reads go in `binds` of the runner '{}' in the organisation's file {}, read-only (see /usr/share/doc/watchbill/docs/view.md, A runner's hooks)",
+                name,
+                runner,
+                organisation.display()
+            ),
         );
     }
     // What the session reaches (#195), said before it starts.
     if chosen.reach.is_empty() {
-        let _ = writeln!(
+        refusal::detail(
             err,
-            "{}: the session reaches no network: the runner '{}' has no reach",
-            name, runner
+            format_args!(
+                "{}: the session reaches no network: the runner '{}' has no reach",
+                name, runner
+            ),
         );
     } else {
         let all: Vec<String> = chosen.reach.iter().map(ToString::to_string).collect();
-        let _ = writeln!(
+        refusal::detail(
             err,
-            "{}: the session reaches only {}, through wb's proxy (reach of the runner '{}')",
-            name,
-            all.join(", "),
-            runner
+            format_args!(
+                "{}: the session reaches only {}, through wb's proxy (reach of the runner '{}')",
+                name,
+                all.join(", "),
+                runner
+            ),
         );
     }
     // What ran (#336), said where it is not the stamp's model: the runner's `model` line, on `ran:` of the stamp.
     if chosen.model != model.model {
         let _ = writeln!(
             err,
-            "{}: the stamp's model is {}, and the runner '{}' runs {} (its model line, on ran: of the stamp)",
+            "{}: the stamp's model is {}, and the runner '{}' runs {}{}",
             name,
             model.model,
             runner,
-            issue::shown(&chosen.model)
+            issue::shown(&chosen.model),
+            if refusal::terse() {
+                ""
+            } else {
+                " (its model line, on ran: of the stamp)"
+            }
         );
     }
-    let _ = writeln!(
+    refusal::detail(
         err,
-        "{}: starts {} on the runner {}, in a view of {} at {}, in bubblewrap",
-        name,
-        role,
-        runner,
-        prepared.view.folder.display(),
-        root
+        format_args!(
+            "{}: starts {} on the runner {}, in a view of {} at {}, in bubblewrap",
+            name,
+            role,
+            runner,
+            prepared.view.folder.display(),
+            root
+        ),
     );
     let organisation_folder = organisation.parent().filter(|folder| folder.is_dir());
     let plan = view::Plan {
@@ -1410,9 +1462,24 @@ pub(crate) fn run_start(
     // The proxy ends with the session (#195), before anything is taken back, and its refusals are said once.
     // What it refused goes into the end of the session too (#680).
     let refused_by_proxy = proxy.map(reach::Proxy::finish).unwrap_or_default();
-    if refused_by_proxy.count > 0 {
+    let refused_file = lines.file("refused").filter(|file| file.is_file());
+    if refused_by_proxy.count > 0 && refusal::terse() {
+        // The hosts are in the signed end (#680), which `wb log` says (WB-CMD-408); a change with no plan has no end.
+        let see = match (&job, &refused_file) {
+            (Some(issue), _) => format!("see wb log {}", plan::typed(root, issue)),
+            (None, Some(file)) => format!("see {}", file.display()),
+            (None, None) => "the lines of this start were not written, so they are not named".to_string(),
+        };
+        let _ = writeln!(
+            err,
+            "{}: the proxy refused {}; {}",
+            name,
+            crate::ends::connections(refused_by_proxy.count),
+            see
+        );
+    } else if refused_by_proxy.count > 0 {
         let count = refused_by_proxy.count;
-        let named = match lines.file("refused").filter(|file| file.is_file()) {
+        let named = match &refused_file {
             Some(file) => format!("each is named in {}", file.display()),
             None => "the lines of this start were not written, so they are not named".to_string(),
         };
@@ -1449,6 +1516,7 @@ pub(crate) fn run_start(
                 err,
             );
             say_refused(&refused_by_proxy, err);
+            say_unrecorded(name, &refused_by_proxy, job.is_some(), refused_file.as_deref(), err);
             return code;
         }
     };
@@ -1741,10 +1809,12 @@ pub(crate) fn run_start(
         // The commits taken back, oldest first, as they are on the branch (#680): the end names them, as no note does.
         let taken: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
         let place = if kept_view {
-            let _ = writeln!(
+            refusal::detail(
                 err,
-                "{}: the view is kept, so the end of the session names no branch and no head",
-                name
+                format_args!(
+                    "{}: the view is kept, so the end of the session names no branch and no head",
+                    name
+                ),
             );
             String::new()
         } else {
@@ -1784,6 +1854,14 @@ pub(crate) fn run_start(
             code = 1;
         }
     }
+    // Each commit of the round on the plan's ref, in one line (WB-CMD-409): only those that are on it.
+    let wrote = stamps::take_wrote();
+    if let Some(said) = stamps::wrote_said(&wrote) {
+        refusal::inform(err, format_args!("{}: {}", name, said));
+    }
+    if !wrote.iter().any(stamps::Wrote::is_end) {
+        say_unrecorded(name, &refused_by_proxy, job.is_some(), refused_file.as_deref(), err);
+    }
     // The next step, where the planner's file came back onto the plan's ref (#299), and only where the start ends with 0:
     // after a limit, the next step is the one the limit names (the review of 555e031).
     if let (0, true, Some(issue), Some(bytes)) = (code, asked, &job, planned.as_deref()) {
@@ -1795,9 +1873,10 @@ pub(crate) fn run_start(
 }
 
 /// The hosts the proxy of the session refused (#708), each with how many times, one to a line under a heading, as `git
-/// status` lists: the last lines `wb start` says. Nothing where it refused none.
+/// status` lists: the last lines `wb start -v` says. Nothing where it refused none, and nothing without `-v`: the line
+/// after the session says where they are (WB-CMD-407).
 fn say_refused(refused: &reach::Refused, err: &mut dyn Write) {
-    if refused.places.is_empty() {
+    if refused.places.is_empty() || refusal::terse() {
         return;
     }
     let _ = writeln!(err, "Hosts the proxy refused:");
@@ -1812,8 +1891,21 @@ fn say_refused(refused: &reach::Refused, err: &mut dyn Write) {
     }
 }
 
+/// Where the end of a session of a plan was not written, `wb log` does not know the hosts the proxy refused: the file of
+/// the start that names them is said. Nothing with `-v`, which named it and them.
+fn say_unrecorded(name: &str, refused: &reach::Refused, plan: bool, file: Option<&Path>, err: &mut dyn Write) {
+    if let (true, true, Some(file)) = (plan && refused.count > 0, refusal::terse(), file) {
+        let _ = writeln!(
+            err,
+            "{}: the session has no end for wb log to read: the hosts the proxy refused are in {}",
+            name,
+            file.display()
+        );
+    }
+}
+
 /// Makes the branch of the view `view` of a planner round where it is not there (the review of #548): at the commit
-/// the view was made from, the round's base, and says so first. Nothing is committed on it, and nothing of it is
+/// the view was made from, the round's base, and says so: in one line once it is made, or with `-v` first. Nothing is committed on it, and nothing of it is
 /// pushed. A branch that is there is left as it is.
 fn make_branch(name: &str, root: &str, view: &view::View, err: &mut dyn Write) -> Result<(), String> {
     let there = signers::git(
@@ -1825,12 +1917,14 @@ fn make_branch(name: &str, root: &str, view: &view::View, err: &mut dyn Write) -
     if there {
         return Ok(());
     }
-    let _ = writeln!(
+    refusal::detail(
         err,
-        "{}: the plan's branch {} is not there, so it is made at {}, the commit the round was started from; nothing is committed on it, and nothing of it is pushed",
-        name,
-        view.branch_name(),
-        view::short(&view.head)
+        format_args!(
+            "{}: the plan's branch {} is not there, so it is made at {}, the commit the round was started from; nothing is committed on it, and nothing of it is pushed",
+            name,
+            view.branch_name(),
+            view::short(&view.head)
+        ),
     );
     let zero = "0".repeat(view.head.len());
     signers::git(
@@ -1838,7 +1932,15 @@ fn make_branch(name: &str, root: &str, view: &view::View, err: &mut dyn Write) -
         &["update-ref", "-m", "wb: planner round", &view.branch, &view.head, &zero],
         None,
     )
-    .map(|_| ())
+    .map(|_| {
+        if refusal::terse() {
+            let at = view.head.get(..12).unwrap_or(&view.head);
+            refusal::inform(
+                err,
+                format_args!("{}: made the branch {} at {}", name, view.branch_name(), at),
+            );
+        }
+    })
     .map_err(|why| {
         format!(
             "the plan's branch {} could not be made at {}: {}. Make it with `git branch {} {}`",
@@ -1903,7 +2005,8 @@ pub(crate) fn plan_file_on_ref(
 }
 
 /// The next step after the plan's file of a planner round of `issue`, `bytes`, came back onto the plan's ref (#299,
-/// WB-BUILD-202): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout. With questions
+/// WB-CMD-421): hint lines in git's form, as `wb status` has them (WB-STATUS-106), naming no checkout, and the plan by
+/// its name, or by its short hash where it has none or shares it. With questions
 /// in the file, answer them and plan again, where `asked` says their questions commit was written; with none, accept the
 /// plan. None where `status_hints: false` is in `watchbill.yml` (#284), or a value of it is refused, or the file cannot
 /// be read; none with `-q` (#285).
@@ -1915,13 +2018,14 @@ pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], asked: bool, e
         return;
     };
     let hint = if questions.is_empty() {
-        format!("  (use \"wb accept {}...\" to accept the plan)", issue)
+        format!("  (use \"wb accept {}\" to accept the plan)", plan::typed(root, issue))
     } else if !asked {
         return;
     } else {
+        let word = plan::typed(root, issue);
         format!(
-            "  (use \"wb answer {}...\" to answer them, then \"wb start planner {}\" to plan again)",
-            issue, issue
+            "  (use \"wb answer {}\" to answer them, then \"wb start planner {}\" to plan again)",
+            word, word
         )
     };
     refusal::inform(err, format_args!("{}", hint));

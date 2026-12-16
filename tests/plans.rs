@@ -1236,7 +1236,7 @@ fn test_WB_TASK_76_accept_of_a_plan_s_file_writes_and_commits_the_acceptance() {
     bench.planned();
     let (before, tip) = (bench.count(), bench.commit_of("54"));
 
-    let run = bench.wb(&["accept", &plan]);
+    let run = bench.wb(&["accept", "-v", &plan]);
 
     // The acceptance is the signed tag on the ref's commit (#404): no file, and no commit.
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -1587,7 +1587,7 @@ fn test_WB_TASK_76_wb_accept_of_a_plan_whose_file_is_written_accepts_the_file_an
     let plan = bench.p("54");
     bench.planned();
 
-    let run = bench.wb(&["accept", &plan]);
+    let run = bench.wb(&["accept", "-v", &plan]);
 
     // Since #365 `wb accept` accepts what waits: here the plan's file.
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
@@ -1609,7 +1609,7 @@ fn test_WB_TASK_76_wb_accept_of_a_name_with_no_plan_and_a_file_not_accepted_acce
     let bench = bench();
     bench.planned();
 
-    let run = bench.wb(&["accept", "54"]);
+    let run = bench.wb(&["accept", "-v", "54"]);
 
     assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(

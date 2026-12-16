@@ -11,7 +11,8 @@ tests: [tests, acceptance]
 ci: github-actions
 classed: []
 confidentiality: public
-build_files: ['.github/workflows', Cargo.toml, build.rs, packaging/watchbill.spec, packaging/rpm.sh, packaging/check-tag.sh]
+build_files: ['.github/workflows', Cargo.toml, build.rs, .cargo/config.toml, packaging/watchbill.spec, packaging/rpm.sh, packaging/check-tag.sh]
+needs: 'case {file} in src|src/*|tests|tests/*) printf "%s\n" src tests/common share/watchbill;; esac'
 issue_comment: 'gh issue comment {issue} --repo fa1k3n/watchbill --body-file -'
 issue_comments: 'gh api repos/fa1k3n/watchbill/issues/{issue}/comments --paginate --jq ''.[].body | split("\n")[0]'''
 issues_comments: 'gh issue list --repo fa1k3n/watchbill --state open --limit 1000 --json number,comments --jq ''.[] | select((.comments | length) < 100) | "\(.number)", (.number as $n | .comments[] | "\($n) \(.body | split("\n")[0])")'''

@@ -50,6 +50,7 @@ The words `wb` and its documents use, one line each, and how they are like git. 
 - **Finding:** one thing a reviewer reports, to fix or to ask, written `<n>. must` or `<n>. note`, in round 2 also `<n>. open`, and named `<plan>.review.f<n>`.
 - **Fixup:** a commit of the fixer that answers one finding, its subject `fixup: <plan>.review.f<n>`. Every finding has a fixup or a reason, `wb` checks the fixer's round in code before its commits come back, and writes its answers as a signed commit on the plan's ref (#406).
 - **Change:** a pull request or a merge request.
+- **Ask-back:** what a person asks the role that asked a question, in place of an answer: `?` and words at the prompt of `wb answer` (#732). It is a line `<question>?<role>: <words>`, as `q2?planner: which train is meant?`, in the signed commit of answers. The question stays open, and the plan waits for that role, whose next round asks it again as a new question with a line `replaces: q2`, which closes the old one.
 - **Pattern:** a shell line in `watchbill.yml` that asks the tracker or the git server. A plan read from its ref needs none for its questions and stamps.
 - **Adapter:** a YAML file for one tool that gives every operation of the kinds it names ([adapters.md](adapters.md)). `wb` reads none yet (#188).
 - **Kind:** a group of operations an adapter implements whole: `tracker`, `change` and `ci` in interface 1.0 ([adapters.md](adapters.md)).
@@ -136,6 +137,7 @@ These are kept as they are, on purpose (#285):
 |---|---|
 | `wb init --yes`, `-y` | git has no likeness; apt and dnf use `-y` |
 | `wb answer --show` | git's word for printing in full (`git notes show`, `git stash show`) |
+| `wb answer --details` | no likeness in git or docker; named for what it shows: the `Details:` of a question (#732) |
 | `wb view --in`, `--out` | git's `--cached` and `--others` mean in the index and untracked; a view's in and out are neither, and git's words would mislead |
 | `--ignore-local`, `--ignore-kept`, `--ignore-held`, `--ignore-no-must`, `--take-back` | named waivers: no general `--force`; no likeness in git |
 | `wb prompt --parts`, `--stamp` | plumbing; no likeness in git |

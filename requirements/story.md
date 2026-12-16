@@ -32,3 +32,8 @@ What each story promises, as a team meets it (#536). Each row names its story an
 | WB-STORY-133 | A start with no person present shall be refused for every limit of the rule table that a person holds in an attended start, and the refusal shall name the limit. Story: #649. | R | Draft |
 | WB-STORY-134 | A start with no person present shall pass no guard. Story: #649. | R | Draft |
 | WB-STORY-135 | Every limit of the rule table shall be listed with where it is held for a start with no person present: refused by `wb start`, found after the session, or held by a person alone. Story: #649. | R | Draft |
+| WB-STORY-143 | Before a round of a plan starts, `wb start` shall say which commit its work starts from, and how far that commit is behind the default branch of `origin`. Story: #819. | R | Draft |
+| WB-STORY-144 | `wb status <plan>` shall say at any time what the plan's work started from and how far behind it is, the same as `wb start` says. Story: #819. | R | Draft |
+| WB-STORY-145 | `wb doctor` shall say each state by which a plan's work comes to start from an old tree: a default branch behind `origin`'s or parted from it, a plan's base behind it, and a plan's file whose requirements `origin`'s default branch holds otherwise; each with the step that mends it. Story: #819. | R | Draft |
+| WB-STORY-146 | At each stop of a plan where a person must act, `wb` shall say the step that goes on from it, and the step shall be one that `wb`, or git, takes at that moment. Story: #819. | R | Draft |
+| WB-STORY-147 | A person shall be able to take back one round whose work has left the plan's branch, and the rounds before and after it shall keep counting. Story: #819. | R | Draft |

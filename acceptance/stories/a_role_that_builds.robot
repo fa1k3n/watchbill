@@ -16,9 +16,9 @@ The tester, the coder and the fixer see the files of the build, though no list n
     [Documentation]    Ongoing: a view holds only the paths of the lists.
     [Tags]    WB-VIEW-440    WB-VIEW-444
     ${plan}=    An Accepted Plan Where Nothing Checks The Lists
-    The View Of The Role Should Hold    tester    ${plan}    tests/test_brake.sh    Makefile
-    The View Of The Role Should Hold    coder    ${plan}    src/brake.c    Makefile
-    The View Of The Role Should Hold    fixer    ${plan}    src/brake.c    Makefile
+    The View Of The Role Should Hold    tester    ${plan}    tests/test_brake.sh    Makefile    tools/flags.mk
+    The View Of The Role Should Hold    coder    ${plan}    src/pedal.c    Makefile    tools/flags.mk
+    The View Of The Role Should Hold    fixer    ${plan}    src/pedal.c    Makefile    tools/flags.mk
     The View Of The Role Should Not Hold    reviewer    ${plan}    Makefile
 
 wb view says that a file is seen as a file of the build, read-only
@@ -34,6 +34,7 @@ A session reads the files of the build and cannot change them
     ${plan}=    An Accepted Plan Where Nothing Checks The Lists
     A Session Of The Tester Tries To Change The Makefile    ${plan}
     Standard Output Should Contain    check: ; sh tests/test_brake.sh
+    Standard Output Should Contain    FLAGS = -O2
     Standard Output Should Not Contain    could-write
     Standard Output Should Not Contain    could-delete
     Standard Output Should Not Contain    could-replace
@@ -41,14 +42,14 @@ A session reads the files of the build and cannot change them
 A plan whose fixer cannot build is refused, and a file of the build is not missing
     [Documentation]    Ongoing: needs is not held against the list of the fixer, so the plan's file is accepted.
     [Tags]    WB-TASK-380
-    ${plan}=    A Plan Of A Project That Says What Its Files Need    coder=src/brake.c,src/pedal.c    fixer=src/brake.c
+    ${plan}=    A Plan Of A Project That Says What Its Files Need    coder=src/pedal.c,src/valve.c,src/units.h    fixer=src/valve.c,src/units.h
     Accept The File Of The Plan    ${plan}
     The Lists Should Be Refused For    fixer    tests/test_brake.sh    src/pedal.c
     Standard Error Should Not Contain    Makefile
     Standard Error Should Not Contain    coder:
 
 A plan whose tester cannot build without the code is accepted, and wb says that the tester runs none
-    [Documentation]    Ongoing: the plan's file is refused for the list of the tester.
+    [Documentation]    Ongoing: the plan's file is refused for the list of the tester. What src/brake.c needs is not counted, as it is no test.
     [Tags]    WB-TASK-381    WB-TASK-382
     ${plan}=    A Plan Of A Project That Says What Its Files Need
     Accept The File Of The Plan    ${plan}
@@ -60,7 +61,7 @@ Where nothing checks that the lists build, wb accept says so to everyone
     [Tags]    WB-TASK-383
     The Project Is Set Up
     The Project Does Not Say What Its Files Need To Build
-    ${plan}=    A Plan With The Lists    coder=src/brake.c    fixer=src/brake.c
+    ${plan}=    A Plan With The Lists    coder=src/pedal.c    fixer=src/pedal.c
     Accept The File Of The Plan    ${plan}
     Exit Status Should Be    0
     Wb Should Have Said On A Line    ${NO NEEDS}
@@ -95,8 +96,8 @@ wb status says of a round whose end holds no test that it ran none, on any machi
 The repository of wb says what its own files need to build
     [Documentation]    Ongoing: its watchbill.yml has no needs.
     [Tags]    WB-BUILD-566
-    The Needs Of This Repository Should Print For    src/view.rs    src    tests/common
-    The Needs Of This Repository Should Print For    tests/a_test_not_yet_there.rs    src    tests/common
+    The Needs Of This Repository Should Print For    src/view.rs    src    tests/common    share/watchbill
+    The Needs Of This Repository Should Print For    tests/a_test_not_yet_there.rs    src    tests/common    share/watchbill
     The Needs Of This Repository Should Print For    docs/view.md
 
 The repository of wb names every file of its build
@@ -121,12 +122,12 @@ A Plan With The Lists
     RETURN    ${plan}
 
 A Plan Of A Project That Says What Its Files Need
-    [Documentation]    A plan that changes the one test, where the coder and the fixer read all the code and the tester none of it, or as given. Its file is not accepted yet.
+    [Documentation]    A plan that changes src/brake.c and the test, where the coder and the fixer read the rest of the code and the tester none of it, or as given. Its file is not accepted yet.
     [Arguments]    @{reads}
     The Project Is Set Up
     The Project Says What Its Files Need To Build
     IF    not $reads
-        ${reads}=    Evaluate    ["coder=src/brake.c,src/pedal.c", "fixer=src/brake.c,src/pedal.c"]
+        ${reads}=    Evaluate    ["coder=src/pedal.c,src/valve.c,src/units.h", "fixer=src/pedal.c,src/valve.c,src/units.h"]
     END
     ${plan}=    A Plan With The Lists    @{reads}
     RETURN    ${plan}
@@ -134,6 +135,6 @@ A Plan Of A Project That Says What Its Files Need
 An Accepted Plan Where Nothing Checks The Lists
     The Project Is Set Up
     The Project Does Not Say What Its Files Need To Build
-    ${plan}=    A Plan With The Lists    coder=src/brake.c    fixer=src/brake.c
+    ${plan}=    A Plan With The Lists    coder=src/pedal.c    fixer=src/pedal.c
     The Plan Is Accepted    ${plan}
     RETURN    ${plan}

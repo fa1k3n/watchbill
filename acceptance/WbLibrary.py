@@ -1504,23 +1504,27 @@ class WbLibrary:
 
     # What a role that builds sees, and what is said where it cannot build (#827).
 
-    NEEDS = "case {file} in tests/*) echo src/brake.c; echo src/pedal.c; echo Makefile;; esac"
+    NEEDS = ("case {file} in tests/*) echo src/brake.c; echo src/pedal.c; echo src/valve.c; echo Makefile;; "
+             "src/brake.c) echo src/units.h;; esac")
 
     def _the_project_is_committed_with(self, lines):
-        for path, text in (("Makefile", "check: ; sh tests/test_brake.sh\n"), ("src/brake.c", "int torque;\n"),
-                           ("src/pedal.c", "int pedal;\n"), ("tests/test_brake.sh", "exit 0\n")):
+        for path, text in (("Makefile", "check: ; sh tests/test_brake.sh\n"), ("tools/flags.mk", "FLAGS = -O2\n"),
+                           ("src/brake.c", "int torque;\n"),
+                           ("src/pedal.c", "int pedal;\n"),
+                           ("src/valve.c", "int valve;\n"), ("src/units.h", "typedef int nm;\n"),
+                           ("tests/test_brake.sh", "exit 0\n")):
             os.makedirs(os.path.dirname(os.path.join(self.folder, path)), exist_ok=True)
             with open(os.path.join(self.folder, path), "w", encoding="utf-8") as file:
                 file.write(text)
             self._git("add", "--", path)
         with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), "a", encoding="utf-8") as file:
-            file.write("build_files: [Makefile]\n" + lines)
+            file.write("build_files: [Makefile, tools/flags.mk]\ntests: [tests]\n" + lines)
         self._git("add", "--", ".watchbill/watchbill.yml")
         self._git("commit", "-q", "-m", "The project, and what its build is")
 
     def the_project_says_what_its_files_need_to_build(self):
-        """A project of a Makefile, which `build_files` names, two files of code and one test, committed; `needs` says
-        that a test needs both files of code and the Makefile."""
+        """A project of a Makefile and tools/flags.mk, which `build_files` names, code and one test, committed; `needs`
+        says that the test needs src/brake.c, src/pedal.c, src/valve.c and the Makefile, and src/brake.c src/units.h."""
         self._the_project_is_committed_with(f"needs: '{self.NEEDS}'\n")
 
     def the_project_does_not_say_what_its_files_need_to_build(self):
@@ -1528,9 +1532,9 @@ class WbLibrary:
         self._the_project_is_committed_with("")
 
     def the_planner_wrote_the_file_of_the_plan_where_each_role_reads(self, plan, *reads):
-        """As `The Planner Wrote The File Of The Plan With No Questions`, with `changes` the one test, and the files that
-        each role reads given as `<role>=<path>,<path>`. A role not given reads nothing beside the test."""
-        text = self.PLANS_FILE.replace("changes: []", "changes: [tests/test_brake.sh]")
+        """As `The Planner Wrote The File Of The Plan With No Questions`, with `changes` src/brake.c and the test, and the files that
+        each role reads given as `<role>=<path>,<path>`. A role not given reads nothing beside them."""
+        text = self.PLANS_FILE.replace("changes: []", "changes: [src/brake.c, tests/test_brake.sh]")
         for one in reads:
             role, _, paths = one.partition("=")
             text = text.replace(f"  {role}: []\n", f"  {role}: [{paths.replace(',', ', ')}]\n")
@@ -1576,13 +1580,15 @@ class WbLibrary:
 
     def a_session_of_the_tester_tries_to_change_the_makefile(self, plan):
         """`wb start tester` of the plan at a terminal, in a view, with a session that prints the Makefile, then tries to
-        write it, delete it and put another in its place, and says which of these it could do. The session must have
-        run."""
+        write it, delete it and put another in its place, and to put another tools/flags.mk in place by moving the folder
+        tools away, and says which of these it could do. The session must have run."""
         self._the_session_of_the_tester_does(plan, "cat Makefile; "
                                              "(echo more >> Makefile) 2>/dev/null && echo could-write; "
                                              "rm -f Makefile 2>/dev/null && echo could-delete; "
                                              "echo other > other; mv -f other Makefile 2>/dev/null && echo could-replace; "
-                                             "rm -f other; echo the-session-ran")
+                                             "rm -f other; cat tools/flags.mk; "
+                                             "mv tools old 2>/dev/null && mkdir tools && echo other > tools/flags.mk "
+                                             "&& echo could-replace-by-the-folder; echo the-session-ran")
         self.standard_output_should_contain("the-session-ran")
 
     def a_session_of_the_tester_says_it_ran(self, plan, *commands):

@@ -15638,13 +15638,17 @@ fn test_WB_BUILD_443_an_unattended_fixer_after_a_review_with_no_must_is_refused_
     let (tip, pushed) = (plan_tip(&bench), pushed_plan_tip(&bench));
     let sandbox = pass_through(&bench);
 
-    // `tests` of watchbill.yml names no path: refused with 1 at the gate of WB-BUILD-417, and the change's comments are
-    // not read (the decision on #765).
+    // watchbill.yml has no `tests`: refused with 1 at the gate of WB-BUILD-417, in the words of WB-BUILD-508, and the
+    // change's comments are not read (the decision on #765).
     let run = bench.start_by(&sandbox, &["start", "fixer", "54", "--unattended"]);
     let err = text_of(&run.stderr);
     assert_eq!(code(&run), Some(1), "{}", err);
     assert!(err.contains("change_to_an_existing_test"), "{}", err);
-    assert!(err.contains("`tests` of watchbill.yml names no path"), "{}", err);
+    assert!(
+        err.contains("change_to_an_existing_test: watchbill.yml has no tests: wb cannot hold the fixer off the project's tests; add tests: [tests] (the folder this repository has)"),
+        "{}",
+        err
+    );
     assert!(nothing_to_fix(&err).is_empty(), "{}", err);
     assert!(!bench.any_posted() && !bench.started(), "{:?}", bench.calls());
     assert!(

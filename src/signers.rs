@@ -370,7 +370,7 @@ fn git_line(root: &str, args: &[&str]) -> Result<String, String> {
 }
 
 /// The default branch as a person writes it.
-fn short(full: &str) -> &str {
+pub(crate) fn short(full: &str) -> &str {
     full.strip_prefix("refs/heads/")
         .or_else(|| full.strip_prefix("refs/remotes/"))
         .unwrap_or(full)

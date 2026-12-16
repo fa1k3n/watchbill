@@ -196,24 +196,29 @@ pub const USAGE: &str = "usage:
             .watchbill/revision/, removing those it does not have, and its
             manifest to .watchbill/revision.sha256, set the lines watchbill:
             and revision: of watchbill.yml, and add each pattern the installed
-            wb init would write that the file lacks; no other line is changed.
-            It puts the fetch line of the plans, +refs/watchbill/plans/*, in
-            place of +refs/watchbill/*:refs/watchbill/* of 0.12.0, and says so,
+            wb init would write that the file lacks, with tests: [tests] where
+            the file has no tests and HEAD holds that folder; no other line is
+            changed. It puts the fetch line of the plans,
+            +refs/watchbill/plans/*, in place of
+            +refs/watchbill/*:refs/watchbill/* of 0.12.0, and says so,
             and says on standard error, by kind, how many files and refs of
             before are there that wb reads no more, with what to do, and
             changes none; -v (--verbose) names each with its own command, and
             says both revisions whole.
             It says each write first, then writes, runs the check of wb check
             and says the command that commits the change: it commits nothing.
+            Last, it says where no key of .watchbill/signers on the default
+            branch holds the role unattended, with how to grant it, and grants
+            nothing.
             --dry-run (-n) says the same and writes nothing. Ends with 0 when it is
             done and the check holds, or there is nothing to do; 1 when it is
             refused (a change under .watchbill/ that is not committed, an
             installed version older than the pinned one) or the check does not
             hold; 2 when it was used wrongly or the repository is not set up.
-            -q (--quiet) leaves out the lines that confirm the writes and the
-            line that says there is nothing to do, and not what it says before
-            it writes, a refusal, a difference of the check, or that nothing
-            is committed
+            -q (--quiet) leaves out the lines that confirm the writes, the
+            line that says there is nothing to do and the lines of the role
+            unattended, and not what it says before it writes, a refusal, a
+            difference of the check, or that nothing is committed
   plan      group jobs into a plan, the unit of work (docs/revision.md,
             point 15). A job is taken in only into a plan: wb plan -b <name>
             takes a text into the plan by an intake, the text given by exactly

@@ -3,9 +3,10 @@
 //!
 //! It makes `.watchbill/revision/` hold exactly the files of the installed revision and `.watchbill/revision.sha256`
 //! its manifest, sets the lines `watchbill:` and `revision:` of `watchbill.yml`, and adds each pattern the
-//! installed `wb init` would write that the file lacks. It writes over only what is the revision's own, and only
-//! where git holds all of `.watchbill/` as committed, so every byte it writes over is in `HEAD`. It says each
-//! write before it writes, runs the check of `wb check` afterwards, and commits nothing.
+//! installed `wb init` would write that the file lacks, with `tests: [tests]` where `HEAD` holds that folder. It
+//! writes over only what is the revision's own, and only where git holds all of `.watchbill/` as committed, so every
+//! byte it writes over is in `HEAD`. It says each write before it writes, runs the check of `wb check` afterwards, and
+//! commits nothing. Last, it says where no key holds the role `unattended`, and writes nothing for it.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -504,15 +505,30 @@ fn entries(document: &Document) -> &[(yamlfile::Key, Node)] {
 }
 
 /// The new text of `watchbill.yml` and what is said of each line set or added, or why the lines cannot be set.
-/// `wanted` are the two lines, `added` the patterns the file lacks, each with the value it is to read as.
+/// `wanted` are the two lines, `added` the patterns the file lacks, each with the value it is to read as, a text or a
+/// list.
 fn line_steps(
     text: &str,
     document: &Document,
     wanted: &[(&str, String)],
-    added: &[(String, String, String)],
+    added: &[(String, String, Node)],
 ) -> Result<(String, Vec<String>), String> {
     let place = format!("{}/{}", CONFIG_FOLDER, CONFIG_FILE);
-    let by_hand = |why: &str| format!("{} {}; set the lines watchbill: and revision: by hand", place, why);
+    // What a person is to do where a line cannot be written: the lines to add are named whole, and the two of the pin
+    // only where they are to be set, or where there is nothing else to name (the review of #789).
+    let set = |key: &str, value: &str| document.text(&[Part::from(key)]).ok().as_deref() == Some(value);
+    let lines_to_add: Vec<&str> = added.iter().map(|(_, line, _)| line.as_str()).collect();
+    let what = if added.is_empty() {
+        "set the lines watchbill: and revision: by hand".to_string()
+    } else if wanted.iter().all(|(key, value)| set(key, value)) {
+        format!("add {} by hand", lines_to_add.join(" and "))
+    } else {
+        format!(
+            "set the lines watchbill: and revision:, and add {}, by hand",
+            lines_to_add.join(" and ")
+        )
+    };
+    let by_hand = |why: &str| format!("{} {}; {}", place, why, what);
     if text.contains('\r') {
         return Err(by_hand(
             "has CR in it, and wb upgrade writes lines that end with LF only",
@@ -526,7 +542,7 @@ fn line_steps(
         let found = entries(document).iter().find(|(name, _)| name.text == *key);
         match found {
             Some((name, node)) => {
-                if document.text(&[Part::from(*key)]).ok().as_deref() == Some(value.as_str()) {
+                if set(key, value) {
                     continue;
                 }
                 let at = name.line - 1;
@@ -585,7 +601,9 @@ fn line_steps(
         holds &= read.text(&[Part::from(*key)]).ok().as_deref() == Some(value.as_str());
     }
     for (key, _, value) in added {
-        holds &= read.text(&[Part::from(key.as_str())]).ok().as_deref() == Some(value.as_str());
+        holds &= read
+            .node(&[Part::from(key.as_str())])
+            .is_some_and(|now| same(value, now));
     }
     if !holds {
         return Err(by_hand(
@@ -599,14 +617,14 @@ fn line_steps(
     })
 }
 
-/// The patterns the installed `wb init` would write for this repository that the file does not have: each key,
-/// its line as `wb init` writes it, and the value it reads as.
+/// The patterns the installed `wb init` would write for this repository that the file does not have, and `tests` where
+/// `HEAD` holds the folder (WB-UPGRADE-61): each key, its line as `wb init` writes it, and the value it reads as.
 fn missing_patterns(
     root: &str,
     document: &Document,
     version: &str,
     hash: &str,
-) -> Result<Vec<(String, String, String)>, String> {
+) -> Result<Vec<(String, String, Node)>, String> {
     let text_of = |key: &str| document.text(&[Part::from(key)]).unwrap_or_else(|_| NONE.to_string());
     let setup = Setup {
         project: text_of("project"),
@@ -621,11 +639,14 @@ fn missing_patterns(
     } else {
         String::new()
     };
-    let rendered = init::render_with(version, hash, &setup, &[], &[], &host);
+    let mut rendered = init::render_with(version, hash, &setup, &[], &[], &host);
+    if init::holds_tests_folder(root, "HEAD") {
+        rendered.push_str(&format!("{}\n", init::TESTS_LINE));
+    }
     let written = yamlfile::load_bytes("wb init", rendered.clone().into_bytes())
         .map_err(|why| format!("what wb init writes cannot be read: {}", why))?;
     let mut missing = Vec::new();
-    for (name, _) in entries(&written) {
+    for (name, value) in entries(&written) {
         let key = name.text.as_str();
         if SETTINGS.contains(&key) || document.has(&[Part::from(key)]) {
             continue;
@@ -635,8 +656,7 @@ fn missing_patterns(
             .find(|line| line.starts_with(&format!("{}: ", key)))
             .unwrap_or_default()
             .to_string();
-        let value = written.text(&[Part::from(key)]).map_err(|why| why.to_string())?;
-        missing.push((key.to_string(), line, value));
+        missing.push((key.to_string(), line, value.clone()));
     }
     Ok(missing)
 }
@@ -841,6 +861,36 @@ fn left_hint(count: usize, to_take: usize) -> String {
 
 fn refused(err: &mut dyn Write, why: &str) -> i32 {
     crate::refusal::limit(err, "wb upgrade", format_args!("{}. Nothing written.", why))
+}
+
+/// Says that no key of the list on the default branch holds the role `unattended`, with how to grant it (WB-UPGRADE-62):
+/// granting is a person's, so nothing is written for it. Not said where the list cannot be read, as `wb` cannot tell,
+/// nor with no default branch, as there is no list to look in. It only informs, so `-q` leaves it out. `apart` sets it
+/// apart by an empty line, after what was written.
+fn say_unattended(root: &str, apart: bool, out: &mut dyn Write) {
+    use crate::signers::{self, Keys};
+    let Some(default) = signers::default_branch(root) else {
+        return;
+    };
+    let held = match signers::load_on(root, Some(&default)) {
+        Keys::List(list) => list
+            .signers
+            .iter()
+            .any(|signer| signer.roles.iter().any(|role| role == "unattended")),
+        Keys::Missing(_) => false,
+        Keys::Fault(_) => return,
+    };
+    if !held {
+        crate::refusal::inform(
+            out,
+            format_args!(
+                "{2}the role unattended is there, and no key of {0} on {1} holds it\n  (use \"unattended\" in the roles of a key of {0} to grant it)",
+                signers::PATH,
+                crate::issue::shown(signers::short(&default)),
+                if apart { "\n" } else { "" }
+            ),
+        );
+    }
 }
 
 /// Runs `wb upgrade` in the repository at `root`, against the installed `wb`: its `version` and the revision its
@@ -1101,6 +1151,7 @@ pub fn upgrade(
                 out,
                 format_args!("wb upgrade: the repository is at the installed revision, version {}, revision {}. Nothing to do: nothing written.", version, revision),
             );
+            say_unattended(root, false, out);
             return 0;
         }
         // Only the fetch line: nothing under .watchbill/ changes, so there is no check to run again and nothing to commit.
@@ -1126,6 +1177,7 @@ pub fn upgrade(
         }
         if dry_run {
             let _ = writeln!(out, "--dry-run: Nothing written.");
+            say_unattended(root, false, out);
             return 0;
         }
         crate::interrupt::writing();
@@ -1141,6 +1193,7 @@ pub fn upgrade(
             return code;
         }
         crate::refusal::inform(out, format_args!("\nWritten."));
+        say_unattended(root, true, out);
         return 0;
     }
     match not_committed(root) {
@@ -1215,6 +1268,7 @@ pub fn upgrade(
     }
     if dry_run {
         let _ = writeln!(out, "--dry-run: Nothing written.");
+        say_unattended(root, false, out);
         return 0;
     }
 
@@ -1263,5 +1317,6 @@ pub fn upgrade(
         "  git add --all -- ':/{0}' && git commit -m 'Watchbill {1}' -- ':/{0}'",
         CONFIG_FOLDER, version
     );
+    say_unattended(root, true, out);
     checked
 }

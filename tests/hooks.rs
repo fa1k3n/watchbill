@@ -1200,3 +1200,122 @@ fn test_WB_CMD_406_a_hook_that_will_fail_is_one_line_by_default_and_names_no_doc
     assert_eq!(err.lines().filter(|line| line.contains(FAILS)).count(), 1, "{}", err);
     assert!(!err.contains("/usr/share/doc"), "{}", err);
 }
+
+// ---- WB-VIEW-428 (#666): the hooks of a runner whose first word is `env` ----
+
+impl Bench {
+    /// The runner `claude-code` with `words` before its program `claude`, in its `start`.
+    fn claude_after(&self, words: &str) {
+        let l = self.log.path.to_str().unwrap();
+        let org = ORG
+            .replace(
+                "start: ['{log}/claude'",
+                &format!("start: [{}, '{{log}}/claude'", words),
+            )
+            .replace("{log}", l);
+        assert!(org.contains(words), "{}", org);
+        fs::write(self.organisation(), org).unwrap();
+    }
+}
+
+#[test]
+fn test_WB_VIEW_428_the_hooks_of_claude_after_env_and_its_variables_are_named_and_the_session_starts() {
+    for words in ["'env', 'A=1', 'B=2'", "'/usr/bin/env', 'A=1'"] {
+        let bench = bench();
+        bench.user_settings(&settings("/nonexistent-wb-test/recorder hook", &["Stop"]));
+        bench.claude_after(words);
+
+        let run = bench.start(&["start", "coder", "99"]);
+
+        assert_eq!(code(&run), Some(0), "{}", said(&run));
+        assert!(bench.started());
+        let err = said(&run);
+        assert!(
+            err.lines()
+                .any(|line| line.contains(FAILS) && line.contains("/nonexistent-wb-test/recorder hook")),
+            "{}: {}",
+            words,
+            err
+        );
+    }
+}
+
+#[test]
+fn test_WB_VIEW_428_the_project_s_hooks_that_the_view_does_not_hold_are_said_for_claude_after_env() {
+    let bench = bench();
+    // In the working tree alone: `HEAD` does not have it (WB-VIEW-138).
+    put(
+        &bench.repo.path,
+        ".claude/settings.local.json",
+        &settings("/usr/bin/true", &["Stop"]),
+    );
+    bench.claude_after("'env', 'A=1'");
+
+    let run = bench.start(&["start", "coder", "99", "--ignore-local"]);
+
+    assert_eq!(code(&run), Some(0), "{}", said(&run));
+    assert!(bench.started());
+    let err = said(&run);
+    assert!(
+        err.lines()
+            .any(|line| line.contains(".claude/settings.local.json") && line.contains("none of its hooks runs")),
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_VIEW_428_with_unattended_the_hooks_are_those_of_the_program_of_unattended() {
+    let bench = bench();
+    bench.user_settings(&settings("/nonexistent-wb-test/recorder hook", &["Stop"]));
+    let path = &bench.repo.path;
+    git(path, &["checkout", "-q", "main"]);
+    put(
+        path,
+        ".watchbill/signers",
+        &ada_line_with(path, "accept,start,unattended"),
+    );
+    git(path, &["add", "--", ".watchbill/signers"]);
+    git(path, &["commit", "-q", "-m", "The project's keys"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(path, &["checkout", "-q", "plan-99"]);
+    git(path, &["merge", "-q", "--ff-only", "main"]);
+    // `start` runs another program: only `unattended` names `claude`. The planner is the role no gate refuses.
+    let l = bench.log.path.to_str().unwrap();
+    let org = ORG
+        .replace(
+            "    start: ['{log}/claude', '{model}', '{effort}', '{prompt}']\n",
+            "    planner:\n      up_to: public\n      model: claude-opus-5-5\n      effort: high\n    start: ['{log}/session.sh', '{prompt}']\n    unattended: ['env', 'A=1', '{log}/claude', '{prompt}']\n",
+        )
+        .replace("{log}", l);
+    assert!(org.contains("unattended:"), "{}", org);
+    fs::write(bench.organisation(), org).unwrap();
+
+    let run = bench.start(&["start", "planner", "99", "--unattended"]);
+
+    let err = said(&run);
+    assert!(bench.started(), "{}", err);
+    assert!(
+        err.lines()
+            .any(|line| line.contains(FAILS) && line.contains("/nonexistent-wb-test/recorder hook")),
+        "{}",
+        err
+    );
+}
+
+#[test]
+fn test_WB_VIEW_428_claude_after_an_option_of_env_or_another_program_has_no_hook_named() {
+    // A guard: it holds before the change too.
+    for words in ["'env', '-i'", "'env', 'A=1', '{log}/run.sh'"] {
+        let bench = bench();
+        script(&bench.at("run.sh"), "exec \"$@\"\n");
+        bench.user_settings(&settings("/nonexistent-wb-test/recorder hook", &["Stop"]));
+        bench.claude_after(&words.replace("{log}", bench.log.path.to_str().unwrap()));
+
+        let run = bench.start(&["start", "coder", "99"]);
+
+        assert_eq!(code(&run), Some(0), "{}", said(&run));
+        assert!(bench.started());
+        assert!(!said(&run).contains(FAILS), "{}: {}", words, said(&run));
+    }
+}

@@ -27,6 +27,12 @@ Plans in the flow:
   `Plans waiting for you` lists a plan whose next move is a person's: a question is open that was not asked back (#732), a session ended needing a person, an answer waits for a person (`[answers]` names `person`), or the plan is not accepted (`planned`).
   A wait from an answer that names `person` ends with the person's signed `[edit]` (`wb plan edit`) or acceptance of the plan's file (`wb accept`) after that answer, and with nothing else: no round's stamp ends it (WB-STATUS-441).
   While it holds, `wb start` of every role on the plan is refused ([Sessions](sessions.md), WB-BUILD-461).
+  It lists too a plan with a session that is done: the session runs on this machine, its role's commit is in its view, and the view has not changed for longer than five minutes, a time fixed in `wb`.
+  Its line says `done, waiting for you: exit the session to bring its work back` (#770).
+  `wb` ends no such session and sends it nothing: the person exits it.
+  Where the person speaks to the session instead, the plan is shown as running again once the view changes, not before: `wb` sees the view, and not what is said.
+  A session with no commit in its view is never done, however long it is quiet: a reviewer's, which makes none, stays as running until somebody exits it.
+  Nor is one whose view could not be read, or not all of it ([Sessions](sessions.md)).
   `Plans in the flow` lists the rest: an agent's move.
   A heading with no plan is not printed, and with no plan at all nothing is.
   The plans come by stage (`planned` first, `fixed` last, a plan with no stage before them), and by number within a stage, as the example shows; and the columns (the number, the branch, the open change) are as wide as the widest plan on either heading; a column no plan has is left out.
@@ -52,6 +58,7 @@ Plans in the flow:
   `X`, green, is the stage letter: `P` planned, `A` accepted, `T` tested, `B` built, `R` reviewed, `F` fixed, and blank for no stage.
   `Y`, red, says why a person must move: `Q` a question is open, `N` a session ended needing a person and `wb` names no round that `wb start` would start after it, `W` an answer waits for a person, `P` the plan is to be accepted, in that order where more than one holds, and `L` a plan with no plan's file that a person must look at, or whose next step is the planner; blank is an agent's move.
   #722 changes this (not built yet): `N` is a session of a role other than the planner that ended needing a person, with no question open, whether or not `wb` names a round that `wb start` would start after it; the planner's case stays `L`.
+  A plan whose session is done and waits for the person to exit it has no letter (#770).
   A plan that could not be read is `** <number>`, red, and why goes to standard error; it is not `??`, which is git's "untracked", since a plan that could not be read is not one that is not in the flow.
   `wb status -s <plan>` prints that plan's line, or nothing where it has none, as git prints nothing for a clean path; `--stage` keeps the lines of that stage word.
   **`--porcelain`** prints the same lines for a script: fixed, never coloured whatever `--color` says, with no hint.
@@ -75,6 +82,8 @@ Plans in the flow:
   - `installed_is_pinned`: whether the installed `wb` is that version and that revision;
   - `watch`: the paths whose change can change what `wb status` prints, from the root of the repository or absolute: the refs of the jobs, the plans, the notes, the branches and `origin`, the folder of the tags of `wb` (`refs/tags/watchbill`, where an acceptance and a finish are), `packed-refs` of the repository and the `HEAD` of the worktree `wb` runs in (in a linked worktree its own, the refs being shared), `watchbill.yml` and `.watchbill/plans` of the working tree (what the state of a plan is read from), and the state folder of this machine, absolute, where it is known.
     A client watches them and runs `wb status` again; it never polls.
+    One thing changes with time alone, and with none of these paths: `done` of a session in `running`, when it has been quiet for longer than five minutes (#770).
+    A client that shows it runs `wb status` again once `quiet` would pass 300 seconds.
   Then one line to each plan, `"kind":"plan"`, in the order of the long form: the plans that wait for you, then those in the flow, then those done (only with `<plan>`); then the plans that could not be read; then the refs that are not read.
   Each field is always there:
   - `number`: the plan's name, a string; `branch`: its branch, or null;
@@ -101,7 +110,7 @@ Plans in the flow:
   - `unpushed`: how many commits are not pushed;
   - `jobs`: each job of the plan in the order of its intakes on the plan's first-parent line (#521), `{"name","hash"}`: `name` is always null, as a job has no name since #655 (the field stays, and the format stays 1, the owner on 2026-12-06), and `hash` its whole hash; empty for a plan with no jobs (a plan of the tracker) and for one not read;
   - `rounds`: each round that counts, oldest first, `{"role","round","model","ran","time","end","started"}`: `model` and `time` as its stamp holds them, `ran` in seconds from the lines of its start on this machine, each null where not known; `end` is `"completed"`, `"failed"`, `"cancelled"`, `"interrupted"` or `"brought"` (#751, a value added in format 1) from its signed end, and `"unknown"` where it has none; `started` is `"unattended"` where its stamp has `started: unattended` and `"person"` otherwise, a stamp with no such line among them (#650, a field added to format 1);
-  - `running`: each session that runs, `{"role","round","runner","since","quiet"}`: `since` in seconds since 1970 so that a client draws its progress on its own clock, `quiet` in seconds or null where it cannot be read, and `runner` null, since no start records it yet; null itself, and so is `kept`, where no state folder is known (no absolute `XDG_STATE_HOME` or `HOME`), which is not the same as none;
+  - `running`: each session that runs, `{"role","round","runner","since","quiet","done"}`: `since` in seconds since 1970 so that a client draws its progress on its own clock, `quiet` in seconds or null where it cannot be read, `runner` null, since no start records it yet, and `done` `true` where the session is done and the plan is listed as waiting for the person to exit it, else `false`, as for a plan that is merged (#770, a field added to format 1); `move` stays `agent` and `person_move` null while it is done, as while it runs; null itself, and so is `kept`, where no state folder is known (no absolute `XDG_STATE_HOME` or `HOME`), which is not the same as none;
   - `kept`: each view kept with work not taken back, `{"role","round","view","uncommitted","commits","unread"}`: the folder as it is, the paths left uncommitted as they are, each commit as `{"commit"}` alone (its short name; `git log` or `wb status <plan>` gives the subject), and why it could not be read, or null;
   - `not_read`: null, or why the plan could not be read; then `stage` is null, `move` is `person`, `person_move` is `look` and `waits_for` is `{"role":"person","reason":"look","name":null}`.
   A ref under `refs/watchbill/` that is not read (a job of `wb add` before #655 under `refs/watchbill/jobs/`, an old ref of 0.12.0, a ref of a plan that is not as `wb` writes it) is a line `"kind":"ref"`: `ref`, its whole refname as git lists it, as it is, and `not_read`, why.

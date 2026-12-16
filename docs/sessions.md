@@ -378,9 +378,14 @@ There is no other command and no daemon.
 - **Past `max_minutes`:** `wb` says the limit (`limit:`) and ends the session as a termination of `wb` does (#221): the termination is sent on to it, and after 10 seconds it and bubblewrap are killed.
   Its commits are taken back, `outcome` says `limit: max_minutes`, nothing is pushed or posted as after a session that ended well, and `wb` ends with 1.
 - **`wb status <plan>`** shows a session that runs, its `wb` alive: `running: coder round 2, 7h12m, quiet 6h50m`, how long since `since:` of its `outcome`, and how long since its view last changed.
-  That is read from the newer of the time of the commit its `HEAD` names, where it is not the commit the view was made with, and the newest time of the entries under the paths of its `view`, by their metadata alone: no file of the view is opened, no link is followed in any part of a path, at most 20000 entries are read, within 5 seconds, each git run on the view within 3 seconds, as a kept view is read; `quiet not read` where it could not be, or where a time is after now.
+  That is read from the newer of the time of the commit its `HEAD` names, where it is not the commit the view was made with, and the newest time of the entries under the paths of its `view`, by their metadata alone. Where the view is of the whole tree, and the start so left no `view` (the planner's, and that of a role with no plan's file), it is every entry of the view but its `.git` (#770). No file of the view is opened, no link is followed in any part of a path, at most 20000 entries are read, within 5 seconds, each git run on the view within 3 seconds, as a kept view is read; `quiet not read` where it could not be, where a view of the whole tree has more entries than that, or where a time is after now.
+  The views of all the sessions that run are given 5 seconds together in one run of `wb status`: past them no further one is read, and its session is `quiet not read` (#770).
   A time is `12m` under an hour, else `7h05m`.
   A session whose `outcome` has no `since:` is shown as `running: coder round 2`.
+- **A session that is done** still runs: nothing but the person ends it, and its work comes back when they exit it.
+  Where its role's commit is in its view and it has been quiet for longer than five minutes, `wb status` lists its plan under `Plans waiting for you`, with `done, waiting for you: exit the session to bring its work back` ([Following the work](status.md), #770).
+  Once its view changes again, the plan is shown as running.
+  Where not every entry of its view could be read, it is not said to be done: one that was not read may have changed.
 - **A session started by hand** has no `wb` waiting for it: nothing ends it, and `wb status` shows only what its lines say.
 - **The tests** set the length of a minute by `WB_TEST_MINUTE` and the grace by `WB_TEST_GRACE`, in seconds; only a build with debug assertions reads them, which the RPM's build does not.
 
@@ -531,11 +536,14 @@ classed: [src/brake, firmware/safety.c]
 **Claude Code**, a hosted model:
 
 ```yaml
-    start: [claude, --model, '{model}', --effort, '{effort}', '{prompt}']
+    start: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 `claude` with a prompt as its last word starts an interactive session with the prompt as the first message.
 `--model` and `--effort` set what the stamp says.
+`env` sets two variables before it: in a view the install of Claude Code is read-only and only `reach` is reached, so its updater and its telemetry only fail, and the variables turn those two off.
+Other connections may still be refused and named at the end of the session, such as those to `mcp-proxy.anthropic.com`.
+`wb` reads past `env` and its `NAME=value` words to the program, `claude` ([Confidentiality](plans.md#confidentiality)).
 For a start with no person present (`--unattended`), the runner adds `unattended`, in which `-p` runs the prompt to its end.
 With no person present, the runner's own prompts would refuse every tool.
 So `--permission-mode bypassPermissions` turns them off.
@@ -543,7 +551,7 @@ The fence is `wb`'s view: bubblewrap, the files the role reads, and the reach of
 The attended `start` keeps the runner's prompts:
 
 ```yaml
-    unattended: [claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
+    unattended: [env, DISABLE_AUTOUPDATER=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, claude, -p, --permission-mode, bypassPermissions, --model, '{model}', --effort, '{effort}', '{prompt}']
 ```
 
 **goose with a model of Ollama**, on the machine.

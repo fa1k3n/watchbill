@@ -295,6 +295,7 @@ One line to a check: `ok`, `warning` or `fault`, the check's name, and what hold
 - **tools**: the program of each command of each pattern of `watchbill.yml` is on `PATH` (the first word of each command of a pipeline, outside quotes; a word that holds a variable or a substitution is passed over), one line each, naming the patterns that call it.
 - **organisation**: the organisation's file is there and reads.
   **default runner**: it names one (none is a warning, as `--runner` may name it), and the program of its `start` is on `PATH` and in what the sandbox holds.
+  Here and in the checks below, the program is read past `env` and its `NAME=value` words ([Confidentiality](plans.md#confidentiality)).
 - **binds**: each bind of the default runner is there, and none holds or lies in a login of the code host, as `wb start` refuses.
 - **hooks**: each hook of the runner's settings whose program the sandbox does not hold, as `wb start` says it (#160), with the checkout standing for the view.
 - **needs**: the pattern `needs` of `watchbill.yml`, run once, for `watchbill.yml` itself.

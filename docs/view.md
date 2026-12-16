@@ -341,7 +341,7 @@ It finds only what the sandbox holds: the system's folders, the view, and the ru
 - **A bind for a hook is a bind of the runner**, and passes every check a bind passes: not in or over the checkout, the folder of the organisation's file or the state folder, and no login of the code host (#151).
 - **A hook does not reach out over the network** to a service on the machine: an open port would be a way out of the sandbox for the session.
 
-Before a session in a view starts on a runner whose program is `claude`, `wb start <role>` reads Claude Code's settings: the person's `~/.claude/settings.json`, and the project's `.claude/settings.json` and `.claude/settings.local.json` as `HEAD` has them.
+Before a session in a view starts on a runner whose program is `claude`, read past `env` and its `NAME=value` words ([Confidentiality](plans.md#confidentiality)), `wb start <role>` reads Claude Code's settings: the person's `~/.claude/settings.json`, and the project's `.claude/settings.json` and `.claude/settings.local.json` as `HEAD` has them.
 Each is read only as a plain file of 1 MiB or less, by the one loader of `wb`: the file itself is never read through a link, and `~/.claude` must be a plain folder too (one that is a link is named, and not followed).
 A file of `HEAD` is read as a plain blob of 1 MiB or less; the working tree is never read.
 After the stamp is posted, and before it says that the session starts, it says on standard error, with or without `-v`, for each hook command whose program the sandbox does not hold, the file, the events, the command and why:

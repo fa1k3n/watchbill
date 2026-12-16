@@ -2154,3 +2154,374 @@ fn test_WB_BUILD_450_the_default_runner_s_unattended_with_another_program_is_loo
         line
     );
 }
+
+// ---- WB-CONF-309 (#666): the program of a runner whose first word is `env` ----
+
+impl Bench {
+    /// The default runner with `start` and `unattended` as given, each word as written.
+    fn starts(&self, start: &[&str], unattended: &[&str]) {
+        let list = |words: &[&str]| {
+            let each: Vec<String> = words.iter().map(|word| format!("'{}'", word)).collect();
+            format!("[{}]", each.join(", "))
+        };
+        let org: String = read(&self.organisation())
+            .lines()
+            .map(|line| match line.split_once(": [") {
+                Some(("    start", _)) => format!("    start: {}\n", list(start)),
+                Some(("    unattended", _)) => format!("    unattended: {}\n", list(unattended)),
+                _ => format!("{}\n", line),
+            })
+            .collect();
+        assert!(org.contains(&list(start)) && org.contains(&list(unattended)), "{}", org);
+        fs::write(self.organisation(), org).unwrap();
+    }
+
+    /// A stand-in program `name` on `PATH`, in the folder that the runner binds.
+    fn on_path(&self, name: &str) {
+        script(&self.tools.path.join(name), "exit 0\n");
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_claude_after_env_and_its_variables_with_no_login_host_in_reach_is_a_warning() {
+    for env in ["env", "/usr/bin/env"] {
+        let bench = bench();
+        bench.on_path("claude");
+        bench.reach("[api.anthropic.com:443]");
+        let words = [env, "A=1", "B=2", "claude", "{model}", "{prompt}"];
+        bench.starts(&words, &words);
+
+        for run in [bench.doctor(), bench.doctor_plain()] {
+            all_hold(&run);
+            let found = login_warnings(&run);
+            assert_eq!(found.len(), 1, "{}: {}", env, text(&run.stdout));
+            assert!(found[0].contains("stand-in"), "{}", found[0]);
+        }
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_no_login_warning_where_reach_holds_the_host_or_the_program_after_env_is_another() {
+    let bench = bench();
+    bench.on_path("claude");
+    bench.reach("[api.anthropic.com:443, platform.claude.com:443]");
+    let words = ["env", "A=1", "claude", "{prompt}"];
+    bench.starts(&words, &words);
+    let run = bench.doctor();
+    all_hold(&run);
+    assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+
+    // `claude` is here a word given to the program, and not the program.
+    let bench = self::bench();
+    bench.on_path("claude");
+    bench.reach("[api.anthropic.com:443]");
+    let words = ["env", "A=1", "session", "claude", "{prompt}"];
+    bench.starts(&words, &words);
+    let run = bench.doctor();
+    all_hold(&run);
+    assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_CONF_309_the_default_runner_s_program_after_env_is_named_and_looked_for_on_path() {
+    for env in ["env", "/usr/bin/env"] {
+        let bench = bench();
+        let words = [env, "A=1", "B=2", "session", "{prompt}"];
+        bench.starts(&words, &words);
+        let session = bench.tools.path.join("session");
+
+        let run = bench.doctor();
+        all_hold(&run);
+        let line = line_of(&run, "default runner");
+        assert!(
+            line.starts_with("ok: ") && line.contains("starts session ") && line.contains(session.to_str().unwrap()),
+            "{}: {}",
+            env,
+            line
+        );
+
+        fs::remove_file(&session).unwrap();
+        let run = bench.doctor();
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+        let line = line_of(&run, "default runner");
+        assert!(
+            line.starts_with("fault: ") && line.contains("program session ") && line.contains("PATH"),
+            "{}: {}",
+            env,
+            line
+        );
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_the_default_runner_s_program_after_env_named_by_its_path_is_there_and_in_the_sandbox() {
+    let bench = bench();
+    let tools = bench.tools.path.to_str().unwrap().to_string();
+    let outside = folder_named("outside");
+    script(&outside.path.join("session"), "exit 0\n");
+    let look = |program: &str| {
+        let words = ["env", "A=1", program, "{prompt}"];
+        bench.starts(&words, &words);
+        let run = bench.doctor();
+        (code(&run), line_of(&run, "default runner"))
+    };
+
+    let held = format!("{}/session", tools);
+    let (status, line) = look(&held);
+    assert_eq!(status, Some(0), "{}", line);
+    assert!(line.starts_with("ok: ") && line.contains(&held), "{}", line);
+
+    let gone = format!("{}/gone", tools);
+    let (status, line) = look(&gone);
+    assert_eq!(status, Some(1), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains(&gone) && line.contains("is not there"),
+        "{}",
+        line
+    );
+
+    let free = format!("{}/session", outside.path.display());
+    let (status, line) = look(&free);
+    assert_eq!(status, Some(1), "{}", line);
+    assert!(
+        line.starts_with("fault: ") && line.contains(&free) && line.contains("outside what the sandbox holds"),
+        "{}",
+        line
+    );
+}
+
+#[test]
+fn test_WB_CONF_309_the_hooks_of_claude_after_env_are_looked_at() {
+    for env in ["env", "/usr/bin/env"] {
+        let bench = bench();
+        with_hook(&bench, "/nonexistent-wb-test/recorder hook");
+        let words = [env, "A=1", "claude", "{prompt}"];
+        bench.starts(&words, &words);
+
+        let run = bench.doctor();
+
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+        let lines = lines_of(&run, "hooks");
+        assert!(
+            lines.iter().any(|line| line.starts_with("fault: ")
+                && line.contains("/nonexistent-wb-test/recorder hook")
+                && line.contains("will fail in the view")),
+            "{}: {}",
+            env,
+            text(&run.stdout)
+        );
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_unattended_with_the_program_of_start_after_env_is_not_another_program() {
+    let with = ["env", "A=1", "session", "{prompt}"];
+    let with_others = ["env", "B=2", "C=3", "session", "-p", "{prompt}"];
+    let without = ["session", "{prompt}"];
+    for (start, unattended) in [(&with[..], &with_others[..]), (&without, &with), (&with, &without)] {
+        let bench = bench();
+        bench.starts(start, unattended);
+        // On no folder of PATH: the line of `start` is the fault, and that of `unattended`, the same program, is not
+        // looked at again (WB-BUILD-450).
+        fs::remove_file(bench.tools.path.join("session")).unwrap();
+
+        let run = bench.doctor();
+
+        let line = line_of(&run, "unattended");
+        assert!(
+            line.starts_with("ok: ") && line.contains("with session"),
+            "{:?} {:?}: {}",
+            start,
+            unattended,
+            line
+        );
+        assert_eq!(status_of(&line_of(&run, "default runner")), "fault");
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_unattended_with_another_program_after_env_is_looked_at_as_that_program() {
+    for start in [&["session", "{prompt}"][..], &["env", "X=1", "session", "{prompt}"]] {
+        let bench = bench();
+        bench.starts(start, &["env", "X=1", "batch", "{prompt}"]);
+
+        let run = bench.doctor();
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+        let line = line_of(&run, "unattended");
+        assert!(
+            line.starts_with("fault: ") && line.contains("program batch ") && line.contains("PATH"),
+            "{:?}: {}",
+            start,
+            line
+        );
+        assert_eq!(status_of(&line_of(&run, "default runner")), "ok");
+
+        bench.on_path("batch");
+        let run = bench.doctor();
+        all_hold(&run);
+        let line = line_of(&run, "unattended");
+        assert!(line.starts_with("ok: ") && line.contains("with batch"), "{}", line);
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_an_option_of_env_is_not_read_past_and_is_taken_as_the_program() {
+    let bench = bench();
+    with_hook(&bench, "/nonexistent-wb-test/recorder hook");
+    bench.reach("[api.anthropic.com:443]");
+    let words = ["env", "-i", "claude", "{prompt}"];
+    bench.starts(&words, &words);
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let line = line_of(&run, "default runner");
+    assert!(
+        line.starts_with("fault: ") && line.contains("program -i ") && !line.contains("claude"),
+        "{}",
+        line
+    );
+    assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+    assert_eq!(status_of(&line_of(&run, "hooks")), "ok");
+}
+
+#[test]
+fn test_WB_CONF_309_env_with_nothing_but_variables_after_it_is_the_program_itself() {
+    // A guard: it holds before the change too.
+    let bench = bench();
+    bench.on_path("env");
+    bench.starts(&["env", "A=1", "B=2"], &["env", "A=1", "B=2"]);
+
+    let run = bench.doctor();
+
+    all_hold(&run);
+    let line = line_of(&run, "default runner");
+    assert!(line.starts_with("ok: ") && line.contains("starts env "), "{}", line);
+    let line = line_of(&run, "unattended");
+    assert!(line.starts_with("ok: ") && line.contains("with env"), "{}", line);
+}
+
+#[test]
+fn test_WB_CONF_309_a_first_word_that_is_not_env_is_the_program_whatever_follows_it() {
+    // A guard: it holds before the change too. `A=1` is no `env`, and `myenv` only ends as `env` does.
+    for program in ["A=1", "myenv"] {
+        let bench = bench();
+        with_hook(&bench, "/nonexistent-wb-test/recorder hook");
+        bench.on_path(program);
+        bench.reach("[api.anthropic.com:443]");
+        let words = [program, "B=2", "claude", "{prompt}"];
+        bench.starts(&words, &words);
+
+        let run = bench.doctor();
+
+        all_hold(&run);
+        let line = line_of(&run, "default runner");
+        assert!(
+            line.starts_with("ok: ") && line.contains(&format!("starts {} ", program)),
+            "{}",
+            line
+        );
+        assert!(login_warnings(&run).is_empty(), "{}", text(&run.stdout));
+        assert_eq!(status_of(&line_of(&run, "hooks")), "ok");
+    }
+}
+
+#[test]
+fn test_WB_CONF_309_env_named_by_a_path_that_is_not_there_is_a_fault_besides_the_program_after_it() {
+    let bench = bench();
+    let gone = format!("{}/env", bench.tools.path.display());
+    let words = [gone.as_str(), "A=1", "session", "{prompt}"];
+    bench.starts(&words, &words);
+
+    for run in [bench.doctor(), bench.doctor_plain()] {
+        assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+        let lines = lines_of(&run, "default runner");
+        assert_eq!(lines.len(), 1, "{:?}", lines);
+        assert!(
+            lines[0].starts_with("fault: ") && lines[0].contains(&gone) && lines[0].contains("is not there"),
+            "{:?}",
+            lines
+        );
+        // The same `env` in `unattended` is not said again.
+        assert_eq!(text(&run.stdout).matches(&gone).count(), 1, "{}", text(&run.stdout));
+    }
+
+    // Both are wrong: each is said.
+    fs::remove_file(bench.tools.path.join("session")).unwrap();
+    let lines = lines_of(&bench.doctor(), "default runner");
+    assert_eq!(lines.len(), 2, "{:?}", lines);
+    assert!(lines.iter().all(|line| line.starts_with("fault: ")), "{:?}", lines);
+    assert!(
+        lines[0].contains(&gone) && lines[1].contains("program session "),
+        "{:?}",
+        lines
+    );
+
+    // With nothing but variables after it `env` is the program, and is said once.
+    bench.starts(&[&gone, "A=1"], &[&gone, "A=1"]);
+    let run = bench.doctor();
+    assert_eq!(text(&run.stdout).matches(&gone).count(), 2, "{}", text(&run.stdout));
+    assert_eq!(lines_of(&run, "default runner").len(), 1, "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_CONF_309_env_named_by_a_path_outside_what_the_sandbox_holds_is_a_fault() {
+    let bench = bench();
+    let outside = folder_named("outside");
+    script(&outside.path.join("env"), "exec /usr/bin/env \"$@\"\n");
+    let env = format!("{}/env", outside.path.display());
+    let words = [env.as_str(), "A=1", "session", "{prompt}"];
+    bench.starts(&words, &words);
+
+    let run = bench.doctor();
+
+    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    let lines = lines_of(&run, "default runner");
+    assert_eq!(lines.len(), 1, "{:?}", lines);
+    assert!(
+        lines[0].starts_with("fault: ")
+            && lines[0].contains(&env)
+            && lines[0].contains("outside what the sandbox holds"),
+        "{:?}",
+        lines
+    );
+}
+
+#[test]
+fn test_WB_CONF_309_env_of_unattended_named_by_a_path_is_looked_at_where_the_program_is_that_of_start() {
+    let bench = bench();
+    let outside = folder_named("outside");
+    script(&outside.path.join("env"), "exec /usr/bin/env \"$@\"\n");
+    let gone = format!("{}/env", bench.tools.path.display());
+    let free = format!("{}/env", outside.path.display());
+    for (env, why) in [(&gone, "is not there"), (&free, "outside what the sandbox holds")] {
+        for start in [
+            &["session", "{prompt}"][..],
+            &["/usr/bin/env", "A=1", "session", "{prompt}"],
+        ] {
+            bench.starts(start, &[env, "A=1", "session", "{prompt}"]);
+
+            let run = bench.doctor();
+
+            assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+            let line = line_of(&run, "unattended");
+            assert!(
+                line.starts_with("fault: ") && line.contains(env.as_str()) && line.contains(why),
+                "{:?}: {}",
+                start,
+                line
+            );
+            assert_eq!(status_of(&line_of(&run, "default runner")), "ok");
+        }
+    }
+
+    // An `env` that is there and that the sandbox holds passes.
+    bench.starts(
+        &["session", "{prompt}"],
+        &["/usr/bin/env", "A=1", "session", "{prompt}"],
+    );
+    let run = bench.doctor();
+    all_hold(&run);
+    let line = line_of(&run, "unattended");
+    assert!(line.starts_with("ok: ") && line.contains("with session"), "{}", line);
+}

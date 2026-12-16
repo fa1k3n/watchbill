@@ -4119,6 +4119,41 @@ fn test_WB_STATUS_205_a_plan_whose_rounds_ended_in_each_of_the_five_ways_is_the_
     golden_status(&folder, "session_ends", &[]);
 }
 
+/// A plan that is done, whose one round, the coder's, was cut off and its work brought in by a take-back (#751).
+fn done_after_brought(folder: &Path) {
+    rounds_ended(folder, "9", "coder", &[Some("brought")]);
+    branch(folder, "9", true);
+    commit_on(folder, "plan-9-work", "work.txt");
+    git(folder, &["merge", "-q", "--no-edit", "plan-9-work"]);
+}
+
+#[test]
+fn test_WB_STATUS_443_a_round_whose_work_was_brought_in_says_brought_in_format_1() {
+    let folder = set_up();
+    open(&folder.path, &["3"]);
+    rounds_ended(&folder.path, "3", "tester", &[Some("interrupted"), Some("brought")]);
+    branch(&folder.path, "3", true);
+    let (out, _, _) = json_of(&folder.path, None, &[]);
+    let lines = json::lines(&out);
+    let line = plan_line(&lines, "3");
+    assert_eq!(line.at("format").as_u64(), Some(1), "{}", out);
+    let ends: Vec<Option<&str>> = line
+        .at("rounds")
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|round| round.get("end").and_then(Json::as_str))
+        .collect();
+    assert_eq!(ends, [Some("interrupted"), Some("brought")], "{}", out);
+}
+
+#[test]
+fn test_WB_STATUS_443_a_plan_with_a_round_brought_in_is_the_file_brought() {
+    let folder = set_up_on_main();
+    done_after_brought(&folder.path);
+    golden_status_of(&folder, "9", "brought");
+}
+
 // ---- #531: the example files of a plan that is done, and of an open plan with no next role ----
 //
 // WB-STATUS-151: the file `done.json`. WB-STATUS-152: the file `no_next_role.json`. Neither line is in the list: a plan
@@ -6521,6 +6556,10 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
             git(&path, &["merge", "-q", "--no-edit", "plan-9-work"]);
             (vec!["9"], vec!["9"])
         }
+        "brought" => {
+            done_after_brought(&path);
+            (vec!["9"], vec!["9"])
+        }
         "no_next_role" => {
             open(&path, &["10"]);
             comments(&path, "10", &[]);
@@ -6570,7 +6609,8 @@ q2: Which unit?
 ";
 
 /// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
-const GOLDEN_PLANS: [&str; 17] = [
+const GOLDEN_PLANS: [&str; 18] = [
+    "brought",
     "answer_amended",
     "named",
     "named_by_its_job",

@@ -785,7 +785,7 @@ pub struct FixHeld {
 /// said as a limit; and whether the questions commit is left for the person to push by hand (#415).
 pub fn post_written(ended: &Ended, written: Written, err: &mut dyn Write) -> Posted {
     let mut code = 0;
-    let mut by_hand = false;
+    let mut by_hand = None;
     let mut limit = |err: &mut dyn Write, why: String| {
         code = crate::refusal::limit(err, ended.name, &why);
     };
@@ -897,7 +897,7 @@ pub struct Posted {
     pub code: i32,
     /// Whether the questions commit is left for the person to push by hand: then nothing goes on the plan's ref after it,
     /// the end neither, so that the push stays a fast-forward (#415).
-    pub by_hand: bool,
+    pub by_hand: Option<String>,
 }
 
 /// Whether `text` says there is nothing for a person: `none` in any case, trimmed of white space, backticks and a final

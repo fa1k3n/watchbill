@@ -140,23 +140,32 @@ fn held_folder(state: &Path, folder: &str) -> Option<PathBuf> {
 
 fn place_of(state: &Path, text: &str) -> Option<Place> {
     let folder = held_folder(state, value(text, "folder")?)?;
-    let (base, head, branch, issue) = (
+    Some(Place {
+        view: View {
+            folder,
+            ..named_view(text)?
+        },
+        issue: value(text, "issue")?.to_string(),
+    })
+}
+
+/// The view as the lines of a start name it, whether its folder is still there or not: only its commits and its branch
+/// are checked.
+fn named_view(text: &str) -> Option<View> {
+    let (folder, base, head, branch) = (
+        value(text, "folder")?,
         value(text, "base")?,
         value(text, "head")?,
         value(text, "branch")?,
-        value(text, "issue")?,
     );
     if !view::is_object(base) || !view::is_object(head) || !branch.starts_with("refs/heads/") {
         return None;
     }
-    Some(Place {
-        view: View {
-            folder,
-            base: base.to_string(),
-            head: head.to_string(),
-            branch: branch.to_string(),
-        },
-        issue: issue.to_string(),
+    Some(View {
+        folder: PathBuf::from(folder),
+        base: base.to_string(),
+        head: head.to_string(),
+        branch: branch.to_string(),
     })
 }
 
@@ -920,7 +929,7 @@ pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<Held> {
     let round = open.round.to_string();
     let plan = issue::shown(issue);
     let role = issue::shown(&open.role);
-    // The session of the stamp is the start whose `stamp` holds its text, as `cut_off_start` finds it: a session of
+    // The session of the stamp is the start whose `stamp` holds its text, as `stopped` finds it: a session of
     // another stamp with the same role and round, from another clone or repository, is not it (the review of #752).
     let runs = state.and_then(|state| {
         sessions(state, Some(issue)).into_iter().find(|session| {
@@ -951,17 +960,116 @@ pub fn held(root: &str, state: Option<&Path>, issue: &str) -> Option<Held> {
     })
 }
 
-/// The start on this machine of the stamp `message` of `issue` that was cut off (#718): its `stamp` holds the stamp's
-/// text, its `outcome` still says `running` and its `wb` is gone. Gives the folder of its lines and its view, where the
-/// view is still there.
-pub fn cut_off_start(state: &Path, issue: &str, message: &str) -> Option<(PathBuf, Option<View>)> {
-    sessions(state, Some(issue))
-        .into_iter()
-        .find(|session| {
-            small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == message.trim_end())
-        })
-        .filter(|session| session.cut_off())
-        .map(|session| (session.folder, session.place.map(|place| place.view)))
+/// The start on this machine of a stamp, whose session no longer runs (#718, #751).
+pub struct Stopped {
+    /// The folder of its lines.
+    pub folder: PathBuf,
+    /// The view, as its lines name it, where they do.
+    pub view: Option<View>,
+    /// Whether the view is still there.
+    pub there: bool,
+    /// Whether the session was cut off: its `outcome` still says `running`, and its `wb` is gone.
+    pub cut_off: bool,
+}
+
+/// The start on this machine of the stamp `message` of `issue`, its `stamp` holding the stamp's text, where its session
+/// no longer runs: it was cut off, or its `outcome` says how it went. None where it runs, or where that is not known.
+pub fn stopped(state: &Path, issue: &str, message: &str) -> Option<Stopped> {
+    let session = sessions(state, Some(issue)).into_iter().find(|session| {
+        small(&session.folder.join("stamp")).is_some_and(|stamp| stamp.trim_end() == message.trim_end())
+    })?;
+    let cut_off = match session.running() {
+        Some(true) => return None,
+        Some(false) => true,
+        None => {
+            small(&session.folder.join("outcome"))?;
+            false
+        }
+    };
+    Some(Stopped {
+        there: session.place.is_some(),
+        view: small(&session.folder.join("folder")).and_then(|text| named_view(&text)),
+        cut_off,
+        folder: session.folder,
+    })
+}
+
+/// The last stamp of `issue` with no end that counts, where `session` is the folder of its start on this machine and its
+/// session no longer runs: the round that a take-back of the view of `session` ends (#751). None for the view of another
+/// stamp, of a round that has its end, or of a session that runs.
+pub fn unended(root: &str, state: &Path, issue: &str, session: &Path) -> Option<(Open, Stopped)> {
+    let open = open_stamp(root, issue)?;
+    let start = stopped(state, issue, &open.message).filter(|start| start.folder == session)?;
+    Some((open, start))
+}
+
+/// The work of a round that take-backs brought into the plan (#751).
+#[derive(Default)]
+pub struct Brought {
+    /// The commits on the branch, oldest first; none for the planner, whose file goes on the plan's ref.
+    pub commits: Vec<String>,
+    /// Whether `commits` may not be all the work of the round: the branch no longer holds a commit that was taken back,
+    /// or the lines of a take-back were not written.
+    pub lost: bool,
+}
+
+impl Stopped {
+    /// The commits that the lines `taken:` of its `back` name, oldest first, each once: two take-backs at once may both
+    /// have written it.
+    pub fn taken(&self) -> Vec<String> {
+        let mut commits: Vec<String> = Vec::new();
+        for line in small(&self.folder.join("back")).unwrap_or_default().lines() {
+            let commit = line.strip_prefix("taken: ").and_then(|rest| rest.split(' ').next());
+            if let Some(commit) = commit.filter(|commit| view::is_object(commit)) {
+                if !commits.iter().any(|named| named == commit) {
+                    commits.push(commit.to_string());
+                }
+            }
+        }
+        commits
+    }
+
+    /// The work of the round that its lines say is in the plan already (#751), or none: the commits of `taken` that its
+    /// branch still holds, or the planner's file on the plan's ref, the line `file: taken`, which names no commit. Of
+    /// a session that ended by itself, only where a take-back after it brought something: what its own end brought is not
+    /// a take-back's, and its end says another word (WB-BUILD-218).
+    /// The error says why it cannot be told: the branch is not in this repository, as after a merge that deleted it.
+    pub fn brought(&self, root: &str) -> Result<Option<Brought>, String> {
+        let back = small(&self.folder.join("back")).unwrap_or_default();
+        let came = |line: &str| line.starts_with("taken: ") || line == "file: taken";
+        let by_take_back = back.lines().skip_while(|line| *line != "take-back").any(came);
+        if !by_take_back && !(self.cut_off && back.lines().any(came)) {
+            return Ok(None);
+        }
+        let taken = self.taken();
+        let git = |args: &[&str]| crate::signers::git(root, args, None).is_ok();
+        if let (Some(view), false) = (&self.view, taken.is_empty()) {
+            if !git(&["rev-parse", "--verify", "-q", &view.branch]) {
+                return Err(format!(
+                    "the branch {} is not in this repository, so whether it holds what the lines of the start name as taken back is not known",
+                    view.branch_name()
+                ));
+            }
+        }
+        let (commits, lost): (Vec<String>, Vec<String>) = taken.into_iter().partition(|commit| {
+            self.view
+                .as_ref()
+                .is_some_and(|view| git(&["merge-base", "--is-ancestor", commit, &view.branch]))
+        });
+        let any = !commits.is_empty() || back.lines().any(|line| line == "file: taken");
+        Ok(any.then_some(Brought {
+            commits,
+            lost: !lost.is_empty(),
+        }))
+    }
+}
+
+/// The command that pushes the questions commit of the start `session` by hand, where it was left so and that push is
+/// still a fast-forward (#751): an end written on the plan's ref of `issue` before it would refuse it.
+pub fn questions_by_hand(root: &str, issue: &str, session: &Path) -> Option<String> {
+    let text = small(&session.join(crate::sessions::QUESTIONS_BY_HAND))?;
+    let commit = text.lines().next().filter(|commit| view::is_object(commit))?;
+    crate::stamps::push_by_hand(root, issue, commit)
 }
 
 /// A session of an issue that runs, with its `wb` alive (#267).
@@ -1230,9 +1338,16 @@ pub fn run(
                 let say = if dry { "Would bring in" } else { "Bringing in" };
                 said(out, &format!("{} {}: {}", say, folder, entry.left()));
                 if dry {
+                    if let Some(open) = would_end(root, state, entry) {
+                        let role = issue::shown(&open.role);
+                        said(
+                            out,
+                            &format!("Would write the end of {} round {}: brought", role, open.round),
+                        );
+                    }
                     continue;
                 }
-                if bring_in(name, root, entry, out, err) != 0 {
+                if bring_in(name, root, state, entry, out, err) != 0 {
                     // not a refusal: what kept the view from being brought in is said by `bring_in` as a limit.
                     code = 1;
                 }
@@ -1264,6 +1379,15 @@ pub fn run(
         }
     }
     code
+}
+
+/// The round whose end the bring-in of `entry` would write (WB-BUILD-466), or none. As the rest of a dry run, it does not
+/// run the checks of the commits.
+fn would_end(root: &str, state: &Path, entry: &Entry) -> Option<Open> {
+    if !crate::prompt::is_plain_name(&entry.plan) || questions_by_hand(root, &entry.plan, &entry.session).is_some() {
+        return None;
+    }
+    unended(root, state, &entry.plan, &entry.session).map(|(open, _)| open)
 }
 
 /// A line said before what it says is done: on standard output, at once.
@@ -1328,9 +1452,10 @@ fn remove_named(
 /// bring-in), then what the end of a session says (`push::after`): the command that pushes the branch and, after the
 /// coder, the command that opens the change as a draft, and the description its start kept. `wb` runs neither. The view
 /// goes where all of it came back, as after a session, and is kept where anything is left. After the take-back,
-/// `Brought in <k> commits from <folder> onto <branch>` on standard output. The status: 0 where all came back, else 1,
-/// each thing said as a limit.
-fn bring_in(name: &str, root: &str, entry: &Entry, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// `Brought in <k> commits from <folder> onto <branch>` on standard output. Last, where the round of the view has no end,
+/// its end `brought` is written in the same act (`end_after`, WB-BUILD-466). The status: 0 where all came back and the
+/// end is recorded, else 1, each thing said as a limit.
+fn bring_in(name: &str, root: &str, state: &Path, entry: &Entry, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(view) = &entry.view else { return 0 };
     let shown = issue::shown(&entry.folder.display().to_string());
     if !crate::prompt::is_plain_name(&entry.plan) {
@@ -1384,7 +1509,8 @@ fn bring_in(name: &str, root: &str, entry: &Entry, out: &mut dyn Write, err: &mu
     if entry.role == "coder" {
         say_description(name, &entry.session, !took.back.taken.is_empty(), err);
     }
-    took.code
+    let ended = crate::command::take_back::end_after(name, root, state, &entry.plan, &kept, &took, err);
+    took.code.max(ended)
 }
 
 /// Says the description the start in `start` kept, for the command that opens the change (#657, WB-PUSH-193): as the

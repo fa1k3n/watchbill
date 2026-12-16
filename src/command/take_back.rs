@@ -5,6 +5,7 @@ use super::shared::used;
 use super::words::Words;
 use crate::brought;
 use crate::clean;
+use crate::ends;
 use crate::findings;
 use crate::init;
 use crate::issue;
@@ -261,54 +262,56 @@ pub(crate) fn run_take_back(
     let Some(state) = state else {
         return refuse(err, "neither XDG_STATE_HOME nor HOME names an absolute folder, and the views are kept below the state folder of Watchbill");
     };
-    // The last stamp of the plan with no end, of this role, whose start on this machine was cut off (#718): where its
-    // view is gone, or holds nothing to take back, its end `interrupted` is written. A round with no start here may
-    // still run on another machine, and is never ended from here.
-    let open = clean::open_stamp(&root, issue).filter(|open| open.role == role);
-    let cut = open
-        .as_ref()
-        .and_then(|open| clean::cut_off_start(state, issue, &open.message));
-    if let (Some(open), Some((session, None))) = (&open, &cut) {
-        return end_interrupted(
-            name,
-            &root,
-            issue,
-            open,
-            "its view is gone",
-            Some(session.as_path()),
-            err,
-        );
+    // The last stamp of the plan with no end, of this role, whose session on this machine no longer runs (#718): where its
+    // view is gone, its end is written: `brought` where its lines say that its work is in the plan (#751), else
+    // `interrupted` where it was cut off. A round with no start here may still run on another machine, and is never ended
+    // from here.
+    let gone = clean::open_stamp(&root, issue)
+        .filter(|open| open.role == role)
+        .and_then(|open| clean::stopped(state, issue, &open.message).map(|start| (open, start)))
+        .filter(|(_, start)| !start.there);
+    if let Some((open, start)) = &gone {
+        let brought = match start.brought(&root) {
+            Ok(brought) => brought,
+            Err(why) => return not_recorded(name, issue, open, &why, err),
+        };
+        if brought.is_some() || start.cut_off {
+            let code = end_round(
+                name,
+                &root,
+                issue,
+                open,
+                start,
+                brought.as_ref(),
+                "its view is gone",
+                err,
+            );
+            if code != 0 {
+                return code;
+            }
+            // The view is no longer there for `take_back_of` to append what was done (WB-MON-14).
+            if let Err(error) = sessions::append_back(&start.folder, "take-back\nview: removed\n") {
+                return refusal::limit(
+                    err,
+                    name,
+                    format_args!(
+                        "the end is recorded, but the lines of this take-back could not be written in {}: {}",
+                        start.folder.display(),
+                        error
+                    ),
+                );
+            }
+            return 0;
+        }
     }
     let kept = match clean::find(state, role, issue) {
         Ok(kept) => kept,
         Err(why) => return refuse(err, &why),
     };
-    // Whether the view of the round cut off holds nothing to take back: no commit, and nothing uncommitted.
-    let holds_nothing = match &cut {
-        Some((session, Some(view))) if *session == kept.session && view.folder == kept.view.folder => {
-            view::work_left(&root, &kept.view, &clean::taken_of(&kept.session))
-                .is_ok_and(|left| left.commits.is_empty() && left.more == 0 && left.uncommitted.is_empty())
-        }
-        _ => false,
-    };
     let took = match take_back_of(name, &root, role, issue, &kept, view::TAKE_BACK, err) {
         Ok(took) => took,
         Err(code) => return code,
     };
-    if let (Some(open), true) = (&open, holds_nothing) {
-        if took.code == 0 && took.back.taken.is_empty() && took.back.file.is_none() && took.planned.is_none() {
-            // `take_back_of` appended its lines to `back` already.
-            return end_interrupted(
-                name,
-                &root,
-                issue,
-                open,
-                "its view held nothing to take back",
-                None,
-                err,
-            );
-        }
-    }
     // `wb` pushes no branch (#658): the person pushes it, with the command said.
     push::after(
         &push::Ended {
@@ -320,87 +323,186 @@ pub(crate) fn run_take_back(
         },
         err,
     );
+    let code = took.code.max(end_after(name, &root, state, issue, &kept, &took, err));
     // The next step, where the planner's file came back onto the plan's ref (#299), and only where the take-back ends
     // with 0. A take-back writes no questions commit (#606): where the file holds questions, `wb answer` finds none yet
     // and `wb status` names no answer, so no hint is given for them.
-    if let (0, Some(bytes)) = (took.code, &took.planned) {
+    if let (0, Some(bytes)) = (code, &took.planned) {
         super::start::planner_hint(&root, issue, bytes, false, err);
     }
-    took.code
+    code
 }
 
-/// Writes the end `interrupted` of the session of the stamp `open` on the plan's ref of `issue`, and pushes it, for a
-/// round cut off on this machine whose view `how` (WB-BUILD-426): gone, or held nothing to take back. The end names no
-/// branch and no head, and no seconds, which are not known. The end is said as recorded only once it is written and
-/// pushed (the review of #752). Where `session` is given, the folder of the start's lines, what the take-back did is
-/// appended to its `back` after a line `take-back`, as every take-back does (WB-MON-14): the view is no longer there.
-/// 0 where it is written, else 1, said as a limit.
-fn end_interrupted(
+/// Writes the end of the round of the view `kept` after its take-back `took`, where the round has none (WB-BUILD-466):
+/// `brought` where this take-back or one before it brought its work into the plan, and `interrupted` where the session was
+/// cut off and its view held nothing (WB-BUILD-516). `wb start --take-back` and `wb clean` both end a round through it, as
+/// the last thing they write. Nothing is written for a round that has its end, for a view of
+/// another stamp than the last, for a session that runs, or where nothing was brought and something was refused. The
+/// status: 0 where nothing is left to record, else 1, said as a limit.
+pub(crate) fn end_after(
+    name: &str,
+    root: &str,
+    state: &Path,
+    issue: &str,
+    kept: &clean::ToTake,
+    took: &TakenBack,
+    err: &mut dyn Write,
+) -> i32 {
+    let Some((open, start)) = clean::unended(root, state, issue, &kept.session) else {
+        return 0;
+    };
+    let back = &took.back;
+    let now = !back.taken.is_empty() || back.file_written;
+    if !now && (back.failed.is_some() || back.in_the_way) {
+        return 0;
+    }
+    let mut brought = match start.brought(root) {
+        Ok(brought) => brought,
+        Err(why) => return not_recorded(name, issue, &open, &why, err),
+    };
+    // The lines of the start hold this take-back too, unless they could not be written: what they then give may not be
+    // all that came before it.
+    if now && !took.written {
+        let brought = brought.get_or_insert_with(clean::Brought::default);
+        brought.lost = true;
+        for (commit, _) in &back.taken {
+            if !brought.commits.contains(commit) {
+                brought.commits.push(commit.clone());
+            }
+        }
+    }
+    if brought.is_none() && !(start.cut_off && took.code == 0) {
+        return 0;
+    }
+    end_round(
+        name,
+        root,
+        issue,
+        &open,
+        &start,
+        brought.as_ref(),
+        "its view held nothing to take back",
+        err,
+    )
+}
+
+/// Writes the end of the round of the stamp `open`, whose start here is `start`, on the plan's ref of `issue`, signed,
+/// and pushes it. With `brought`, the commits a take-back brought onto the branch, oldest first, it is `brought`
+/// (WB-BUILD-467): it names them, and, where the view went, the branch and the last of them, as the end of a session does;
+/// not where it may not name all that was taken (`Brought::lost`), so that the tester's commits are not read as known
+/// (WB-VIEW-246).
+/// With none it is `interrupted` (WB-BUILD-516), for a round cut off here whose view `how`: gone, or held nothing; it names
+/// no branch and no head, and where the lines of the start name commits that the branch does not hold, that is said first.
+/// How long the session ran is not known, and neither says it. The end is said as recorded only once it is written and
+/// pushed (the review of #752). It is not written over a questions commit that can still be pushed
+/// by hand (WB-BUILD-517). 0 where it is written, else 1, said as a limit.
+#[allow(clippy::too_many_arguments)]
+fn end_round(
     name: &str,
     root: &str,
     issue: &str,
     open: &clean::Open,
+    start: &clean::Stopped,
+    brought: Option<&clean::Brought>,
     how: &str,
-    session: Option<&Path>,
     err: &mut dyn Write,
 ) -> i32 {
-    let _ = writeln!(
-        err,
-        "{}: {} round {} was cut off on this machine, and {}",
-        name,
-        issue::shown(&open.role),
-        open.round,
-        how
-    );
-    let signing = match stamps::ready(root) {
-        Ok(signing) => signing,
-        Err(why) => {
-            return refusal::limit(
+    let role = issue::shown(&open.role);
+    let again = format!("`wb start {} {} --take-back`", role, issue::shown(issue));
+    let (word, place, taken) = match brought {
+        None => {
+            let _ = writeln!(
                 err,
-                name,
-                format_args!("the end of the session is not recorded: {}", why),
-            )
+                "{}: {} round {} was cut off on this machine, and {}",
+                name, role, open.round, how
+            );
+            if let (count @ 1.., Some(view)) = (start.taken().len(), &start.view) {
+                let _ = writeln!(
+                    err,
+                    "{}: the lines of its start name {} {} taken back that {} does not hold",
+                    name,
+                    count,
+                    if count == 1 { "commit" } else { "commits" },
+                    view.branch_name()
+                );
+            }
+            ("interrupted", String::new(), &[][..])
+        }
+        Some(brought) => {
+            let gone = start
+                .view
+                .as_ref()
+                .filter(|view| std::fs::symlink_metadata(&view.folder).is_err());
+            let (place, why) = match gone {
+                Some(_) if brought.lost => (
+                    String::new(),
+                    "not every commit taken from the view is known to be on the branch",
+                ),
+                Some(view) => {
+                    let head = brought.commits.last().unwrap_or(&view.head);
+                    (format!("branch: {}\nhead: {}\n", view.branch_name(), head), "")
+                }
+                None => (String::new(), "the view is kept"),
+            };
+            if place.is_empty() {
+                let _ = writeln!(
+                    err,
+                    "{}: {}, so the end of the session names no branch and no head",
+                    name, why
+                );
+            }
+            (ends::BROUGHT, place, &brought.commits[..])
         }
     };
-    // The word of an end that `wb start` writes where a session was cut off by a signal (`ends::word`).
+    if let Some(command) = clean::questions_by_hand(root, issue, &start.folder) {
+        let full = stamps::full(issue);
+        return refusal::limit(
+            err,
+            name,
+            format_args!(
+                "the end of the session is not recorded, so that its questions commit can still be pushed by hand: `{}`. Once it is pushed and {} holds it here (`git fetch origin {}:{}`), {} records the end",
+                command, full, full, full, again
+            ),
+        );
+    }
     let message = format!(
-        "{}{}\n{}end: interrupted\n",
+        "{}{}\n{}{}end: {}\n{}",
         stamps::END,
         open.commit,
-        stamps::header(root, issue)
+        stamps::header(root, issue),
+        place,
+        word,
+        ends::taken_lines(taken)
     );
-    match stamps::write(name, root, issue, &message, &stamps::Held::End, &signing, err) {
+    let written = stamps::ready(root)
+        .and_then(|signing| stamps::write(name, root, issue, &message, &stamps::Held::End, &signing, err));
+    match written {
         Ok(_) => {
             refusal::inform(
                 err,
                 format_args!(
-                    "{}: the end of {} round {} is recorded as interrupted",
-                    name,
-                    issue::shown(&open.role),
-                    open.round
+                    "{}: the end of {} round {} is recorded as {}",
+                    name, role, open.round, word
                 ),
             );
-            if let Some(session) = session {
-                if let Err(error) = sessions::append_back(session, "take-back\nview: removed\n") {
-                    return refusal::limit(
-                        err,
-                        name,
-                        format_args!(
-                            "the end is recorded, but the lines of this take-back could not be written in {}: {}",
-                            session.display(),
-                            error
-                        ),
-                    );
-                }
-            }
             0
         }
-        Err(why) => refusal::limit(
-            err,
-            name,
-            format_args!("the end of the session is not recorded: {}", why),
-        ),
+        Err(why) => not_recorded(name, issue, open, &why, err),
     }
+}
+
+/// Says as a limit that the end of the round of the stamp `open` is not recorded, and `why`. The status, 1.
+fn not_recorded(name: &str, issue: &str, open: &clean::Open, why: &str, err: &mut dyn Write) -> i32 {
+    refusal::limit(
+        err,
+        name,
+        format_args!(
+            "the end of the session is not recorded: {}. Once that is mended, `wb start {} {} --take-back` records it",
+            why.trim_end_matches('.'),
+            issue::shown(&open.role),
+            issue::shown(issue)
+        ),
+    )
 }
 
 /// What a take-back of a kept view did: what came back, the status it ends with (0 where all of the view was taken and
@@ -408,6 +510,8 @@ fn end_interrupted(
 pub(crate) struct TakenBack {
     pub back: view::Back,
     pub code: i32,
+    /// Whether its lines were written in the file `back` of the start.
+    pub written: bool,
     pub planned: Option<Vec<u8>>,
 }
 
@@ -608,7 +712,10 @@ pub(crate) fn take_back_of(
             super::start::plan_file_on_ref(name, root, issue, kept.view.branch_name(), Some(&file), &signing, err)
         });
         match written {
-            Ok(bytes) => planned = bytes,
+            Ok(bytes) => {
+                back.file_written = bytes.is_some();
+                planned = bytes;
+            }
             Err(why) => {
                 refusal::limit(err, name, format_args!("{}", why));
                 beyond_failed = true;
@@ -658,5 +765,10 @@ pub(crate) fn take_back_of(
         // not a refusal: each thing not taken and the lines not written is said above as a limit.
         1
     };
-    Ok(TakenBack { back, code, planned })
+    Ok(TakenBack {
+        back,
+        code,
+        written: written.is_ok(),
+        planned,
+    })
 }

@@ -1598,7 +1598,10 @@ pub(crate) fn run_start(
             signing,
             err,
         ) {
-            Ok(written) => planned = written,
+            Ok(written) => {
+                back.file_written = back.file.is_some() && written.is_some();
+                planned = written;
+            }
             Err(why) => {
                 refusal::limit(err, name, format_args!("{}", why));
                 // not a refusal: the limit is said just above, after the session; the code says it too.
@@ -1732,7 +1735,7 @@ pub(crate) fn run_start(
     // Where the questions of the plan's file are not written, the next step is the one the limit names: no hint (#299).
     let mut asked = true;
     // Where their commit is left for the person to push by hand, nothing goes on the ref after it, the end neither (#415).
-    let mut by_hand = false;
+    let mut by_hand: Option<String> = None;
     {
         // The planner posts nothing (#295): its new questions, written in full in the plan's file, are posted here.
         // They are read from the file the session wrote, as it went on the plan's ref (#404), not from the working tree.
@@ -1783,7 +1786,11 @@ pub(crate) fn run_start(
         code = 1;
     }
     // A role's own questions left to push by hand, as the planner's above.
-    by_hand |= posted.by_hand;
+    by_hand = by_hand.or(posted.by_hand);
+    // Its commit is kept with the lines of the start (#751), so that a later take-back writes no end over it either.
+    if let Some(commit) = &by_hand {
+        lines.write(sessions::QUESTIONS_BY_HAND, &format!("{}\n", commit), err);
+    }
     // The end of the session (#366, #415): how it ended, and the branch and the head the take-back left it at, the last
     // commit taken back or the head it found, as a signed commit on the plan's ref. It names the commits taken back, how long the session ran and what the proxy refused (#680). Written last, after the session's questions and answers, so that its word agrees with
     // the status `wb start` ends with (WB-BUILD-245).
@@ -1791,14 +1798,14 @@ pub(crate) fn run_start(
     // be wrong: the end names no branch and no head.
     // Where the questions commit is left to be pushed by hand, an end written over it would make that push no
     // fast-forward: none is written, and the session is unknown, never done.
-    if let (Some(_), Some(_), true) = (&job, &stamp_commit, by_hand) {
+    if let (Some(_), Some(_), true) = (&job, &stamp_commit, by_hand.is_some()) {
         let _ = writeln!(
             err,
             "{}: the end of the session is not recorded, so that the questions commit can still be pushed by hand as said above, and the session is unknown, never done",
             name
         );
     }
-    if let (Some(issue), Some(signing), Some(stamp), false) = (&job, &signing, &stamp_commit, by_hand) {
+    if let (Some(issue), Some(signing), Some(stamp), None) = (&job, &signing, &stamp_commit, &by_hand) {
         // The commits taken back, oldest first, as they are on the branch (#680): the end names them, as no note does.
         let taken: Vec<String> = back.taken.iter().map(|(commit, _)| commit.clone()).collect();
         let place = if kept_view {
@@ -2031,7 +2038,7 @@ pub(crate) fn planner_hint(root: &str, issue: &str, bytes: &[u8], asked: bool, e
 ///
 /// Where they cannot be told (WB-VIEW-246) the error says why: a session of the tester with no end that counts, an end
 /// that names no branch and no head (the view was kept, so what it held may be taken back later), an end from before the
-/// lines `taken back:` and `seconds:`, or a commit that is not on the branch.
+/// lines `taken back:` and `seconds:` (an end `brought` has no `seconds:`, WB-BUILD-466), or a commit that is not on the branch.
 pub(crate) fn tester_paths(root: &str, plan: &str, started: &str) -> Result<Vec<(String, String)>, String> {
     let ledger = crate::stamps::read(root, plan)?;
     let mut found: Vec<(String, String)> = Vec::new();
@@ -2054,7 +2061,9 @@ pub(crate) fn tester_paths(root: &str, plan: &str, started: &str) -> Result<Vec<
                 .is_some_and(|value| !value.is_empty())
         };
         let said = crate::ends::said_of(&end.message);
-        if !line("branch: ") || !line("head: ") || said.word == crate::ends::UNKNOWN || said.seconds.is_none() {
+        // How long a round ran that a take-back ended is not known: `brought` alone has no line `seconds:` (#751).
+        let timed = said.seconds.is_some() || said.word == crate::ends::BROUGHT;
+        if !line("branch: ") || !line("head: ") || said.word == crate::ends::UNKNOWN || !timed {
             return Err(format!(
                 "the end of {} names no branch and head, or no way it ended, or is from before the lines `taken back:`, so the tester's commits are not known",
                 session

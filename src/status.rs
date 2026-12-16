@@ -17,6 +17,9 @@
 //! once in a run where `watchbill.yml` has `issues_comments` and `changes_of_branches` (#569), and runs the per-plan
 //! patterns in their place side by side, a few at a time.
 //!
+//! What the facts of a plan come to (whose move it is, why, what is next) is decided in `situation`, by one table of
+//! rules (#843); the forms here and in `json_form` print it.
+//!
 //! The questions and the answers are the commits of the plan's ref, and no `[questions]` or `[answers]` comment of
 //! the tracker counts (#659). They are read from first lines alone (`answer::open_names`, #145):
 //! `[questions] <plan>.<role> q1 q2` names every question of its commit, as `[answers]` names every answer.
@@ -27,6 +30,9 @@ use std::io::Write;
 use crate::{answer, issue, prompt, starter};
 
 mod json_form;
+mod situation;
+
+use situation::{Heading, Hint, Next, Says, Situation, Why};
 
 /// The steps of the flow, in order, as they are worked out. A step is shown to a person as its stage word.
 pub const STEPS: [&str; 7] = [
@@ -64,6 +70,11 @@ const REASON_LIMIT: usize = 200;
 /// The last heading, for an issue that could not be read.
 pub const NOT_READ: &str = "Not read";
 
+/// The ID of the row that each rule of the situation of a plan implements, in the order of the table (#843).
+pub fn rule_rows() -> Vec<&'static str> {
+    situation::rows()
+}
+
 /// What `--stage` takes besides the stage words: the issues that could not be read.
 const NOT_READ_WORD: &str = "not read";
 
@@ -94,7 +105,22 @@ pub struct Look {
     pub color: bool,
 }
 
-/// An issue as it was read.
+/// A plan as the forms print it: its facts, and the situation they come to, worked out once (#843).
+struct Plan {
+    found: Found,
+    situation: Situation,
+}
+
+impl Plan {
+    fn of(found: Found) -> Plan {
+        Plan {
+            situation: situation::of(&found),
+            found,
+        }
+    }
+}
+
+/// The facts of a plan, as they were read: what they come to is its `Situation` (#843).
 struct Found {
     number: String,
     /// The name the plan's first commit holds, shown on its line before its hash (#757), where it holds one.
@@ -155,39 +181,28 @@ struct Found {
     /// The role and the round of the session whose needs_person `person` gives (#378): never its words. The round is
     /// none where no stamp of the role counts.
     asked_by: Option<(String, Option<u64>)>,
-    /// The round that `wb start` gives the role of `asked_by` (#557), worked out as it works it out
-    /// (`Stamps::round_of` over the stamps of the plan's ref). None where it would refuse the role, or none asked.
-    start_round: Option<u64>,
+    /// The round that `wb start` gives each role (#557, #639, #722), worked out as it works it out (`Stamps::round_of`
+    /// over the stamps of the plan's ref). A role that it would refuse is not here.
+    rounds_to_start: Vec<(&'static str, u64)>,
     /// Whether the plan's file on the plan's ref holds questions under `questions` (#557): read only where the
     /// planner asked, as its next round is then the plan's move, or where answers have come after the last planner's
     /// round of a plan of `wb plan` (#661). False where there is no file or it cannot be read.
     file_questions: bool,
-    /// Whether a plan of `wb plan` has a file that holds questions, every question is answered, and no planner's
-    /// round has come after the answers to fold them in (#661): the plan waits for the planner, never for its
-    /// acceptance.
-    unfolded: bool,
-    /// The role whose step follows the stage (#378), from the rounds of the review that the rule table allows:
-    /// `person` after the fix of the last round, or after a review that left nothing to fix (#765, `no_must`), none where
-    /// no role does (the plan has no stage yet).
-    next: Option<&'static str>,
-    /// The round that `wb start` gives the role of `next` (#639), worked out as it works it out (`Stamps::round_of`
-    /// over the stamps of the plan's ref). None where it would refuse the role, or `next` names none or a person.
-    next_start: Option<u64>,
-    /// The round that `wb start` gives the role of `waits` (#722), where it names a role and not a person. None where
-    /// it would refuse the role.
-    waits_start: Option<u64>,
+    /// Whether answers have come on the plan's ref after the last planner's round that counts (#661).
+    answers_since_planner: bool,
+    /// How many reviewer's rounds count, and how many the rule table allows (#378).
+    reviews: i64,
+    reviews_allowed: i64,
     /// The newest reviewer's round that counts, and whether a fixer's round of that number counts after it (#639).
     review: Option<(u64, bool)>,
     /// The findings of the level `must` or `open` of that round, read from the reviewer's comments on the plan's change
     /// (#639): for `wb status <plan>` alone, and none where they are not read.
     findings_open: Option<u64>,
-    /// Whether the newest review left nothing to fix (#765): no fixer's round of its number counts after it, the plan's
-    /// next step would be the fixer, a reviewer's comment of that round is found on the plan's change, and its findings
-    /// hold none of the level `must` or `open`. The next step is then the person's merge of the change. False where the
-    /// findings are not read.
-    no_must: bool,
+    /// Whether a reviewer's comment of that round is found on the plan's change, and its findings hold none of the level
+    /// `must` or `open` (#765). False where the findings are not read.
+    review_clean: bool,
     /// The sessions of the plan that run on this machine (#704), as `clean::running` finds them: each as its role and
-    /// round, oldest first. While one runs, the plan is nobody's move. Empty where no state folder is known.
+    /// round, oldest first. Empty where no state folder is known.
     running: Vec<(String, String)>,
 }
 
@@ -205,23 +220,6 @@ pub(crate) fn review_rounds() -> i64 {
 /// The word for a person where a role is named (#378).
 const PERSON: &str = "person";
 
-/// The role whose step follows `step` (#378): the tester after the acceptance, the coder after the tests, the reviewer
-/// after the build, the fixer after a review, and the reviewer again after a fix while `reviews` is below the rounds of
-/// review that the rule table allows. After the last round the fix is checked by a person (`always_to_a_person`):
-/// `person`. Whether a review left a `must` finding to fix is on the change, not on the plan's ref.
-fn next_role(step: &str, reviews: i64, allowed: i64) -> Option<&'static str> {
-    match step {
-        "Accepted" => Some("tester"),
-        "Tested" => Some("coder"),
-        "Built" => Some("reviewer"),
-        "Reviewed" => Some("fixer"),
-        "Fixed" if reviews < allowed => Some("reviewer"),
-        // After the last round a person checks the fix (`always_to_a_person`): the most restrictive default.
-        "Fixed" => Some(PERSON),
-        _ => None,
-    }
-}
-
 impl Found {
     /// The stage of the job as a word and a letter, or none for a job not broken down or one that is done (#284).
     fn stage(&self) -> Option<(&'static str, char)> {
@@ -231,156 +229,12 @@ impl Found {
             .map(|stage| (stage.1, stage.2))
     }
 
-    /// Why a person must move, as the letter of the short form: `Q` a question is open, `N` a session ended needing a
-    /// person, `W` an answer waits for a person, `P` a plan awaits its acceptance, `L` a plan to look at or to plan
-    /// (#284). None where an agent moves. A needs_person with no question open is a person's move (#722), but where the
-    /// planner asked and its file is not to be accepted: then it is the planner's next round, which a person starts
-    /// (`L`, #557). While a session of the plan runs, it comes before every one of them: no person moves until it ends
-    /// (#704).
-    fn person_move(&self) -> Option<char> {
-        if self.running.is_empty() {
-            self.move_held()
-        } else {
-            None
-        }
-    }
-
-    /// The person's move as `person_move` gives it where no session of the plan runs (#704).
-    fn move_held(&self) -> Option<char> {
-        if self.closed.is_some() {
-            return None;
-        }
-        if !self.questions.is_empty() {
-            Some('Q')
-        } else if self.person.is_some() && self.next_round().is_none() {
-            Some('N')
-        } else if self.waits.as_ref().is_some_and(|(role, _)| role == "person") {
-            Some('W')
-        } else if self.unfolded {
-            // The answers are not folded into the plan's file yet: the planner's round, which a person starts (#661).
-            Some('L')
-        } else if self.next_round().is_some() {
-            // As any plan whose next step is the planner: a person starts it (#557).
-            Some('L')
-        } else if self.no_must {
-            // A review left nothing to fix: a person looks at the change and merges it (#765).
-            Some('L')
-        } else {
-            self.state_move()
-        }
-    }
-
-    /// The person's move that the plan's own state gives (#284, #365), whatever a session said.
-    fn state_move(&self) -> Option<char> {
-        if let Some(state) = &self.plan_state {
-            // A plan of `wb plan` (#365): with no file or stale, a person runs the planner; written or not accepted, a
-            // person accepts it; accepted, an agent moves.
-            use crate::plan::State;
-            match state {
-                State::NoFile | State::Stale(_) => Some('L'),
-                State::Written | State::Void(_) => Some('P'),
-                State::Accepted(..) => None,
-            }
-        } else if self.step == "Planned" {
-            Some('P')
-        } else if self.step == "Not planned" && (self.started || self.unpushed > 0) {
-            // No plan's file yet, but `wb` has begun the job or work is not pushed: a person must look (#284).
-            Some('L')
-        } else {
-            None
-        }
-    }
-
-    /// Whether the person's move is `L` because the plan's own state gives it (`state_move`): a plan of `wb plan` with
-    /// no file or a stale one, which a person runs the planner for (#810). Not where the `L` comes from answers not
-    /// folded in (#661), the planner's next round (#557) or a review that left nothing to fix (#765), and not while a
-    /// session of the plan runs (#704). The guard of the planner's next round decides nothing in `waits_for`, the one
-    /// caller: `next_round` is only ever the planner's, and `waits_for` names it with the reason `needs_person` before
-    /// it asks here. So no test can fail without it. It is kept so that the helper says what its name says on its own.
-    fn planner_to_look(&self) -> bool {
-        use crate::plan::State;
-        self.person_move() == Some('L')
-            && !self.unfolded
-            && self.next_round().is_none()
-            && !self.no_must
-            && matches!(self.plan_state, Some(State::NoFile | State::Stale(_)))
-    }
-
-    /// Whether a needs_person is open with no question open and its questions were read: none is open, as `wb answer
-    /// --show` finds none (#557, #722).
-    fn asked_with_no_question(&self) -> bool {
-        self.closed.is_none() && self.person.is_some() && self.questions.is_empty() && !self.tracker_unread
-    }
-
-    /// The planner's next round after its needs_person with no question open (#557), with the round `wb start` gives
-    /// it: only where the plan's next step is the planner, its file holding questions or the plan's state not one to
-    /// accept. Where it is to accept, or another role asked, a person looks (`N`, #722).
-    fn next_round(&self) -> Option<(&str, u64)> {
-        if !self.asked_with_no_question() {
-            return None;
-        }
-        let ((asked, _), round) = (self.asked_by.as_ref()?, self.start_round?);
-        if asked != "planner" || (!self.file_questions && self.state_move() == Some('P')) {
-            return None;
-        }
-        Some((asked.as_str(), round))
-    }
-
-    /// The role and the round to go on with once a person has acted on a needs_person of another role than the
-    /// planner, with no question open (#722): the role whose step follows the stage (`next`, the order of the roles),
-    /// with the round `wb start` gives it. None where `wb start` would refuse the role that asked (a fixer with no
-    /// reviewer stamp), the order gives a person or no role, or `wb start` would refuse that role; and while a session of
-    /// the plan runs, as no hint to start a role is given then (#704).
-    fn go_on(&self) -> Option<(&str, u64)> {
-        if !self.asked_with_no_question() || !self.running.is_empty() {
-            return None;
-        }
-        let ((asked, _), _) = (self.asked_by.as_ref()?, self.start_round?);
-        if asked == "planner" {
-            return None;
-        }
-        match (self.next, self.next_start) {
-            (Some(role), Some(round)) if role != PERSON => Some((role, round)),
-            _ => None,
-        }
-    }
-
-    /// The role and the round an agent moves with where no person does and no session of the plan runs (#722), as
-    /// `waits_for` names it in the JSON form: the role an answer waits for, or the role whose step follows the stage;
-    /// with the round `wb start` gives it. None where `wb start` would refuse the role, or no role follows.
-    fn agent_round(&self) -> Option<(&str, u64)> {
-        if self.closed.is_some() || !self.running.is_empty() || self.person_move().is_some() {
-            return None;
-        }
-        match (&self.waits, self.next) {
-            (Some((role, _)), _) => Some((role.as_str(), self.waits_start?)),
-            (None, Some(role)) if role != PERSON => Some((role, self.next_start?)),
-            _ => None,
-        }
-    }
-
-    /// The words that name a round with its command, as `coder round 3 (wb start coder 54)`: the planner's next round
-    /// (#557), or the round of the agent that moves (#722).
-    fn next_round_words(&self) -> Option<String> {
-        self.next_round().or_else(|| self.agent_round()).map(|(role, round)| {
-            format!(
-                "{} round {} (wb start {} {})",
-                issue::shown(role),
-                round,
-                issue::shown(role),
-                issue::shown(&self.word)
-            )
-        })
-    }
-
-    /// The words of the person's merge after a review with no must (#765), as `you (merge #26)`: where that is the
-    /// person's move, and the plan has a change.
-    fn merge_words(&self) -> Option<String> {
-        if !self.no_must || self.person_move() != Some('L') || self.next_round().is_some() || self.unfolded {
-            return None;
-        }
-        let change = self.changes.first()?;
-        Some(format!("you (merge #{})", issue::shown(change)))
+    /// The round that `wb start` gives `role`, or none where it would refuse it.
+    fn round_to_start(&self, role: &str) -> Option<u64> {
+        self.rounds_to_start
+            .iter()
+            .find(|(name, _)| *name == role)
+            .map(|(_, round)| *round)
     }
 
     /// The line of the newest review (#639): `review round <r>: <n> findings open, no fixer round after it`, or ending
@@ -400,25 +254,6 @@ impl Found {
         Some(format!("review round {}: {}{}\n", round, open, after))
     }
 
-    /// Whether a plan of `wb plan` is stale, or written and not accepted: the tester, the first agent step after the
-    /// acceptance, cannot start for the plan's own state (#367). Never while a session of the plan runs (#704).
-    fn blocks_the_tester(&self) -> bool {
-        use crate::plan::State;
-        // A plan whose answers are not folded in waits for the planner, not for its acceptance (#661).
-        self.closed.is_none()
-            && self.running.is_empty()
-            && !self.unfolded
-            && matches!(self.plan_state, Some(State::Stale(_) | State::Written))
-    }
-
-    /// Whether a session of the plan runs where, with none running, a person would move, a needs_person would be
-    /// said, or a next round would be named (#704).
-    fn holds_back(&self) -> bool {
-        !self.running.is_empty()
-            && self.closed.is_none()
-            && (self.move_held().is_some() || self.person.is_some() || self.next_round().is_some())
-    }
-
     /// The words of the sessions of the plan that run (#704), as `running: planner round 2`, oldest first.
     fn running_words(&self) -> Vec<String> {
         self.running
@@ -427,63 +262,92 @@ impl Found {
             .collect()
     }
 
-    /// Whether the list has a line for the job (#284): it has a stage or a person to move, and is not done.
-    fn listed(&self) -> bool {
-        // A plan of `wb plan` is listed in every state (#365), as `wb status` says what waits for a person.
-        self.closed.is_none() && (self.stage().is_some() || self.person_move().is_some() || self.plan_state.is_some())
+    /// The words of a needs_person, where one is open (#368): the role and the round that asked, and where its reason is
+    /// read.
+    fn needs_person_words(&self) -> Option<String> {
+        self.person.as_ref()?;
+        Some(match &self.asked_by {
+            Some((role, Some(round))) => format!(
+                "needs a person ({} round {}: wb status {})",
+                issue::shown(role),
+                round,
+                issue::shown(&self.word)
+            ),
+            Some((role, None)) => format!(
+                "needs a person ({}: wb status {})",
+                issue::shown(role),
+                issue::shown(&self.word)
+            ),
+            None => format!("needs a person (wb status {})", issue::shown(&self.word)),
+        })
+    }
+}
+
+impl Plan {
+    /// The words of the step that is next: a round with its command, as `coder round 3 (wb start coder 54)` (#557, #722),
+    /// or the person's merge of the change, as `you (merge #26)` (#765).
+    fn next_words(&self) -> Option<String> {
+        Some(match self.situation.next.as_ref()? {
+            Next::Round(role, round) => format!(
+                "{} round {} (wb start {} {})",
+                issue::shown(role),
+                round,
+                issue::shown(role),
+                issue::shown(&self.found.word)
+            ),
+            Next::Merge(change) => format!("you (merge #{})", issue::shown(change)),
+        })
     }
 
     /// The text after the columns: the stage word, and what a person must do or knows (#284).
     fn text(&self) -> String {
+        let (found, situation) = (&self.found, &self.situation);
         let mut parts: Vec<String> = Vec::new();
-        if let Some((word, _)) = self.stage() {
+        if let Some((word, _)) = found.stage() {
             parts.push(word.to_string());
         }
-        if let Some(state) = &self.plan_state {
+        if let Some(state) = &found.plan_state {
             parts.push(issue::shown(&state.words()));
         }
-        match self.questions.len() {
+        match found.questions.len() {
             0 => {}
             1 => parts.push("1 question open".to_string()),
             n => parts.push(format!("{} questions open", n)),
         }
-        if let Some((_, name)) = self.waits.as_ref().filter(|(role, _)| role == "person") {
+        if let Some(name) = &situation.answer_of_person {
             parts.push(format!("waits for person ({})", issue::shown(name)));
         }
-        if self.person_move() == Some('L') && self.plan_state.is_none() && self.step == "Not planned" {
+        if situation.no_file {
             parts.push("no plan's file yet".to_string());
         }
-        if self.unpushed > 0 {
-            parts.push(format!("{} not pushed", self.unpushed));
+        if found.unpushed > 0 {
+            parts.push(format!("{} not pushed", found.unpushed));
         }
-        // The line holds no word of a session's (#368): the role, the round, and where the reason is read, with no
-        // question open too (#722). It names the next round with its command where the planner's next round is the
-        // move (#557), or where an agent moves, as `waits_for` names it (#722).
-        // While a session of the plan runs, it names the session where the session holds back a person's move or a
-        // next round, and no next round to start (#704). A plan whose move is an agent's anyway names no next round.
-        if self.holds_back() {
-            parts.extend(self.running_words());
-        } else if let Some(words) = self.next_round_words() {
-            parts.push(format!("next: {}", words));
-        } else if let Some(words) = self.merge_words() {
-            parts.push(format!("next: {}", words));
-        } else if self.person.is_some() {
-            parts.push(match &self.asked_by {
-                Some((role, Some(round))) => format!(
-                    "needs a person ({} round {}: wb status {})",
-                    issue::shown(role),
-                    round,
-                    issue::shown(&self.word)
-                ),
-                Some((role, None)) => format!(
-                    "needs a person ({}: wb status {})",
-                    issue::shown(role),
-                    issue::shown(&self.word)
-                ),
-                None => format!("needs a person (wb status {})", issue::shown(&self.word)),
-            });
+        // The line holds no word of a session's (#368): the role, the round, and where the reason is read.
+        match situation.says {
+            Says::Nothing => {}
+            Says::Running => parts.extend(found.running_words()),
+            Says::Next => parts.extend(self.next_words().map(|words| format!("next: {}", words))),
+            Says::NeedsPerson => parts.extend(found.needs_person_words()),
         }
         parts.join(", ")
+    }
+
+    /// What `wb status <plan>` says of a needs_person (#311): its reason as what the plan waits for, and, with `hints`,
+    /// the command to go on once the person has acted (#722). None where the planner's next round
+    /// follows it, which the plan's line names (#557).
+    fn reason_section(&self, hints: bool) -> Option<String> {
+        let reason = self.found.person.as_ref().filter(|_| self.situation.reason_said)?;
+        let mut text = format!("waits for: person ({})\n", reason);
+        if let (true, Some(Hint::GoOn), Some(Next::Round(role, _))) = (hints, self.situation.hint, &self.situation.next)
+        {
+            text.push_str(&format!(
+                "  (use \"wb start {} {}\" to go on once a person has acted)\n",
+                issue::shown(role),
+                issue::shown(&self.found.word)
+            ));
+        }
+        Some(text)
     }
 }
 
@@ -1264,7 +1128,8 @@ pub(crate) fn inspect(root: &str, number: &str, state: Option<&std::path::Path>)
         false,
         starts.as_ref(),
         &Said::new(false),
-    )?;
+    )?
+    .found;
     // A job whose ref holds no stamp has its questions on the tracker, and they are not known without the pattern
     // (#238); one whose ref holds a stamp has them on the ref (#333).
     if found.tracker_unread {
@@ -1291,7 +1156,7 @@ fn read_issue(
     with_title: bool,
     starts: Option<&crate::clean::Starts>,
     said: &Said,
-) -> Result<Found, String> {
+) -> Result<Plan, String> {
     let local = read_local(root, number, patterns, all, flow, default, keys, with_title, starts)?;
     complete(root, patterns, local, None, None, said)
 }
@@ -1360,7 +1225,7 @@ pub(crate) fn waits_for_a_person(root: &str, number: &str) -> Option<String> {
 /// and the open changes of its branch, which the list may still be asking for.
 struct Local {
     /// The plan as it is with no comment read from the tracker and no open change.
-    found: Found,
+    plan: Plan,
     /// Whether the questions and the answers are on the plan's ref, so that the tracker is not read for them.
     on_ref: bool,
     /// Why an acceptance could not be checked: the plan is not read, unless its comments failed first.
@@ -1560,44 +1425,26 @@ fn read_local(
             .map(|(_, round)| *round);
         (role, round)
     });
-    // The round `wb start` gives the role that asked (#557): as `wb start` works it out, from the stamps of the ref.
-    let start_round = asked_by.as_ref().and_then(|(role, _)| {
-        ledger
-            .as_stamps()
-            .round_of(role)
-            .ok()
-            .and_then(|(round, _)| u64::try_from(round).ok())
-    });
-    // Whether answers have come after the last planner's round that counts (#661): read only on the ref, where no
-    // question is open, for a plan of `wb plan`.
-    let answers_since_planner = on_ref && questions.is_empty() && answer::answers_after_planner(&counted);
+    // The round `wb start` gives each role, by the function it takes it from (#557, #639, #722).
+    let to_start = ledger.as_stamps();
+    let rounds_to_start = std::iter::once("planner")
+        .chain(issue::ROLES)
+        .filter_map(|role| {
+            let (round, _) = to_start.round_of(role).ok()?;
+            Some((role, u64::try_from(round).ok()?))
+        })
+        .collect();
+    // Nothing is counted where the questions are not on the ref.
+    let answers_since_planner = answer::answers_after_planner(&counted);
     let plan_state = crate::plan::state_for(root, number);
     // Whether the planner's file still holds questions (#557), read only where the planner asked, or where answers to a
-    // plan of `wb plan` have come after its last planner's round (#661).
+    // plan of `wb plan` with no question open have come after its last planner's round (#661).
     let file_questions = (asked_by.as_ref().is_some_and(|(role, _)| role == "planner")
-        || (answers_since_planner && plan_state.is_some()))
+        || (answers_since_planner && questions.is_empty() && plan_state.is_some()))
         && issue::file_and_acceptance(root, number)
             .and_then(|(bytes, _)| issue::read_text(&issue::shown_on_ref(number), &bytes).ok())
             .is_some_and(|file| !file.questions.is_empty());
-    let unfolded = answers_since_planner && plan_state.is_some() && file_questions;
     let reviews = stamps.iter().filter(|(name, _)| name == "reviewer").count() as i64;
-    let next = next_role(step, reviews, review_rounds());
-    // The round `wb start` gives that role (#639), by the function `wb start` takes it from (`Stamps::round_of`).
-    let next_start = next.filter(|role| *role != PERSON).and_then(|role| {
-        ledger
-            .as_stamps()
-            .round_of(role)
-            .ok()
-            .and_then(|(round, _)| u64::try_from(round).ok())
-    });
-    // The round `wb start` gives the role an answer waits for (#722), where it is not a person.
-    let waits_start = waits.as_ref().filter(|(role, _)| role != PERSON).and_then(|(role, _)| {
-        ledger
-            .as_stamps()
-            .round_of(role)
-            .ok()
-            .and_then(|(round, _)| u64::try_from(round).ok())
-    });
     // The newest reviewer's round that counts, and whether a fixer's round of its number counts after it (#639).
     let review = stamps.iter().rposition(|(role, _)| role == "reviewer").map(|at| {
         let round = stamps[at].1;
@@ -1639,21 +1486,20 @@ fn read_local(
         plan_state,
         rounds,
         asked_by,
-        start_round,
+        rounds_to_start,
         file_questions,
-        unfolded,
+        answers_since_planner,
         person_raw,
-        next,
-        next_start,
-        waits_start,
+        reviews,
+        reviews_allowed: review_rounds(),
         review,
         findings_open: None,
-        no_must: false,
+        review_clean: false,
         // Only the lines of the starts are read, never a view: within the bounds of `wb status` (#704).
         running: starts.map(|starts| starts.running_of(number)).unwrap_or_default(),
     };
     Ok(Local {
-        found,
+        plan: Plan::of(found),
         on_ref,
         voided: voided_by,
         missing,
@@ -1681,8 +1527,9 @@ fn complete(
     comments: Option<Result<Vec<String>, String>>,
     changes: Option<Result<Vec<String>, String>>,
     said: &Said,
-) -> Result<Found, String> {
-    let number = local.found.number.clone();
+) -> Result<Plan, String> {
+    let mut found = local.plan.found;
+    let number = found.number.clone();
     let lines = match (local.on_ref, comments, patterns.comments.as_deref()) {
         (true, ..) => None,
         (false, Some(answer), _) => Some(answer?),
@@ -1705,7 +1552,6 @@ fn complete(
     if let Some(why) = local.voided {
         return Err(why);
     }
-    let mut found = local.found;
     if let Some(branch) = &found.branch {
         if let Some(answer) = changes {
             found.changes = answer?;
@@ -1726,8 +1572,7 @@ fn complete(
     // They are read too, in every form of the list, for a plan whose next step would be the fixer after a review, to
     // know whether the review left anything to fix (#765); the list still prints no count (WB-STATUS-353). The short
     // and porcelain forms of one plan read nothing for it (WB-STATUS-351).
-    let to_fix = found.next == Some("fixer") && found.review.is_some_and(|(_, fixed)| !fixed);
-    let for_move = to_fix && local.listing;
+    let for_move = local.listing && situation::is_review_to_fix(&found);
     if let (Some((round, _)), true, Some(change)) =
         (found.review, local.with_findings || for_move, found.changes.first())
     {
@@ -1736,12 +1581,8 @@ fn complete(
                 if local.with_findings {
                     found.findings_open = read.map(|(open, _)| open);
                 }
-                // A review with no must, whose comment is found: nothing to fix, the next step is a person's (#765).
-                if to_fix && read.is_some_and(|(open, of_round)| open == 0 && of_round) {
-                    found.no_must = true;
-                    found.next = Some(PERSON);
-                    found.next_start = None;
-                }
+                // A review with no must counts only where its comment is found (#765).
+                found.review_clean = read.is_some_and(|(open, of_round)| open == 0 && of_round);
             }
             Err(why) => found.findings_unread = Some(why),
         }
@@ -1774,7 +1615,7 @@ fn complete(
         said_once(&mut found.from, local.missing.as_deref());
         found.tracker_unread = false;
     }
-    Ok(found)
+    Ok(Plan::of(found))
 }
 
 /// The findings of the level `must` or `open` of the reviewer's round `round` of `number`, from the comments of its change
@@ -2117,18 +1958,18 @@ impl Got {
         patterns: &Patterns,
         asked: (&HashSet<&str>, &HashSet<&str>),
         locals: &mut [Option<Local>],
-        results: &mut [Option<Result<Found, String>>],
+        results: &mut [Option<Result<Plan, String>>],
         said: &Said,
     ) {
         for (at, slot) in locals.iter_mut().enumerate() {
             let Some(local) = slot.as_ref() else { continue };
-            let number = local.found.number.as_str();
+            let number = local.plan.found.number.as_str();
             let comments = if !local.on_ref && asked.0.contains(number) {
                 Some(self.comments("issue_comments", number))
             } else {
                 None
             };
-            let changes = match local.found.branch.as_deref() {
+            let changes = match local.plan.found.branch.as_deref() {
                 Some(branch) if asked.1.contains(branch) => Some(self.changes("change_of_branch", branch)),
                 _ => None,
             };
@@ -2298,10 +2139,10 @@ impl Stream {
     fn write(
         &mut self,
         head: &json_form::Gathered,
-        results: &[Option<Result<Found, String>>],
+        results: &[Option<Result<Plan, String>>],
         locals: &[Option<Local>],
         read_up_to: usize,
-        shown: &dyn Fn(&Found) -> bool,
+        shown: &dyn Fn(&Plan) -> bool,
         out: &mut dyn Write,
     ) {
         match self.form {
@@ -2317,15 +2158,15 @@ impl Stream {
                     .enumerate()
                     .filter(|(at, _)| !self.written[*at])
                     .filter_map(|(at, result)| match result {
-                        Some(Ok(found)) if shown(found) => Some((json_key(found), at)),
+                        Some(Ok(plan)) if shown(plan) => Some((json_key(plan), at)),
                         _ => None,
                     })
                     .filter(|(key, _)| bound.as_ref().is_none_or(|bound| key < bound))
                     .collect();
                 ready.sort();
                 for (_, at) in ready {
-                    if let Some(Ok(found)) = &results[at] {
-                        let _ = out.write_all(json_form::plan_line(head, found).as_bytes());
+                    if let Some(Ok(plan)) = &results[at] {
+                        let _ = out.write_all(json_form::plan_line(head, plan).as_bytes());
                         let _ = out.flush();
                     }
                     self.written[at] = true;
@@ -2333,9 +2174,9 @@ impl Stream {
             }
             Form::Short | Form::Porcelain => {
                 while let Some(Some(result)) = results.get(self.next) {
-                    if let Ok(found) = result {
-                        if shown(found) {
-                            let _ = out.write_all(short_line(found, self.color).as_bytes());
+                    if let Ok(plan) = result {
+                        if shown(plan) {
+                            let _ = out.write_all(short_line(plan, self.color).as_bytes());
                             let _ = out.flush();
                         }
                     }
@@ -2347,26 +2188,22 @@ impl Stream {
 }
 
 /// Where a plan goes in the JSON form (#378): its heading, then its stage, then its number.
-type JsonKey = (usize, (usize, (u8, u64, String)));
+type JsonKey = (Heading, (usize, (u8, u64, String)));
 
-fn json_key(found: &Found) -> JsonKey {
-    let heading = [WAITING, FLOW, DONE]
-        .iter()
-        .position(|heading| *heading == json_form::heading_of(found))
-        .unwrap_or(0);
-    (heading, sort_key(found))
+fn json_key(plan: &Plan) -> JsonKey {
+    (plan.situation.heading, sort_key(&plan.found))
 }
 
 /// The first place in the JSON form that a plan read but for its answers can take (#570). Its stage and its number are
 /// known; its heading is too, unless the comments of the tracker can still give it a question or an answer that waits
 /// for a person: then it may wait for a person, the first heading.
 fn json_bound(local: &Local) -> JsonKey {
-    let key = json_key(&local.found);
-    if !local.on_ref && local.found.closed.is_none() {
-        (0, key.1)
-    } else {
-        key
-    }
+    let (heading, place) = json_key(&local.plan);
+    let first = match heading {
+        Heading::Flow if !local.on_ref => Heading::Waiting,
+        heading => heading,
+    };
+    (first, place)
 }
 
 /// The order of the jobs in the long form and the JSON form (#284): by stage, then by number, the jobs with no stage first.
@@ -2617,12 +2454,13 @@ pub fn status(
     // For one issue whose ref is not as `wb` writes it: the diagnosis, which commit does not count and why. It is never
     // taken as counting, and no stage is said (#284).
     let mut diagnosis: Vec<String> = Vec::new();
-    let mut read: Vec<Found> = Vec::new();
+    let mut read: Vec<Plan> = Vec::new();
     // The folders of the starts are read once for every issue (#300).
     let starts = state.map(crate::clean::Starts::read);
     // Whether a plan read has a line in the list: not broken, listed (in the list), and at the stage asked for.
-    let wanted = |found: &Found| stage.is_none_or(|word| found.stage().is_some_and(|(shown, _)| shown == word));
-    let in_list = |found: &Found| found.broken.is_none() && (only.is_some() || found.listed()) && wanted(found);
+    let wanted = |plan: &Plan| stage.is_none_or(|word| plan.found.stage().is_some_and(|(shown, _)| shown == word));
+    let in_list =
+        |plan: &Plan| plan.found.broken.is_none() && (only.is_some() || plan.situation.listed) && wanted(plan);
     // The JSON form, the short form and the porcelain form write each plan's line as soon as it and every plan before
     // it are read (#570); the long form, whose columns are as wide as its widest plan, is written once all are read.
     let mut stream = Stream {
@@ -2643,10 +2481,10 @@ pub fn status(
         let _ = out.write_all(json_form::repository_line(&head).as_bytes());
         let _ = out.flush();
     }
-    let shown_in_stream = |found: &Found| match look.form {
-        Form::Json => in_list(found),
+    let shown_in_stream = |plan: &Plan| match look.form {
+        Form::Json => in_list(plan),
         // One plan has its line where the list has one for it (#671).
-        _ => in_list(found) && found.listed() && read_by_the_list,
+        _ => in_list(plan) && plan.situation.listed && read_by_the_list,
     };
     // The list asks the tracker and the git server before it reads the plans (#569), and reads each plan of this
     // repository while they answer (#570); one plan is read as before.
@@ -2657,7 +2495,7 @@ pub fn status(
     let asking = !comments_of.is_empty() || !changes_of.is_empty();
     // `held` reads a mode of this thread, so it is checked here once, before the patterns run in other threads.
     let held = if asking { starter::held(root) } else { Ok(()) };
-    let mut results: Vec<Option<Result<Found, String>>> = issues.iter().map(|_| None).collect();
+    let mut results: Vec<Option<Result<Plan, String>>> = issues.iter().map(|_| None).collect();
     std::thread::scope(|scope| {
         let (send, answers) = std::sync::mpsc::channel::<Answer>();
         if asking {
@@ -2731,7 +2569,7 @@ pub fn status(
     for (number, result) in issues.into_iter().zip(results) {
         match result.unwrap_or_else(|| Err("it was not read".to_string())) {
             // A job whose ref is not as `wb writes it is not read: nothing on it counts, and it is never left out (#284).
-            Ok(found) if found.broken.is_some() => {
+            Ok(Plan { found, .. }) if found.broken.is_some() => {
                 if only.is_some() {
                     // The reason is under `Not read` already, and is not said twice.
                     let reason = issue::shown(found.broken.as_deref().unwrap_or(""));
@@ -2754,7 +2592,8 @@ pub fn status(
                     issue::shown(found.broken.as_deref().unwrap_or("")),
                 ));
             }
-            Ok(found) => {
+            Ok(plan) => {
+                let found = &plan.found;
                 if let Some(why) = &found.title_unread {
                     let _ = writeln!(
                         err,
@@ -2773,7 +2612,7 @@ pub fn status(
                     );
                     said.after(err, why);
                 }
-                read.push(found)
+                read.push(plan)
             }
             Err(why) => {
                 failed_raw.push(json_form::NotRead {
@@ -2788,7 +2627,7 @@ pub fn status(
 
     // Without `issue_comments`, a job whose ref holds no stamp has no question or answer read (#333): said once. A job
     // whose ref holds a stamp is read from its ref, and there is nothing to say of it.
-    if patterns.comments.is_none() && read.iter().any(|found| found.tracker_unread) {
+    if patterns.comments.is_none() && read.iter().any(|plan| plan.found.tracker_unread) {
         let _ = writeln!(err, "wb status: watchbill.yml has no `issue_comments`, so no question or answer is read from the tracker for a plan whose ref holds no stamp; the questions and answers of a plan whose ref holds a stamp are read from its ref.");
     }
     // An open question is answered with `wb answer`, as the hint under `Plans waiting for you` says: no line of the
@@ -2796,9 +2635,9 @@ pub fn status(
     // A job that is done is not listed (#282): only `wb status <plan>`, asked by name, says it. A job not broken down has
     // no line, unless a person's move is open on it (#284).
     if only.is_none() {
-        read.retain(|found| found.listed());
+        read.retain(|plan| plan.situation.listed);
     }
-    let jobs: Vec<&Found> = read.iter().filter(|found| wanted(found)).collect();
+    let jobs: Vec<&Plan> = read.iter().filter(|plan| wanted(plan)).collect();
     let show_failed = stage.is_none_or(|word| word == NOT_READ_WORD);
     // A ref of 0.12.0, or a job of `wb add` before #655 under refs/watchbill/jobs/, is read by no command (#365, #655):
     // listed under Not read, with how to take its text into a plan.
@@ -2880,47 +2719,27 @@ pub fn status(
     let mut sections: Vec<String> = Vec::new();
     // By stage, then by number: the jobs with no stage first (#284).
     let mut jobs = jobs;
-    jobs.sort_by_key(|found| sort_key(found));
+    jobs.sort_by_key(|plan| sort_key(&plan.found));
     let widths = Widths::of(&jobs);
-    for (heading, code) in [(WAITING, "31"), (FLOW, "32"), (DONE, "")] {
-        let here: Vec<&&Found> = jobs
+    for (heading, word, code) in [
+        (Heading::Waiting, WAITING, "31"),
+        (Heading::Flow, FLOW, "32"),
+        (Heading::Done, DONE, ""),
+    ] {
+        let here: Vec<&Plan> = jobs
             .iter()
-            .filter(|found| match heading {
-                WAITING => found.closed.is_none() && found.person_move().is_some(),
-                FLOW => found.closed.is_none() && found.person_move().is_none(),
-                _ => found.closed.is_some(),
-            })
+            .filter(|plan| plan.situation.heading == heading)
+            .copied()
             .collect();
         if here.is_empty() {
             continue;
         }
-        let mut text = format!("{}:\n", heading);
-        if hints && heading == WAITING {
-            if here.iter().any(|found| found.person_move() == Some('P')) {
-                text.push_str("  (use \"wb accept <plan>...\" to accept the plan)\n");
-            }
-            // A plan of `wb plan` to plan, or one whose next step is the planner's next round (#557).
-            if here.iter().any(|found| {
-                found.person_move() == Some('L')
-                    && !found.unfolded
-                    && !found.no_must
-                    && (found.plan_state.is_some() || found.next_round().is_some_and(|(role, _)| role == "planner"))
-            }) {
-                text.push_str("  (use \"wb start planner <plan>...\" to plan it)\n");
-            }
-            // A plan whose answers the planner has not folded into its file yet (#661).
-            if here
-                .iter()
-                .any(|found| found.unfolded && found.person_move() == Some('L'))
-            {
-                text.push_str("  (use \"wb start planner <plan>\" to fold in the answers)\n");
-            }
-            if here.iter().any(|found| !found.questions.is_empty()) {
-                text.push_str("  (use \"wb answer <plan>...\" to answer its questions)\n");
-            }
+        let mut text = format!("{}:\n", word);
+        if hints {
+            text.push_str(&hint_lines(&here));
         }
-        for found in here {
-            let row = widths.row(found);
+        for plan in here {
+            let row = widths.row(plan);
             if look.color && !code.is_empty() {
                 text.push_str(&format!("\t\x1b[{}m{}\x1b[m\n", code, row));
             } else {
@@ -2928,17 +2747,20 @@ pub fn status(
             }
             // One plan that cannot start its first agent step for its own state (#367): stale, or written and not
             // accepted. A dry run says why, in every check of a start.
-            if hints && only.is_some() && found.blocks_the_tester() {
+            if hints && only.is_some() && plan.situation.tester_held {
                 text.push_str(&format!(
                     "  (use \"wb start tester {} -n\" to see why it cannot start)\n",
-                    issue::shown(&found.word)
+                    issue::shown(&plan.found.word)
                 ));
             }
         }
         sections.push(text);
     }
+    // The one plan asked for, and its facts.
+    let one = read.first();
+    let facts_of_one = one.map(|plan| &plan.found);
     // One issue: each acceptance that holds, by its object, and the merge that closed it (#282).
-    if let (Some(_), None, Some(found)) = (only, stage, read.first()) {
+    if let (Some(_), None, Some(found)) = (only, stage, facts_of_one) {
         let mut lines: Vec<String> = found.acceptances.clone();
         lines.extend(
             found
@@ -2958,7 +2780,7 @@ pub fn status(
         Some(Found {
             ledger: Some(ledger), ..
         }),
-    ) = (only, stage, read.first())
+    ) = (only, stage, facts_of_one)
     {
         let lines = crate::session_status::sessions(ledger, state);
         if !lines.is_empty() {
@@ -2969,7 +2791,7 @@ pub fn status(
         }
     }
     // One plan of `wb plan`: its state (#365), as `wb plan show` says it.
-    if let (Some(number), None, Some(_)) = (only, stage, read.first()) {
+    if let (Some(number), None, Some(_)) = (only, stage, facts_of_one) {
         if let Some(state) = crate::plan::state_said(root, number, &keys) {
             sections.push(format!("plan: {}\n", state));
         }
@@ -3021,7 +2843,7 @@ pub fn status(
     }
     // One issue: the names of its open questions, and of its answered ones, each in the order they were asked (#284,
     // #639), and the findings open of its newest review (#639). They are facts about the issue.
-    if let (Some(_), None, Some(found)) = (only, stage, read.first()) {
+    if let (Some(_), None, Some(found)) = (only, stage, facts_of_one) {
         let names = |names: &[String]| {
             names
                 .iter()
@@ -3051,33 +2873,14 @@ pub fn status(
             waits: Some((role, name)),
             ..
         }),
-    ) = (only, stage, read.first())
+    ) = (only, stage, facts_of_one)
     {
         sections.push(format!("waits for: {} ({})\n", issue::shown(role), issue::shown(name)));
     }
-    // One issue: a session ended needing a person, and nothing has started since (#311).
-    if let (
-        Some(_),
-        None,
-        Some(Found {
-            person: Some(reason), ..
-        }),
-    ) = (only, stage, read.first())
-    {
-        // Where the planner's next round is the move, the line of the plan says it (#557). Else a person moves, and
-        // where no question is open, the command to go on once the person has acted names the role the order of the
-        // roles gives, with its round (#722).
-        if let Some(found) = read.first().filter(|found| found.next_round().is_none()) {
-            let mut text = format!("waits for: person ({})\n", reason);
-            if let (true, Some((role, _))) = (hints, found.go_on()) {
-                text.push_str(&format!(
-                    "  (use \"wb start {} {}\" to go on once a person has acted)\n",
-                    issue::shown(role),
-                    issue::shown(&found.word)
-                ));
-            }
-            sections.push(text);
-        }
+    // One issue: a session ended needing a person, and nothing has started since (#311). Where the planner's next round
+    // is next, the line of the plan says it (#557), and not this.
+    if let (Some(_), None, Some(plan)) = (only, stage, one) {
+        sections.extend(plan.reason_section(hints));
     }
     // One issue: the reason itself, in full, as the session wrote it (#368). It is on no line of a plan.
     if let (
@@ -3087,14 +2890,14 @@ pub fn status(
             person_raw: Some(reason),
             ..
         }),
-    ) = (only, stage, read.first())
+    ) = (only, stage, facts_of_one)
     {
         if let Some(block) = reason_block(reason) {
             sections.push(block);
         }
     }
     // One issue: the lines it was worked out from, below what was printed of it.
-    if let (Some(_), false, Some(found)) = (only, sections.is_empty(), read.first()) {
+    if let (Some(_), false, Some(found)) = (only, sections.is_empty(), facts_of_one) {
         let lines: String = found.from.iter().map(|line| format!("  {}\n", line)).collect();
         sections.push(format!("Worked out from:\n{}", lines));
     }
@@ -3103,7 +2906,7 @@ pub fn status(
     if let Some(state) = state {
         if let (Some(number), None) = (only, stage) {
             let mut lines: Vec<String> = Vec::new();
-            for (role, round) in read.first().map(|found| found.empty.iter()).into_iter().flatten() {
+            for (role, round) in facts_of_one.map(|found| found.empty.iter()).into_iter().flatten() {
                 lines.push(format!("{} round {}: no commit came back", issue::shown(role), round));
             }
             lines.extend(crate::clean::cut_off(state, number).iter().map(|cut| cut.line()));
@@ -3129,7 +2932,7 @@ pub fn status(
         Some(Found {
             branch: Some(branch), ..
         }),
-    ) = (only, stage, read.first())
+    ) = (only, stage, facts_of_one)
     {
         let head = ["refs/heads/", "refs/remotes/origin/"].iter().find_map(|prefix| {
             git(
@@ -3199,9 +3002,44 @@ pub(crate) fn hints_on(root: &str) -> Result<bool, String> {
     document.boolean(&place).map_err(|why| why.to_string())
 }
 
+/// The hint lines under a heading (#284): one for each command that a plan of `here` gives.
+fn hint_lines(here: &[&Plan]) -> String {
+    [
+        (Hint::Accept, "  (use \"wb accept <plan>...\" to accept the plan)\n"),
+        (Hint::Plan, "  (use \"wb start planner <plan>...\" to plan it)\n"),
+        (
+            Hint::Fold,
+            "  (use \"wb start planner <plan>\" to fold in the answers)\n",
+        ),
+        (
+            Hint::Answer,
+            "  (use \"wb answer <plan>...\" to answer its questions)\n",
+        ),
+    ]
+    .iter()
+    .filter(|(hint, _)| here.iter().any(|plan| plan.situation.hint == Some(*hint)))
+    .map(|(_, line)| *line)
+    .collect()
+}
+
+/// The letter of the short form for why a person must move (#284): `Q` a question is open, `N` a session ended needing a
+/// person, `W` an answer waits for a person, `P` a plan awaits its acceptance, `L` a plan to look at, to plan or to merge.
+/// None after the last round of review, which the short form has no letter for.
+fn letter_of(why: Why) -> Option<char> {
+    match why {
+        Why::Question => Some('Q'),
+        Why::NeedsPerson => Some('N'),
+        Why::Answer => Some('W'),
+        Why::Accept => Some('P'),
+        Why::Look => Some('L'),
+        Why::Rounds => None,
+    }
+}
+
 /// The line of a job in the short and the porcelain forms (#284): two columns as git has them, the stage letter and why a
 /// person must move, then the number and the branch. Coloured as git colours them: the first column green, the second red.
-fn short_line(found: &Found, color: bool) -> String {
+fn short_line(plan: &Plan, color: bool) -> String {
+    let (found, why) = (&plan.found, plan.situation.why);
     let column = |letter: Option<char>, code: &str| match letter {
         None => " ".to_string(),
         Some(letter) if color => format!("\x1b[{}m{}\x1b[m", code, letter),
@@ -3210,7 +3048,7 @@ fn short_line(found: &Found, color: bool) -> String {
     let mut line = format!(
         "{}{} {}",
         column(found.stage().map(|stage| stage.1), "32"),
-        column(found.person_move(), "31"),
+        column(why.and_then(letter_of), "31"),
         crate::plan::shown(&found.number)
     );
     if let Some(branch) = &found.branch {
@@ -3229,9 +3067,13 @@ struct Widths {
 }
 
 impl Widths {
-    fn of(jobs: &[&Found]) -> Widths {
-        let widest =
-            |of: &dyn Fn(&Found) -> String| jobs.iter().map(|found| of(found).chars().count()).max().unwrap_or(0);
+    fn of(jobs: &[&Plan]) -> Widths {
+        let widest = |of: &dyn Fn(&Found) -> String| {
+            jobs.iter()
+                .map(|plan| of(&plan.found).chars().count())
+                .max()
+                .unwrap_or(0)
+        };
         Widths {
             number: widest(&number_of),
             branch: widest(&|found| found.branch.as_deref().map(issue::shown).unwrap_or_default()),
@@ -3240,7 +3082,8 @@ impl Widths {
     }
 
     /// The line of a job, without its indent: the columns, the text, and the title last where there is one.
-    fn row(&self, found: &Found) -> String {
+    fn row(&self, plan: &Plan) -> String {
+        let found = &plan.found;
         let pad =
             |text: String, width: usize| format!("{}{}", text, " ".repeat(width.saturating_sub(text.chars().count())));
         let mut columns = vec![pad(number_of(found), self.number)];
@@ -3253,7 +3096,7 @@ impl Widths {
         if self.change > 0 {
             columns.push(pad(changes_of(found), self.change));
         }
-        let text = found.text();
+        let text = plan.text();
         if !text.is_empty() {
             columns.push(text);
         }

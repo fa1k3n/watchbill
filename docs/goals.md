@@ -78,9 +78,11 @@ Each of the three has one purpose. An idea that fails the test of the tool it is
    Where a rule can be checked, software checks it and stops what is not allowed.
    Where a rule cannot be checked, that is said.
 4.
-   **People keep the decisions that are theirs.**
+   **People keep the decisions that are theirs, and only those reach them.**
    A person decides what is built, accepts the reading of it before work starts, and merges the result.
    An agent does none of these.
+   What a rule or the written record can settle never reaches a person.
+   What does reach one says what is decided, why it comes up, and what each choice means, in the person's words.
 5.
    **Duties are separated.**
    No work is checked by the one who did it.
@@ -124,7 +126,7 @@ An issue that changes a verdict changes its row.
 | 1. Fits the workflow | Partly: any tracker and git server with a command line, by a pattern the team writes. `wb init` writes the patterns for GitHub and GitLab only. The CI and the requirements tool are names and nothing more. `wb` installs on Fedora and Enterprise Linux only | |
 | 2. What the agents are told | Held for what `wb` hands out: the pinned revision, `wb check`. `wb start <role>` posts the stamp and starts the session with that prompt itself. A session started by hand is the word of the one who started it, and so is the effort of a runner whose `start` cannot set it | |
 | 3. Rules enforced | Partly: held for unattended starts, as `docs/rules-held.md` lists. At a terminal, the pinned revision, the acceptance, the planner's runner and the placeholders are checked in code. What a session of a plan with an accepted file reads and changes is held by its view, and what the planner and a role with no plan's file change by theirs (#202). No other limit of the rule table is | #28 names each limit and what holds it; then the pieces #28 writes |
-| 4. People keep the decisions | Partly: `wb accept` asks for a person's word, signed by a key of `.watchbill/signers` (#235), which a session in a view cannot reach. That an agent cannot merge rests on the git server's settings, which are the organisation's | Signed records rebuilt from git (#496) |
+| 4. People keep the decisions, and only those reach them | Partly: `wb accept` asks for a person's word, signed by a key of `.watchbill/signers` (#235), which a session in a view cannot reach. That an agent cannot merge rests on the git server's settings, which are the organisation's. What `wb` checks in code it refuses without asking a person; at a terminal some limits of the rule table, such as the rounds of review, are left to the person (`docs/rules-held.md`). A role is told to ask with what is unclear, why it matters, the choices and a suggestion, not yet in the person's words, and `wb` does not check it. That a role asks only what the record leaves open rests on its prompt | Signed records rebuilt from git (#496). The form of a question (#732) |
 | 5. Duties separated | Partly: the rule table says it, and the stamps say which session held which role | #493: each role's end a signed record, and every gate refused by `wb start` |
 | 6. Sees only the code it needs | Partly: a session that `wb start <role>` starts for a plan with an accepted file runs in a view, in bubblewrap. It sees the paths of its lists and no history, and its commits come back only where `changes` allows ([The view](view.md#the-view)). `wb accept` checks that the lists hold what each file needs to build, by the team's own command `needs` ([below](plans.md#the-lists-checked-at-acceptance)). The planner and a session for a plan with no file run in a view of every file of `HEAD`, with no history (#202). A session started by hand sees the whole checkout. What still leaks is [said below](view.md#what-still-leaks) | No issue yet for a session started by hand |
 | 7. Code goes only where allowed | Partly: checked for the planner. A session in a view reaches only the endpoints its runner's `reach` names ([The network of a view](view.md#the-view)) | The other roles, #11. No issue yet for a local model for them |

@@ -1,10 +1,13 @@
 //! How a session ended (#415): the line `end: <word>` of its signed record `[end] <stamp>` on the plan's ref (#366),
-//! which `wb start` writes when the session ends, and which `wb log` and `wb status` read. The word is one of `WORDS`;
+//! which `wb start` writes when the session ends, and which `wb log` and `wb status` read. A round with no end, whose
+//! session no longer runs, gets its end from a take-back (`wb start --take-back`, `wb clean`): `brought` where its work
+//! was brought into the plan (WB-BUILD-466), else `interrupted` (WB-BUILD-516). The word is one of `WORDS`;
 //! `unknown` is worked out where a stamp has no end that counts, and is never written (WB-BUILD-221). What decides is
 //! the record alone, never the lines a start leaves on a machine (WB-STATUS-184).
 //!
 //! After the line `end:` the end holds (#680), in this order: a line `taken back: <whole hash>` for each commit taken
-//! back from the view, oldest first (WB-BUILD-371); `seconds: <n>`, the whole seconds the session ran (WB-BUILD-372);
+//! back from the view, oldest first (WB-BUILD-371); `seconds: <n>`, the whole seconds the session ran (WB-BUILD-372),
+//! which an end by a take-back has not, as they are not known;
 //! and, where the proxy of `reach` refused connections, `refused: <count>` and a line `refused to: <host>:<port>` for
 //! each place it refused, at most 20 (WB-BUILD-373). `wb log` and `wb status` read how a session
 //! ended, how long it ran and what was taken back from these lines alone (`said`, WB-STATUS-345), never from `outcome`
@@ -12,8 +15,12 @@
 
 use crate::stamps::{self, Kind, Ledger};
 
-/// The words of the line `end:`, the only ones `wb start` writes (WB-BUILD-217, WB-BUILD-221).
-pub const WORDS: [&str; 4] = ["completed", "failed", "cancelled", "interrupted"];
+/// The words of the line `end:`, the only ones `wb` writes (WB-BUILD-467, WB-BUILD-221).
+pub const WORDS: [&str; 5] = ["completed", "failed", "cancelled", "interrupted", BROUGHT];
+
+/// The word of the end of a round whose work a take-back brought into the plan (WB-BUILD-466): neither `failed` nor
+/// `interrupted`, so no gate of an unattended start holds for it (WB-BUILD-467).
+pub const BROUGHT: &str = "brought";
 
 /// How a session with no end that counts ended, as `wb log` and `wb status` say it (WB-STATUS-182).
 pub const UNKNOWN: &str = "unknown";
@@ -52,7 +59,7 @@ pub fn of_message(message: &str) -> &'static str {
 /// the `seconds` the session ran, and, where the proxy refused anything, how many it `refused` and the `places`, each
 /// already shown as `wb` shows untrusted text, on one line.
 pub fn lines(taken: &[String], seconds: u64, refused: usize, places: &[String]) -> String {
-    let mut text: String = taken.iter().map(|commit| format!("taken back: {}\n", commit)).collect();
+    let mut text = taken_lines(taken);
     text.push_str(&format!("seconds: {}\n", seconds));
     if refused > 0 {
         text.push_str(&format!("refused: {}\n", refused));
@@ -66,6 +73,11 @@ pub fn lines(taken: &[String], seconds: u64, refused: usize, places: &[String]) 
 /// `1 connection`, `3 connections`: how many the proxy refused, as a line says it.
 pub(crate) fn connections(count: usize) -> String {
     format!("{} connection{}", count, if count == 1 { "" } else { "s" })
+}
+
+/// The line `taken back: <hash>` of each of the commits `taken`, in their order.
+pub fn taken_lines(taken: &[String]) -> String {
+    taken.iter().map(|commit| format!("taken back: {}\n", commit)).collect()
 }
 
 /// What the end of a session says (#680): how it ended, how long it ran, and the commits taken back, oldest first.
@@ -143,7 +155,7 @@ fn end_of<'a>(ledger: &'a Ledger, session: &str) -> Option<&'a stamps::Entry> {
         .find(|entry| stamps::session_named(&entry.first, stamps::END) == Some(session))
 }
 
-/// How the session of the stamp `session` ended, from its end on the ref of `ledger` that counts (WB-STATUS-181), or
+/// How the session of the stamp `session` ended, from its end on the ref of `ledger` that counts (WB-STATUS-442), or
 /// `unknown` where it has none (WB-STATUS-182). An end that is not signed with the role `start` does not count
 /// (WB-STATUS-206); of two ends of one session only the first counts (#366).
 pub fn of_session(ledger: &Ledger, session: &str) -> &'static str {

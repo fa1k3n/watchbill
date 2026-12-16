@@ -1119,13 +1119,20 @@ fn test_WB_CMD_418_upgrade_says_its_leftovers_by_kind_with_one_hint_each_and_the
             "warning: 5 files under .watchbill/issues/ are not read since 0.13.0\n\
              hint: git mv them to .watchbill/plans/ on their branch, or git rm them\n\
              warning: 4 refs under refs/watchbill/jobs/ are not read since 0.14.0\n\
-             hint: take each into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"\n"
+             hint: take each into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"\n\
+             hint: \"wb upgrade -n -v\" names each with its own command\n"
         );
         let out = text(&run.stdout);
         assert_eq!(out.lines().next(), Some(pin_line(&hash).as_str()), "{}", out);
-        assert!(!out.contains(&hash), "{}", out);
-        // Each file and line it writes is still said (WB-UPGRADE-5).
-        assert!(out.contains("  set     "), "{}", out);
+        // Each file and line it writes is still said, the revision whole, as it is written (WB-UPGRADE-5).
+        let installed = watchbill::manifest::revision_hash(Path::new(watchbill::manifest::PACKAGE_FOLDER)).unwrap();
+        assert!(
+            out.lines().any(|line| line.starts_with("  set     ")
+                && line.contains(&format!(" revision: '{}' ", installed))
+                && line.contains(&hash)),
+            "{}",
+            out
+        );
     }
 }
 
@@ -1141,8 +1148,47 @@ fn test_WB_CMD_418_one_leftover_of_a_kind_is_said_as_one() {
         "warning: 1 file under .watchbill/issues/ is not read since 0.13.0\n\
          hint: git mv it to .watchbill/plans/ on its branch, or git rm it\n\
          warning: 1 ref under refs/watchbill/jobs/ is not read since 0.14.0\n\
-         hint: take it into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"\n"
+         hint: take it into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\"\n\
+         hint: \"wb upgrade -n -v\" names each with its own command\n"
     );
+}
+
+#[test]
+fn test_WB_CMD_418_a_job_taken_out_is_only_to_be_deleted_and_the_hint_says_how_many_are_to_be_taken_in() {
+    // Each case: how many jobs are still to be taken in, how many were taken out, and the hint of the refs.
+    for (kept, out, hint) in [
+        (
+            0,
+            1,
+            "hint: it is in a plan already or was taken out: \"git update-ref -d <ref>\"",
+        ),
+        (
+            0,
+            2,
+            "hint: each is in a plan already or was taken out: \"git update-ref -d <ref>\"",
+        ),
+        (
+            2,
+            1,
+            "hint: take 2 of them into a plan with \"wb plan -b\", then \"git update-ref -d <ref>\" for each of the 3",
+        ),
+    ] {
+        let (folder, _) = with_leftovers(0, kept);
+        put(&folder.path, "removed", "");
+        git(&folder.path, &["add", "--", "removed"]);
+        git(&folder.path, &["commit", "-q", "-m", "The marker of a job taken out"]);
+        for n in 0..out {
+            let name = format!("refs/watchbill/jobs/{}", format!("{}", n + 1).repeat(40));
+            git(&folder.path, &["update-ref", &name, "HEAD"]);
+        }
+
+        let run = wb(&folder.path, &["upgrade", "-n"], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        let err = text(&run.stderr);
+        assert_eq!(err.lines().nth(1), Some(hint), "{}", err);
+        assert_eq!(err.lines().count(), 3, "{}", err);
+    }
 }
 
 #[test]

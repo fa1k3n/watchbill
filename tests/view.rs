@@ -7405,7 +7405,7 @@ fn test_WB_BUILD_141_a_file_with_no_question_or_none_new_posts_nothing_after_the
     );
 }
 
-// ---- WB-BUILD-202: after a planner round, the next step as hint lines in git's form, naming no checkout ----
+// ---- WB-CMD-421 (WB-BUILD-202 before #733): after a planner round, the next step as hint lines in git's form, naming no checkout ----
 
 /// The hint of a planner round whose plan's file of 54 holds questions.
 const ANSWER_HINT: &str = "  (use \"wb answer 54\" to answer them, then \"wb start planner 54\" to plan again)";
@@ -7444,8 +7444,8 @@ fn hints_of(run: &Output) -> Vec<String> {
 }
 
 #[test]
-fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_questions_the_hint_names_wb_answer_and_wb_start_planner() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_after_a_planner_round_whose_file_holds_questions_the_hint_names_wb_answer_and_wb_start_planner() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     let bench = bench();
@@ -7456,8 +7456,8 @@ fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_questions_the_hint_n
 }
 
 #[test]
-fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_no_question_the_hint_names_wb_accept() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_after_a_planner_round_whose_file_holds_no_question_the_hint_names_wb_accept() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     let bench = bench();
@@ -7468,8 +7468,8 @@ fn test_WB_BUILD_202_after_a_planner_round_whose_file_holds_no_question_the_hint
 }
 
 #[test]
-fn test_WB_BUILD_202_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_planner_round_off() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_planner_round_off() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // With `status_hints: true` the hint is there; with `false`, none, with questions or without.
@@ -7493,8 +7493,8 @@ fn test_WB_BUILD_202_status_hints_false_in_watchbill_yml_turns_the_hint_of_a_pla
 }
 
 #[test]
-fn test_WB_BUILD_202_with_q_a_planner_round_prints_no_hint() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_with_q_a_planner_round_prints_no_hint() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // Without -q the hint is there; with -q or --quiet, none, with questions or without.
@@ -7519,7 +7519,7 @@ fn test_WB_BUILD_202_with_q_a_planner_round_prints_no_hint() {
 }
 
 #[test]
-fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
+fn test_WB_CMD_421_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
     // The planner's file of a kept view comes back onto the plan's ref by `--take-back` (#404): the next step is named,
     // as `wb status` names it. A take-back posts no questions commit (#606), so where the file holds questions there is
     // nothing for `wb answer` yet, and no hint is given (the review of 555e031).
@@ -7561,7 +7561,7 @@ fn test_WB_BUILD_202_a_take_back_of_a_planner_s_file_gives_the_hint_too() {
 }
 
 #[test]
-fn test_WB_BUILD_202_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
+fn test_WB_CMD_421_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
     for quiet in ["-q", "--quiet"] {
         let bench = bench();
         let (folder, _) = keep(
@@ -7584,8 +7584,8 @@ fn test_WB_BUILD_202_with_q_a_take_back_of_a_planner_s_file_prints_no_hint() {
 }
 
 #[test]
-fn test_WB_BUILD_202_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_no_hint() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_no_hint() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // The first round brings the file back and names the next step; a second round that writes the same file brings
@@ -7609,8 +7609,8 @@ fn test_WB_BUILD_202_a_round_that_brings_nothing_new_onto_the_plan_s_ref_prints_
 }
 
 #[test]
-fn test_WB_BUILD_202_a_planner_round_that_ends_with_1_for_another_limit_prints_no_hint() {
-    if !sandbox("test_WB_BUILD_202") {
+fn test_WB_CMD_421_a_planner_round_that_ends_with_1_for_another_limit_prints_no_hint() {
+    if !sandbox("test_WB_CMD_421") {
         return;
     }
     // The session ends with 3: the file comes back onto the plan's ref all the same, the start ends with 1, and the next

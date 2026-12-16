@@ -1465,3 +1465,34 @@ fn test_WB_CMD_408_log_names_each_host_the_proxy_refused_in_a_session_and_how_ma
         assert_eq!(out.matches("Proxy refused:").count(), 1, "{}", out);
     }
 }
+
+#[test]
+fn test_WB_CMD_408_where_the_end_names_as_many_places_as_it_may_log_says_that_there_may_be_more() {
+    for (named, last) in [(20, true), (19, false)] {
+        let folder = set_up();
+        stamps_on_ref(&folder.path, "12", &["[stamp] coder round 1"]);
+        let stamp = git_text(&folder.path, &["rev-parse", "refs/watchbill/plans/12"]);
+        let hosts: String = (0..named)
+            .map(|n| format!("refused to: h{}.example.org:443\n", n))
+            .collect();
+        let end = format!(
+            "[end] {}\nend: completed\nseconds: 5\nrefused: 25\n{}",
+            stamp.trim(),
+            hosts
+        );
+        stamps_on_ref(&folder.path, "12", &[&end]);
+
+        let run = wb(&folder.path, &["log", "12"], "");
+
+        assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
+        let out = text(&run.stdout);
+        let host = format!("      h{}.example.org:443\n", named - 1);
+        assert!(out.contains(&host), "{}", out);
+        assert_eq!(
+            out.contains(&format!("{}      (at most 20 are named)\n", host)),
+            last,
+            "{}",
+            out
+        );
+    }
+}

@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from itertools import zip_longest
 
 
 class WbLibrary:
@@ -28,6 +29,8 @@ class WbLibrary:
         self.running = None
         self.left = None
         self.refs_before = None
+        self.before_answers = None
+        self.editor = None
 
     def _git(self, *args):
         subprocess.run(["git", *args], cwd=self.folder, check=True, capture_output=True, text=True)
@@ -1155,3 +1158,435 @@ class WbLibrary:
         lines = self.result.stderr.splitlines()[1:]
         if lines != ["\t" + name for name in names]:
             raise AssertionError(f"the lines after the refusal are not the names {list(names)}: {self.result.stderr!r}")
+
+    # The plan's ref is the only record: wb reads no tracker and no change (#846).
+
+    NOTICES = ("issue_comment", "change_comment")
+    PATTERNS = (
+        ("issue_text", "issue"),
+        ("issue_address", "issue"),
+        ("issue_comments", "issue"),
+        ("issue_comment_bodies", "issue"),
+        ("change_text", "change"),
+        ("change_address", "change"),
+        ("change_comments", "change"),
+        ("change_comment_bodies", "change"),
+        ("change_of_branch", "branch"),
+        ("issue_comment", "issue"),
+        ("change_comment", "change"),
+    )
+    TRACKER_SCRIPT = (
+        "here=${0%/*}\n"
+        'echo "$*" >> "$here/calls"\n'
+        'if [ -e "$here/cut-off" ]; then echo "The tracker cannot be reached." >&2; exit 1; fi\n'
+        "case $1 in\n"
+        "  issue_comment|change_comment)\n"
+        '    if [ -e "$here/takes-no-notice" ]; then echo "The notice was not taken." >&2; exit 1; fi\n'
+        '    cat >> "$here/posted" ;;\n'
+        '  *) if [ -e "$here/answer.$1" ]; then cat "$here/answer.$1"; fi ;;\n'
+        "esac\n"
+    )
+
+    def the_team_has_a_tracker_whose_every_call_is_written_down(self):
+        """A stand-in `tracker`, first on the PATH of `wb`, that each pattern of .watchbill/watchbill.yml runs, the two
+        that post a notice among them, committed on main. It writes each call to a file of its own and answers what the
+        test gave it. It is called once here, as a pattern calls it, so that a file with no call says that `wb` asked
+        nothing, and not that the stand-in writes nothing down."""
+        self._stand_in("tracker", self.TRACKER_SCRIPT)
+        path = os.path.join(self.folder, ".watchbill", "watchbill.yml")
+        with open(path, encoding="utf-8") as file:
+            text = file.read()
+        if "tracker: none\n" not in text:
+            raise AssertionError(f"watchbill.yml has no line `tracker: none` to change: {text!r}")
+        text = text.replace("tracker: none\n", "tracker: github\n")
+        for key, word in self.PATTERNS:
+            text += f"{key}: 'tracker {key} {{{word}}}'\n"
+        for key in ("issues_comments", "changes_of_branches"):
+            text += f"{key}: 'tracker {key}'\n"
+        self._commit_file(".watchbill/watchbill.yml", text, "The tracker is a stand-in")
+        self._tracker_answers("issue_text", "Asked once by the test.\n")
+        said = subprocess.run(["/bin/sh", "-c", "tracker issue_text 1"], env=self._environment(), capture_output=True,
+                              text=True, check=True).stdout
+        if said != "Asked once by the test.\n" or self._tracker_calls() != ["issue_text 1"]:
+            raise AssertionError(f"the stand-in of the tracker does not work: {said!r}, {self._tracker_calls()}")
+        os.remove(os.path.join(self.stand_ins, "calls"))
+        self._tracker_answers("issue_text", "The text of the issue, as the tracker has it now.\n")
+        self._tracker_answers("change_text", "The description of the change.\n")
+
+    def _tracker_answers(self, key, text):
+        with open(os.path.join(self.stand_ins, f"answer.{key}"), "w", encoding="utf-8") as file:
+            file.write(text)
+
+    def _tracker_calls(self):
+        path = os.path.join(self.stand_ins, "calls")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as file:
+            return file.read().splitlines()
+
+    def the_tracker_should_never_have_been_read(self):
+        """No call of `wb` to the stand-in of the tracker is a read. A notice, `issue_comment` or `change_comment`,
+        is none."""
+        reads = [call for call in self._tracker_calls() if call.split(" ")[0] not in self.NOTICES]
+        if reads:
+            raise AssertionError(f"wb read the tracker: {reads}")
+
+    def the_tracker_is_cut_off(self):
+        """Every call to the tracker fails from now on, as on a machine that does not reach it."""
+        with open(os.path.join(self.stand_ins, "cut-off"), "w", encoding="utf-8"):
+            pass
+
+    def the_tracker_takes_no_notice(self):
+        """Every notice `wb` posts fails from now on."""
+        with open(os.path.join(self.stand_ins, "takes-no-notice"), "w", encoding="utf-8"):
+            pass
+
+    def the_team_has_no_pattern_for_a_notice(self):
+        """The patterns that post a notice are taken out of .watchbill/watchbill.yml, committed on main."""
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
+            lines = file.read().splitlines(keepends=True)
+        kept = [line for line in lines if line.split(":")[0] not in self.NOTICES]
+        if len(lines) - len(kept) != len(self.NOTICES):
+            raise AssertionError(f"watchbill.yml does not hold the patterns {self.NOTICES}: {lines!r}")
+        self._commit_file(".watchbill/watchbill.yml", "".join(kept), "No notice is posted")
+
+    def the_tracker_has_the_change_of_the_branch(self, change, branch):
+        """The tracker answers that the open change of the branch is the one given."""
+        self._tracker_answers("change_of_branch", f"{change}\n")
+        self._tracker_answers("changes_of_branches", f"{branch} {change}\n")
+
+    def the_change_holds_the_review_of_the_plan(self, plan, *findings):
+        """The one comment of the change is the reviewer's of round 1, as `wb` posts it, with the findings given. It
+        takes the place of every comment that was there."""
+        names = "".join(f" f{finding.split('.')[0]}" for finding in findings if re.match(r"[0-9]+\. ", finding))
+        first = f"[reviewer] {plan} round 1{names}"
+        self._tracker_answers("change_comments", first + "\n")
+        self._tracker_answers("change_comment_bodies", "\n".join((first, *findings)) + "\n\0")
+
+    def the_change_holds_no_comment(self):
+        """Every comment of the change is taken away."""
+        self._tracker_answers("change_comments", "")
+        self._tracker_answers("change_comment_bodies", "")
+
+    def the_issue_of_the_plan_holds_a_question(self, plan):
+        """The one comment of the plan's issue is a question of the planner, as `wb` posted it until 0.12.0."""
+        self._tracker_answers("issue_comments", f"[questions] {plan} q1\n")
+        self._tracker_answers("issue_comment_bodies", f"[questions] {plan} q1\n{self.QUESTION}\0")
+
+    def the_plan_is_accepted(self, plan):
+        """`wb accept <plan>`, by the person who may sign."""
+        self.run_wb("accept", plan)
+        self.exit_status_should_be(0)
+
+    def the_plan_has_been_built(self, plan, branch):
+        """On the plan's ref: round 1 of the tester and of the coder, each with an end that names the branch, its head and
+        how long it ran, and no commit taken back."""
+        head = self._git_text("rev-parse", branch)
+        for role in ("tester", "coder"):
+            self._round_on_plan(plan, role, 1, end=None)
+            stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+            self._record_on_plan(plan, f"[end] {stamp}",
+                                 f"branch: {branch}\nhead: {head}\nend: completed\nseconds: 60")
+
+    def the_reviewer_ends_its_round_on_the_plan_with(self, plan, change, *findings):
+        """`wb start reviewer` of the plan at a terminal, in a view, with a session that writes the lines given as its
+        findings and ends with 0. What `wb start` ends with is not looked at, as a notice may fail; the session must have
+        run: the last stamp on the plan's ref is the reviewer's of round 1, and the record of its end comes after it."""
+        words = " ".join(f'"{finding}"' for finding in findings)
+        self._organisation_with_resources("", "", f'printf "%s\\n" {words} > /run/watchbill/change_comment')
+        self.start_the_role_at_a_terminal("reviewer", plan, change)
+        self._the_round_ended(plan, "reviewer")
+
+    def _the_round_ended(self, plan, role):
+        self.the_last_stamp_on_the_plan_should_have_the_line(plan, f"[stamp] {role} round 1")
+        ref = f"refs/watchbill/plans/{plan}"
+        for commit in self._git_text("rev-list", "--first-parent", ref).splitlines():
+            first = self._git_text("log", "-1", "--format=%B", commit).splitlines()[0]
+            if first.startswith("[end] "):
+                return
+            if first.startswith("[stamp] "):
+                break
+        raise AssertionError(f"the round of the {role} has no record of its end.\nstdout: {self.result.stdout}\n"
+                             f"stderr: {self.result.stderr}")
+
+    SHOW_WHAT_IS_GIVEN = 'printf "%s\\n" "$0"; cat .watchbill/issue/* /run/watchbill/in/* 2>/dev/null; exit 0'
+
+    def the_session_of_the_role_shows_what_it_is_given(self, role, plan, change=None):
+        """`wb start <role>` of the plan at a terminal, in a view, with a session that prints its prompt and every file
+        `wb` gives it, in its view and in the folder of what is brought in, and ends with 0. The session must have
+        run, or the test fails with what `wb start` said."""
+        self._organisation_with_resources("", "", self.SHOW_WHAT_IS_GIVEN)
+        self.start_the_role_at_a_terminal(role, plan, change)
+        stamps = self._stamps_on_plan(plan)
+        if not stamps or not stamps[0].startswith(f"[stamp] {role} round 1\n"):
+            raise AssertionError(f"no session of the {role} started: {self.result.stderr!r}")
+
+    def the_session_should_have_been_given(self, text):
+        """What the session printed of what it was given holds the text."""
+        if text not in self.result.stdout:
+            raise AssertionError(f"the session was not given {text!r}. Of what it was given, the last lines are: "
+                                 f"{self.result.stdout.splitlines()[-12:]}")
+
+    def the_session_should_not_have_been_given(self, text):
+        """What the session printed of what it was given does not hold the text."""
+        if text in self.result.stdout:
+            raise AssertionError(f"the session was given {text!r}")
+
+    def the_status_of_the_plan(self, plan):
+        """What `wb status` says: of every plan and of the one plan, for a person and as JSON, with what each ends
+        with. The last one run is the JSON of the one plan."""
+        said = []
+        for words in (("status",), ("status", plan), ("status", "--format", "json"),
+                      ("status", plan, "--format", "json")):
+            self.run_wb(*words)
+            shown = "wb " + " ".join(words)
+            said += [f"{shown}: {line}" for line in self.result.stdout.splitlines()]
+            said.append(f"{shown}: ended with {self.result.returncode}")
+        return "\n".join(said)
+
+    def the_status_should_be_the_same(self, before, after):
+        """Two answers of `The Status Of The Plan` are the same, line by line."""
+        before, after = before.splitlines(), after.splitlines()
+        if before != after:
+            changed = [(old, new) for old, new in zip_longest(before, after) if old != new]
+            cut = [tuple(str(line)[:400] for line in pair) for pair in changed[:3]]
+            raise AssertionError(f"wb status changed, in {len(changed)} lines. The first, before and after: {cut}")
+
+    def the_review_of_the_plan_should_have_findings_open(self, plan, count):
+        """`review` of the plan's line of `wb status <plan> --format json` is round 1 with the number of findings of the
+        level `must` or `open` given."""
+        self.run_wb("status", plan, "--format", "json")
+        self.exit_status_should_be(0)
+        review = self._plan_line(plan).get("review")
+        if not isinstance(review, dict) or (review.get("round"), review.get("findings_open")) != (1, int(count)):
+            raise AssertionError(f"the review of the plan is {review!r}, not round 1 with {count} findings open")
+
+    def the_next_role_of_the_plan_should_be(self, plan, role):
+        """`waits_for` of the plan's line of `wb status <plan> --format json` names the role."""
+        self.run_wb("status", plan, "--format", "json")
+        self.exit_status_should_be(0)
+        waits = self._plan_line(plan).get("waits_for")
+        if not isinstance(waits, dict) or waits.get("role") != role:
+            raise AssertionError(f"the plan waits for {waits!r}, not for the {role}")
+
+    def the_next_step_of_the_plan_should_be_to_merge(self, plan, what):
+        """`wb status` and `wb status <plan>` both say `next: you (merge <what>)`."""
+        for words in (("status",), ("status", plan)):
+            self.run_wb(*words)
+            self.exit_status_should_be(0)
+            self.standard_output_should_contain(f"next: you (merge {what})")
+
+    def take_the_job_in(self, name, text, way, source=None):
+        """`wb plan -b <name>` with the text in a file (`file`) or on standard input (`standard input`), and with
+        `--source` where a source is given."""
+        words = ["plan", "-b", name] + (["--source", source] if source else [])
+        self._run_wb_with_text(words, [text], way)
+
+    def the_source_of_the_issue(self, name):
+        """The line of the pattern `issue_text` filled with the plan's name, as a person who pipes an issue's text into
+        `wb` gives it with `--source`."""
+        return f"tracker issue_text {name}"
+
+    def take_the_job_in_from_the_tracker(self, name, issue):
+        """`wb plan -b <name> --from github <issue>`, the words that had `wb` read an issue's text until #846."""
+        self.run_wb("plan", "-b", name, "--from", "github", issue)
+
+    def start_the_reviewer_of_a_change_with_no_plan(self, change, branch):
+        """`wb start reviewer --change <change> --branch <branch>` at a terminal, with no plan. How it ends is not looked
+        at here, but that the command was used rightly."""
+        self.start_the_role_at_a_terminal("reviewer", f"--branch={branch}", change)
+        self.exit_status_should_not_be(2)
+
+    def _run_wb_with(self, words, given="", env=None):
+        """`wb` with the words given, the text on standard input, and the variables given beside the environment."""
+        self.result = subprocess.run([os.environ.get("WB", "wb"), *words], cwd=self.folder, input=given,
+                                     capture_output=True, text=True, env={**self._environment(), **(env or {})})
+
+    def _run_wb_with_text(self, words, lines, way):
+        """`wb` with the words given and the lines as its text: by `-F <file>` (`file`), by `-F -` (`standard input`),
+        by a `-m` for each line (`words`), or the first line by `-F <file>` and each other by a `-m` (`file and words`)."""
+        path = os.path.join(self.folder, ".git", "given.txt")
+        in_file = {"file": lines, "file and words": lines[:1]}.get(way, [])
+        if in_file:
+            with open(path, "w", encoding="utf-8") as file:
+                file.write("\n".join(in_file) + "\n")
+        in_words = {"words": lines, "file and words": lines[1:]}.get(way, [])
+        more, given = (["-F", path] if in_file else []), ""
+        for line in in_words:
+            more += ["-m", line]
+        if way == "standard input":
+            more, given = ["-F", "-"], "\n".join(lines) + "\n"
+        if not more:
+            raise AssertionError(f"{way!r} is no way to give a text")
+        self._run_wb_with([*words, *more], given)
+
+    def answer_the_plan_by(self, way, plan, *lines):
+        """`wb answer <plan>` with the lines given as one text: in a file, on standard input, in words, or in a file and
+        words, as `-F` and `-m` add up (#846)."""
+        self._run_wb_with_text(["answer", plan], list(lines), way)
+
+    def bring_the_findings_of_a_person_in(self, plan, *findings):
+        """`wb answer <plan> -F <file> -m <finding>`: the first finding in a file, each other in words. The words are
+        proposed: #846 gives the example `wb answer -F findings.txt -m "3. note ..."`, and leaves the command to the
+        child that cuts the read of the findings."""
+        self._run_wb_with_text(["answer", plan], list(findings), "file and words")
+
+    def tell_wb_the_change_of_the_plan(self, plan, change):
+        """`wb answer <plan> -m "change: <change>"`. The words are proposed: #846 and #858 say that whoever opens the
+        change gives its number as text, by `-m` or `-F`, and give no form."""
+        self._run_wb_with(["answer", plan, "-m", f"change: {change}"])
+
+    def the_ref_of_the_plan_is_kept_as_it_is(self, plan):
+        """The tip of the plan's ref, for `The Ref Of The Plan Should Be As It Was` and `The Ref Of The Plan Is Put Back`."""
+        self.before_answers = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+
+    def the_ref_of_the_plan_should_be_as_it_was(self, plan):
+        """No commit came onto the plan's ref: nothing is recorded, not a half of it either."""
+        now = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        if now != self.before_answers:
+            raise AssertionError(f"the plan's ref moved from {self.before_answers} to {now}: "
+                                 f"{self._git_text('log', '-1', '--format=%B', now)!r}")
+
+    def the_ref_of_the_plan_is_put_back(self, plan):
+        """The plan's ref is as it was kept, so that the same questions are open again."""
+        self._git("update-ref", f"refs/watchbill/plans/{plan}", self.before_answers)
+
+    def the_record_of_the_answers(self, plan):
+        """The messages of the commits that came onto the plan's ref since it was kept, oldest first, each signed."""
+        ref = f"refs/watchbill/plans/{plan}"
+        commits = self._git_text("rev-list", "--reverse", "--first-parent", f"{self.before_answers}..{ref}").splitlines()
+        if not commits:
+            raise AssertionError(f"nothing came onto the plan's ref.\nstdout: {self.result.stdout}\n"
+                                 f"stderr: {self.result.stderr}")
+        for commit in commits:
+            if "\ngpgsig " not in self._git_text("cat-file", "commit", commit):
+                raise AssertionError(f"the commit {commit} is not signed")
+        return "\n\n".join(self._git_text("log", "-1", "--format=%B", commit) for commit in commits)
+
+    def the_record_should_hold(self, record, *lines):
+        """Each line given is a whole line of the record."""
+        missing = [line for line in lines if line not in record.splitlines()]
+        if missing:
+            raise AssertionError(f"the record has no line {missing}: {record!r}")
+
+    def the_records_should_be_the_same(self, first, second):
+        if first != second:
+            raise AssertionError(f"the records differ: {first!r} is not {second!r}")
+
+    def every_question_of_the_plan_should_be_answered(self, plan, *names):
+        """`questions` of the plan's line of `wb status <plan> --format json` is empty, and `answered` holds the questions
+        given, in that order."""
+        self._questions_should_be(plan, [], [f"{plan}.{name}" for name in names])
+
+    def every_question_of_the_plan_should_be_open(self, plan, *names):
+        """`questions` of the plan's line holds the questions given, in that order, and `answered` is empty."""
+        self._questions_should_be(plan, [f"{plan}.{name}" for name in names], [])
+
+    def _questions_should_be(self, plan, questions, answered):
+        self.run_wb("status", plan, "--format", "json")
+        self.exit_status_should_be(0)
+        line = self._plan_line(plan)
+        if line.get("questions") != questions or line.get("answered") != answered:
+            raise AssertionError(f"the questions open are {line.get('questions')!r} and those answered "
+                                 f"{line.get('answered')!r}, not {questions} and {answered}")
+
+    def the_answers_should_be_refused_in_one_line_saying(self, *texts):
+        """`wb answer` did not end with 0, and said why on one line, `wb answer: ...`, that holds every text."""
+        self.exit_status_should_not_be(0)
+        lines = self.result.stderr.splitlines()
+        if len(lines) != 1 or not lines[0].startswith("wb answer:") or any(text not in lines[0] for text in texts):
+            raise AssertionError(f"not one line `wb answer: ...` that holds {list(texts)}: {self.result.stderr!r}")
+
+    def the_text_should_be_refused_whole_naming_the_line(self, number):
+        """As `The Answers Should Be Refused In One Line Saying`, with `line <number>` and what was `expected`. The words
+        are proposed: #846 says that the one line names the line and what was expected."""
+        self.the_answers_should_be_refused_in_one_line_saying(f"line {number}", "expected")
+
+    # A relay (#846): a key that may record a person's answer for that person.
+
+    def a_stand_in_of_the_person_has_a_key_with_the_role(self, identity, role):
+        """A second SSH key made for the test, named in .watchbill/signers for the identity with the one role given, and
+        committed. The role `relay` is the word #846 uses for it; the form of the line is the one of every key."""
+        key = os.path.join(self.folder, ".git", "stand-in")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "stand-in", "-f", key], check=True)
+        with open(key + ".pub", encoding="utf-8") as file:
+            kind, value = file.read().split()[:2]
+        with open(os.path.join(self.folder, ".watchbill", "signers"), encoding="utf-8") as file:
+            text = file.read()
+        self._commit_file(".watchbill/signers", f'{text}{identity} roles="{role}" {kind} {value}\n',
+                          f"{identity} has the role {role}")
+
+    def _as_the_stand_in(self, words, given=""):
+        """`wb` with the words given, where git signs with the key of the stand-in, for this one run."""
+        person = self._git_text("config", "user.signingkey")
+        self._git("config", "user.signingkey", os.path.join(self.folder, ".git", "stand-in"))
+        self._run_wb_with(words, given)
+        self._git("config", "user.signingkey", person)
+
+    def the_stand_in_brings_in_the_answer_of(self, person, source, plan, *lines):
+        """`wb answer <plan> --for <person> --source <address> -F -`, signed with the key of the stand-in. The words
+        `--for` and `--source` are proposed: #846 says what the record names, and not how it is given."""
+        self._as_the_stand_in(["answer", plan, "--for", person, "--source", source, "-F", "-"], "\n".join(lines) + "\n")
+
+    def the_stand_in_accepts_the_plan(self, plan):
+        """`wb accept <plan>`, signed with the key of the stand-in."""
+        self._as_the_stand_in(["accept", plan])
+
+    def the_record_should_name(self, record, *texts):
+        """Each text is in the record."""
+        missing = [text for text in texts if text not in record]
+        if missing:
+            raise AssertionError(f"the record does not name {missing}: {record!r}")
+
+    def the_status_of_the_plan_should_say_the_answer_is_of(self, plan, person, relay):
+        """A line of `wb status <plan>` names both the person whose answer it is and the relay it came through."""
+        self.run_wb("status", plan)
+        self.exit_status_should_be(0)
+        if not any(person in line and relay in line for line in self.result.stdout.splitlines()):
+            raise AssertionError(f"no line names {person} and {relay}: {self.result.stdout!r}")
+
+    # The editor of wb answer (#846), as git commit opens it.
+
+    EDITS = {
+        "leaves the text as it is": "",
+        "empties the text": ': > "$1"\n',
+        "takes the second choice of q2": 'sed "s/^q2:.*/q2: 2/" "$1" > "$here/edited" && cat "$here/edited" > "$1"\n',
+    }
+
+    def the_editor_of_the_person(self, does):
+        """git's editor, GIT_EDITOR, is a stand-in that keeps the text it is opened with, and then does what is named:
+        `leaves the text as it is`, `empties the text` or `takes the second choice of q2`."""
+        self._stand_in("editor", 'here=${0%/*}\ncat "$1" >> "$here/opened"\n' + self.EDITS[does])
+        self.editor = os.path.join(self.stand_ins, "editor")
+
+    def answer_the_plan_in_the_editor(self, plan):
+        """`wb answer <plan>`, with no `-m` and no `-F`, the person's editor the stand-in, and nothing on standard
+        input: a question asked there gets no answer."""
+        self._run_wb_with(["answer", plan], env={"GIT_EDITOR": self.editor})
+
+    def answer_the_plan_with_a_pair(self, plan, question, answer):
+        """`wb answer <plan> <question> <answer>`, the pair of words that gave an answer until #846."""
+        self._run_wb_with(["answer", plan, question, answer])
+
+    def take_every_suggested_answer(self, plan):
+        """`wb answer <plan> --suggested`."""
+        self.run_wb("answer", plan, "--suggested")
+
+    def the_editor_should_have_been_opened_with(self, comments, answers):
+        """The editor was opened; each text of the list `comments` is in its file, on a line that starts with `#`; and
+        each line of the list `answers` is a line of it as it is."""
+        path = os.path.join(self.stand_ins, "opened")
+        if not os.path.exists(path):
+            raise AssertionError(f"no editor was opened.\nstdout: {self.result.stdout}\nstderr: {self.result.stderr}")
+        with open(path, encoding="utf-8") as file:
+            lines = file.read().splitlines()
+        said = [line for line in lines if line.startswith("#")]
+        missing = [text for text in comments if not any(text in line for line in said)]
+        missing += [line for line in answers if line not in lines]
+        if missing:
+            raise AssertionError(f"the editor's file does not hold {missing}: {lines!r}")
+
+    def wb_should_have_asked_nothing_in_the_terminal(self):
+        """`wb` wrote neither a question nor a prompt for its answer on standard output."""
+        for text in ("Which brake", "q1>", "q2>"):
+            self.standard_output_should_not_contain(text)

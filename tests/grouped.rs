@@ -4527,6 +4527,8 @@ fn test_WB_CMD_414_where_a_removed_plan_holds_the_name_too_the_refusal_gives_a_c
     let bench = bench();
     let (first, second) = two_plans_named_fixes(&bench);
     ok(&bench.wb(&["plan", "remove", &first]));
+    // With no sandbox the stand-in runs the session in the checkout, so the plan's branch is checked out.
+    bench.on_branch("fixes");
     bench.planner_writes(&second, &with_a_question(&second));
     ok(&bench.start(&["planner", &second]));
 

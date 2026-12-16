@@ -1502,6 +1502,151 @@ class WbLibrary:
         are proposed: #846 says that the one line names the line and what was expected."""
         self.the_answers_should_be_refused_in_one_line_saying(f"line {number}", "expected")
 
+    # What a role that builds sees, and what is said where it cannot build (#827).
+
+    NEEDS = "case {file} in tests/*) echo src/brake.c; echo src/pedal.c; echo Makefile;; esac"
+
+    def _the_project_is_committed_with(self, lines):
+        for path, text in (("Makefile", "check: ; sh tests/test_brake.sh\n"), ("src/brake.c", "int torque;\n"),
+                           ("src/pedal.c", "int pedal;\n"), ("tests/test_brake.sh", "exit 0\n")):
+            os.makedirs(os.path.dirname(os.path.join(self.folder, path)), exist_ok=True)
+            with open(os.path.join(self.folder, path), "w", encoding="utf-8") as file:
+                file.write(text)
+            self._git("add", "--", path)
+        with open(os.path.join(self.folder, ".watchbill", "watchbill.yml"), "a", encoding="utf-8") as file:
+            file.write("build_files: [Makefile]\n" + lines)
+        self._git("add", "--", ".watchbill/watchbill.yml")
+        self._git("commit", "-q", "-m", "The project, and what its build is")
+
+    def the_project_says_what_its_files_need_to_build(self):
+        """A project of a Makefile, which `build_files` names, two files of code and one test, committed; `needs` says
+        that a test needs both files of code and the Makefile."""
+        self._the_project_is_committed_with(f"needs: '{self.NEEDS}'\n")
+
+    def the_project_does_not_say_what_its_files_need_to_build(self):
+        """The same project, with `build_files` and no `needs`."""
+        self._the_project_is_committed_with("")
+
+    def the_planner_wrote_the_file_of_the_plan_where_each_role_reads(self, plan, *reads):
+        """As `The Planner Wrote The File Of The Plan With No Questions`, with `changes` the one test, and the files that
+        each role reads given as `<role>=<path>,<path>`. A role not given reads nothing beside the test."""
+        text = self.PLANS_FILE.replace("changes: []", "changes: [tests/test_brake.sh]")
+        for one in reads:
+            role, _, paths = one.partition("=")
+            text = text.replace(f"  {role}: []\n", f"  {role}: [{paths.replace(',', ', ')}]\n")
+        self.PLANS_FILE = text
+        self.the_planner_wrote_the_file_of_the_plan_with_no_questions(plan)
+
+    def the_view_of_the_role_should_hold(self, role, plan, *paths):
+        """`wb view <plan> <role>` ends with 0 and prints each of the paths on a line of its own, once."""
+        self._look_at_the_view(role, plan)
+        lines = self.result.stdout.splitlines()
+        for path in paths:
+            if lines.count(path) != 1:
+                raise AssertionError(f"the view of the {role} does not hold {path} once: {lines!r}")
+
+    def the_view_of_the_role_should_not_hold(self, role, plan, path):
+        self._look_at_the_view(role, plan)
+        if path in self.result.stdout.splitlines():
+            raise AssertionError(f"the view of the {role} holds {path}: {self.result.stdout!r}")
+
+    def _look_at_the_view(self, role, plan):
+        self.run_wb("view", plan, role)
+        self.exit_status_should_be(0)
+
+    def why_the_role_sees_the_path_should_be_said_as(self, role, plan, path, why):
+        """`wb view <plan> <path>` says the line `<role>: <why>`."""
+        self.run_wb("view", plan, path)
+        if f"{role}: {why}" not in self.result.stdout.splitlines():
+            raise AssertionError(f"no line `{role}: {why}`: {self.result.stdout!r} {self.result.stderr!r}")
+
+    def accept_the_file_of_the_plan(self, plan):
+        self.run_wb("accept", plan)
+
+    def the_lists_should_be_refused_for(self, role, file, path):
+        """`wb accept` ended with 1, and named the role, the file and the path it needs on one line."""
+        self.exit_status_should_be(1)
+        if not any(role in line and file in line and path in line for line in self.result.stderr.splitlines()):
+            raise AssertionError(f"no line names {role}, {file} and {path}: {self.result.stderr!r}")
+
+    def wb_should_have_said_on_a_line(self, line):
+        """The line, whole, on standard error, once."""
+        if self.result.stderr.splitlines().count(line) != 1:
+            raise AssertionError(f"not once on standard error: {line!r}: {self.result.stderr!r}")
+
+    def a_session_of_the_tester_tries_to_change_the_makefile(self, plan):
+        """`wb start tester` of the plan at a terminal, in a view, with a session that prints the Makefile, then tries to
+        write it, delete it and put another in its place, and says which of these it could do. The session must have
+        run."""
+        self._the_session_of_the_tester_does(plan, "cat Makefile; "
+                                             "(echo more >> Makefile) 2>/dev/null && echo could-write; "
+                                             "rm -f Makefile 2>/dev/null && echo could-delete; "
+                                             "echo other > other; mv -f other Makefile 2>/dev/null && echo could-replace; "
+                                             "rm -f other; echo the-session-ran")
+        self.standard_output_should_contain("the-session-ran")
+
+    def a_session_of_the_tester_says_it_ran(self, plan, *commands):
+        """`wb start tester` of the plan at a terminal, in a view, with a session that writes the commands given, one to a
+        line, to the file where it says which tests it ran, and nothing where none is given."""
+        words = " ".join(f'"{command}"' for command in commands)
+        self._the_session_of_the_tester_does(
+            plan, f'printf "%s\\n" {words} > /run/watchbill/tests_run; exit 0' if commands else "exit 0")
+
+    def _the_session_of_the_tester_does(self, plan, script):
+        self._organisation_with_resources("", "", script)
+        self.start_the_role_at_a_terminal("tester", plan)
+        self._the_round_ended(plan, "tester")
+
+    def the_end_of_the_last_round_should_hold(self, plan, *lines):
+        """The lines `tests run:` of the newest signed end on the plan's ref are the ones given, in their order."""
+        for commit in self._git_text("rev-list", "--first-parent", f"refs/watchbill/plans/{plan}").splitlines():
+            message = self._git_text("log", "-1", "--format=%B", commit).splitlines()
+            if message and message[0].startswith("[end] "):
+                found = [line for line in message if line.startswith("tests run:")]
+                if found != list(lines):
+                    raise AssertionError(f"the end says {found!r} of the tests, not {list(lines)!r}: {message!r}")
+                return
+        raise AssertionError("the plan's ref holds no end of a round")
+
+    def the_tester_of_the_plan_ended_its_round_saying_of_its_tests(self, plan, *lines):
+        """On the plan's ref: the tester's round 1 and its signed end, `completed`, with the lines given after `seconds:`."""
+        self._round_on_plan(plan, "tester", 1, end=None)
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[end] {stamp}", "\n".join(["end: completed", "seconds: 60", *lines]))
+
+    def the_build_files_of_this_repository_should_name(self, *paths):
+        """`build_files` of the .watchbill/watchbill.yml of the repository of `wb` itself names each of the paths."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
+            found = [line for line in file if line.startswith("build_files:")]
+        named = re.findall(r"[^\s,'\"\[\]]+", found[0].partition(":")[2]) if found else []
+        for path in paths:
+            if path not in named:
+                raise AssertionError(f"build_files of this repository does not name {path}: {named!r}")
+
+    def the_needs_of_this_repository_should_print_for(self, path, *folders):
+        """`needs` of the .watchbill/watchbill.yml of the repository of `wb` itself, filled with the path and run at its
+        root, prints each file that git tracks in the folders, and no path twice; with no folder it prints nothing."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, ".watchbill", "watchbill.yml"), encoding="utf-8") as file:
+            found = [line[len("needs:"):].strip() for line in file if line.startswith("needs:")]
+        if len(found) != 1:
+            raise AssertionError("the watchbill.yml of this repository has no line `needs:`")
+        pattern = found[0]
+        if pattern.startswith("'"):
+            pattern = pattern[1:-1].replace("''", "'")
+        run = subprocess.run(["sh", "-c", pattern.replace("{file}", f"'{path}'")], cwd=root, capture_output=True,
+                             text=True, check=True)
+        wanted = []
+        for folder in folders:
+            listed = subprocess.run(["git", "-c", f"safe.directory={root}", "ls-files", "--", folder], cwd=root,
+                                    capture_output=True, text=True, check=True).stdout.splitlines()
+            if not listed:
+                raise AssertionError(f"git tracks no file in {folder}")
+            wanted += listed
+        if sorted(run.stdout.splitlines()) != sorted(wanted):
+            raise AssertionError(f"for {path} it prints {run.stdout.splitlines()!r}, not {sorted(wanted)!r}")
+
     # A relay (#846): a key that may record a person's answer for that person.
 
     def a_stand_in_of_the_person_has_a_key_with_the_role(self, identity, role):

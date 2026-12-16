@@ -7651,6 +7651,30 @@ fn test_WB_STATUS_492_once_the_view_changes_again_the_plan_is_in_the_flow_as_run
     runs_again("a new commit");
 }
 
+#[test]
+fn test_WB_STATUS_491_a_session_done_comes_before_a_question_asked_back() {
+    // A session that runs comes before the ask-back (#732), and one that is done before one that runs: the planner that
+    // was asked back has asked again, and its commit comes back when the person exits it.
+    let folder = asked_by("planner");
+    typed_at_answer(&folder.path, "54", "? which train\n");
+    let state = common::folder();
+    let session = session_in_view(&folder.path, &state.path, "planner", "54", 2);
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    assert_eq!(heading_and_line(&out, "54").0, "Plans in the flow:", "{}", out);
+
+    works_in_view(&session.view, LONG_QUIET);
+
+    let out = status_with_state(&folder.path, &state.path, &[]);
+    is_done_waiting(&out, "54", "asked back");
+    let (json, _, _) = json_of(&folder.path, Some(&state.path), &[]);
+    assert_eq!(
+        waits(plan_line(&json::lines(&json), "54")),
+        (Some("planner"), None),
+        "{}",
+        json
+    );
+}
+
 /// Every entry below `folder`, by its path: its time, and its bytes where it is a file.
 fn all_below(folder: &Path) -> std::collections::BTreeMap<std::path::PathBuf, (std::time::SystemTime, Vec<u8>)> {
     let mut found = std::collections::BTreeMap::new();

@@ -501,13 +501,14 @@ pub const USAGE: &str = "usage:
             the questions it counts, open or answered since the planner's last
             round, one to a line after a tab
   status    list the plans in the flow as git status lists files, under two
-            headings by whose move it is next: Plans waiting for you (a question
-            is open that was not asked back, a session ended needing a person,
-            an answer waits for a person, the plan's file is to be accepted,
-            or the planner is to run) and Plans in the flow (an agent's move). A wait from an answer
-            that names person ends with that person's signed edit (wb plan
-            edit) or acceptance (wb accept) of the plan's file after the
-            answer, and with nothing else. Plans are in the order of their
+            headings by whose move it is next: Plans waiting for you (a
+            question is open that was not asked back, a session ended needing a
+            person, an answer waits for a person, the plan's file is to be
+            accepted, or the planner is to run) and Plans in the flow (an
+            agent's move). A wait from an answer that names person ends with
+            that person's signed edit (wb plan edit) or acceptance (wb accept)
+            of the plan's file after the answer, and with nothing else. Plans
+            are in the order of their
             stage, then of their number. A line is the number, the branch, the
             open change as #<n> (change_of_branch) and a text: the
             stage word (planned, accepted, tested, built, reviewed, fixed), how

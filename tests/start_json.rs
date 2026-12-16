@@ -1025,6 +1025,28 @@ fn test_WB_BUILD_415_an_unattended_start_after_a_session_with_no_end_or_one_fail
 }
 
 #[test]
+fn test_WB_BUILD_467_an_unattended_start_after_a_round_whose_work_was_brought_in_is_not_refused_for_its_end() {
+    // `brought` is neither `failed` nor `interrupted`: the start goes as after a round that ended `completed`.
+    let dry = |word: &str| {
+        let bench = bench();
+        let plan = plan_ended(&bench, "brought");
+        round(&bench, &plan, "tester", 1, Some("completed"));
+        round(&bench, &plan, "coder", 1, Some(word));
+        bench.start(&["start", "reviewer", &plan, "--change", "7", "-n", "--unattended"])
+    };
+    let (completed, _, _) = dry("completed");
+
+    let (status, out, err) = dry("brought");
+
+    let blocked: Vec<&str> = starting_with(&out, "blocked: ")
+        .into_iter()
+        .filter(|line| line.contains("coder round 1"))
+        .collect();
+    assert!(blocked.is_empty(), "{}{}", out, err);
+    assert_eq!(status, completed, "{}{}", out, err);
+}
+
+#[test]
 fn test_WB_BUILD_416_an_unattended_start_names_every_gate_that_holds_each_on_a_line_of_its_own_and_n_lists_them() {
     let bench = bench();
     let plan = plan_at_every_gate(&bench, "gates");

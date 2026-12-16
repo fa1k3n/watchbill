@@ -295,14 +295,15 @@ When a run does not work, a person reads them and sees why, without the session'
   A start with none has no such file.
 - **`folder`,** for a session in a view, written before it starts: `folder:` the view's folder, `base:` the commit it was made with, `head:` the commit of the checkout it was made from, `branch:` and `issue:`.
   A `wb` that was ended leaves no `back`, and the view is found by this file.
-- **`view` and `back`,** for a session in a view: the list of its paths, one to a line, whose SHA-256 is the stamp's `view:`; and what came back, a line each: `taken: <commit on the branch> <subject>`, `took: <commit of the view> <commit on the branch>` after each (#277), so that a commit taken is not named again as not taken; `took:` is not checked against the branch: where the branch is reset after a take-back, the commits it took are still not named and not taken again, so take them from the view by hand (`git -C <view> log` names them, and `git cherry-pick` takes one), `refused: <commit of the view> <subject>: <why>`, `not taken: …`, `uncommitted: <path>`, `failed: <why>`, and last `view: removed` or `view: kept <folder>`.
+- **`view` and `back`,** for a session in a view: the list of its paths, one to a line, whose SHA-256 is the stamp's `view:`; and what came back, a line each: `taken: <commit on the branch> <subject>`, `took: <commit of the view> <commit on the branch>` after each (#277), so that a commit taken is not named again as not taken; `took:` is not checked against the branch: where the branch is reset after a take-back, the commits it took are still not named and not taken again, so take them from the view by hand (`git -C <view> log` names them, and `git cherry-pick` takes one), `refused: <commit of the view> <subject>: <why>`, `not taken: …`, `uncommitted: <path>`, `failed: <why>`, `file: taken` where the planner's file was written on the plan's ref (#751), and last `view: removed` or `view: kept <folder>`.
   A path is written escaped, so each is one line.
+- **`questions_by_hand`,** for a session whose questions commit is left to be pushed by hand: the commit, so that a later take-back writes no end over it (#751).
 - **Not in the way:** a folder that cannot be written is said on standard error.
   It changes neither the status nor whether the session starts.
 - **What writes none:** `--prompt`, `--stamp` and `--parts`, and `wb prompt` and `wb check`.
   Nor does a command used wrongly (status 2 before the checks begin): no start was tried.
 - **What they are:** diagnostics on one machine, not a record ([Not goals](goals.md#not-goals)).
-  Only `wb start` and `wb status` read them back, to name a view kept with work not taken back and a session cut off; nothing else is decided by them, and nothing in them leaves the machine.
+  Only `wb start`, `wb status` and `wb clean` read them back, to name a view kept with work not taken back and a session cut off, and to write the end of a round whose session no longer runs here (#718, #751); nothing else is decided by them, and nothing in them leaves the machine.
   They are plain files, so the team's own tools or a recorder can collect them, and a person removes them when they are no longer wanted.
 
 ### The stamp on the plan's ref

@@ -1644,26 +1644,27 @@ class WbLibrary:
                                  f"{len(found)}.\nstdout: {self.result.stdout}\nstderr: {self.result.stderr}")
         return found[0].groups()
 
-    def the_base_should_be_said_as(self, commit, far):
+    def the_base_should_be_said_as(self, commit, source, far):
         """`wb` said one line `base: <short commit> (<where it comes from>), <how far>`: the commit is the one the words
-        name, `main as it was` or a name git knows, and the rest starts with how far behind it is."""
+        name, `main as it was` or a name git knows, the brackets hold the source, and the rest starts with how far behind
+        it is."""
         whole = self.main_before if commit == "main as it was" else self._git_text("rev-parse", commit)
-        short, _, rest = self._base_said()
-        if not whole.startswith(short) or not rest.startswith(far):
-            raise AssertionError(f"the base is said as {short}, {rest!r}, not as {whole}, {far!r}")
+        short, said, rest = self._base_said()
+        if not whole.startswith(short) or said != source or not rest.startswith(far):
+            raise AssertionError(f"the base is said as {short} ({said}), {rest!r}, not as {whole} ({source}), {far!r}")
 
-    def the_base_should_be_said_to_be_as_last_fetched(self):
-        """The line of the base says that origin's branch is `as last fetched, ` and a time after it. Which time it is, is
-        not looked at: it waits for the owner (#857)."""
+    def the_base_should_be_said_to_be_as_last_seen(self):
+        """The line of the base ends with `, as last seen <time>`: origin was fetched a moment ago, so the time is known
+        (#857, q4)."""
         _, _, rest = self._base_said()
-        if not re.search(r"as last fetched, \S", rest):
-            raise AssertionError(f"the line of the base does not say `as last fetched, <time>`: {rest!r}")
+        if not re.search(r", as last seen \d{4}-\d\d-\d\d\S*\Z", rest):
+            raise AssertionError(f"the line of the base does not end with `, as last seen <time>`: {rest!r}")
 
     def no_check_should_block_the_start_for_its_base(self):
-        """No line `blocked: …` of `wb start -n` speaks of the base, nor of a branch of origin that the plan is behind: a
-        start is said to be behind, and not refused for it."""
+        """No line `blocked: …` of `wb start -n` speaks of the base, nor of a shared branch that the plan is behind: a start
+        is said to be behind, and not refused for it."""
         blocked = [line for line in self.result.stdout.splitlines()
-                   if line.startswith("blocked:") and re.search(r"\b(base|behind)\b|\borigin/", line)]
+                   if line.startswith("blocked:") and re.search(r"\b(base|behind|shared)\b", line)]
         if blocked:
             raise AssertionError(f"the start is blocked for its base: {blocked}")
 
@@ -1673,24 +1674,15 @@ class WbLibrary:
         if not any(all(text in line for text in texts) for line in blocked):
             raise AssertionError(f"no line `blocked: limit: …` holds {list(texts)}: {blocked}")
 
-    def the_start_should_be_blocked_as_main_and_origin_have_parted(self):
-        """A line `blocked: limit: …` names main and origin/main, each by its name, and that line, or the one after it,
-        a step of git. The words of the step, and which of the two lines holds it, wait for the owner (#857)."""
-        lines = self.result.stdout.splitlines()
-        blocked = [line for line in lines if line.startswith("blocked: limit: ")]
-        if not any(line.startswith("blocked: limit: ") and re.search(r"(?<![/\w])main\b", line) and "origin/main" in line
-                   and re.search(r"\bgit [a-z]", line + " " + after) for line, after in zip(lines, lines[1:] + [""])):
-            raise AssertionError(f"no line `blocked: limit: …` names main, origin/main and a step of git: {blocked}")
-
-    def the_start_as_json_should_be_blocked_saying(self, role, plan, *texts):
-        """`wb start -n <role> <plan> --format json` lists under `blocked` a refusal that is a limit, with no flag and no
-        gate, whose words hold every text. Its `check`, a new word, is not looked at: it waits for the owner (#857)."""
+    def the_start_as_json_should_be_blocked_by_the_check(self, check, role, plan, *texts):
+        """`wb start -n <role> <plan> --format json` lists under `blocked` the check, a limit with no flag and no gate,
+        whose words hold every text (the words of `check`: the owner, 2026-12-16, q2 of #857)."""
         self.run_wb("start", "-n", role, plan, "--format", "json")
         self.exit_status_should_be(1)
         blocked = json.loads(self.result.stdout)["blocked"]
-        if not any(entry["refusal"] == "limit" and entry["flag"] is None and entry["gate"] is None
+        if not any(entry["check"] == check and entry["refusal"] == "limit" and entry["flag"] is None and entry["gate"] is None
                    and all(text in entry["words"] for text in texts) for entry in blocked):
-            raise AssertionError(f"no limit under `blocked` holds {list(texts)}: {blocked}")
+            raise AssertionError(f"no limit of the check {check} under `blocked` holds {list(texts)}: {blocked}")
 
     def main_of_origin_is_merged_into(self, branch):
         """A person brings `origin`'s main in on the branch, `git merge origin/main`, and leaves it checked out."""
@@ -1708,8 +1700,8 @@ class WbLibrary:
 
     def the_status_as_json_should_give_the_base(self, plan, behind):
         """`base` of the plan's line of `wb status <plan> --format json` gives main as it was and by how many commits it is
-        behind. The field and its form, `"base":{"commit":"<hash>","behind":<n>}`, are proposed: they wait for the owner
-        (#857), and stand in this keyword alone and in tests/golden-proposed/status/base_behind.json."""
+        behind, in the form `"base":{"commit":"<hash>","behind":<n>}` (the owner, 2026-12-16, q1 of #857), as
+        tests/golden-proposed/status/base_behind.json has it."""
         base = self._plan_line(plan).get("base")
         if base != {"commit": self.main_before, "behind": int(behind)}:
             raise AssertionError(f"the plan's line gives the base {base!r}, not {self.main_before} and {behind} behind")
@@ -1726,9 +1718,24 @@ class WbLibrary:
         if warned:
             raise AssertionError(f"wb doctor warns of {text!r}: {warned}")
 
-    def take_the_step_of_git(self, *words):
-        """git takes the step that `wb` named, as a person would type it."""
-        self._git_text(*words)
+    def a_person_brings_main_up_to_date(self):
+        """The local main is moved up to origin/main, where main is checked out nowhere. `wb` has no command for it
+        (#871), so the test does it as its set-up."""
+        self._git("fetch", "-q", "origin", "main:main")
+
+    GIT_SHOWN = re.compile(r"\bgit [a-z]|\borigin/|\brefs/|\b(?:FETCH_)?HEAD\b")
+
+    def no_line_that_holds_should_show_git(self, *texts):
+        """`wb` said a line that holds one of the texts, and no such line, nor a hint on the line after it, shows a person
+        git: a command of git, a branch by a name of git's own, or a ref (the owner, 2026-12-16, on #857)."""
+        lines = (self.result.stdout + "\n" + self.result.stderr).splitlines()
+        held = [line + (after if after.startswith("  (use ") else "") for line, after in zip(lines, lines[1:] + [""])
+                if any(text in line for text in texts)]
+        if not held:
+            raise AssertionError(f"no line holds any of {list(texts)}: {lines}")
+        shown = [line for line in held if self.GIT_SHOWN.search(line)]
+        if shown:
+            raise AssertionError(f"a person is shown git: {shown}")
 
     def the_team_keeps_its_requirements_in(self, pattern):
         """`requirements: <pattern>` in .watchbill/watchbill.yml, in the place of the line `wb init` wrote, committed."""
@@ -1779,12 +1786,15 @@ class WbLibrary:
         raise AssertionError(f"no line `(use \"…\" to …)` names {wanted}.\nstdout: {self.result.stdout}\n"
                              f"stderr: {self.result.stderr}")
 
-    def wb_should_hint_at_a_step_that_goes_on(self):
-        """Standard output holds a line `(use "<command>" to …)` whose command is not a dry run, which only looks. Which
-        command goes on from this stop, and its words, wait for the owner (#857)."""
-        commands = re.findall(r'(?m)^\s+\(use "([^"]+)".* to .+\)$', self.result.stdout)
-        if not [command for command in commands if not command.endswith(" -n")]:
-            raise AssertionError(f"no line `(use \"…\" to …)` names a step that goes on: {self.result.stdout!r}")
+    def wb_should_refuse_with_the_step_on_the_next_line(self, command, what, step, then=None):
+        """`wb <command>` was refused in two lines on standard error: `wb <command>…: limit: <what is wrong>`, which holds
+        no step, then `  (use "<step>" to …)`, and the step after it where one is given (WB-CMD-430)."""
+        lines = self.result.stderr.splitlines()
+        at = [number for number, line in enumerate(lines)
+              if re.match(rf"wb {command}\b[^:]*: limit: ", line) and what in line and "wb " not in line.split(": ", 2)[2]]
+        wanted = re.escape(f'(use "{step}" to ') + ".+" + (re.escape(f', then "{then}" to ') + ".+" if then else "") + r"\)"
+        if len(at) != 1 or len(lines) < at[0] + 2 or not re.fullmatch("  " + wanted, lines[at[0] + 1]):
+            raise AssertionError(f"not refused with {what!r} on one line and the step {step!r} on the next: {lines}")
 
     def the_last_round_of_review_of_the_accepted_plan_is_taken(self, plan):
         """On the plan's ref, after the acceptance: the tester, the coder, and two rounds of the reviewer and the fixer,
@@ -1837,26 +1847,31 @@ class WbLibrary:
 
     def the_work_of_the_first_round_of_the_tester_has_left_the_branch(self, plan, branch):
         """The case of #826: the tester's round 1 committed a test on the plan's branch; a person moved the branch onto
-        main without that commit; the tester's round 2 committed another, which is there. Both rounds are on the plan's
-        ref, each with its end."""
+        main without that commit; the tester's round 2 committed another, which is there, under another hash than the
+        round's end names. Both rounds are on the plan's ref, each with its end."""
         first = self._tester_round_with_its_commit(plan, branch, 1)
         self._git("branch", "-q", "-f", branch, "main")
-        self._tester_round_with_its_commit(plan, branch, 2)
+        second = self._tester_round_with_its_commit(plan, branch, 2)
+        # As a rebase leaves it: the same change on the branch, under another hash (#857, q13).
+        self._git("checkout", "-q", branch)
+        self._git("commit", "-q", "--amend", "-m", "The test of round 2, with a new hash")
+        self._git("checkout", "-q", "main")
+        if self._git_text("rev-parse", branch) == second:
+            raise AssertionError("the commit of round 2 has the hash it had")
         if subprocess.run(["git", "merge-base", "--is-ancestor", first, branch], cwd=self.folder).returncode != 1:
             raise AssertionError(f"the commit {first} of round 1 is still on {branch}")
 
     def _take_back_words(self, plan, role, number):
-        """The words that take one round back alone. They are proposed, and stand here alone: #826 names no command, and
-        which it is waits for the owner (#857)."""
+        """The words that take one round back alone (the owner, 2026-12-16, q10 of #857)."""
         return ["plan", "edit", plan, "--drop", f"{role}.{number}"]
 
     def the_step_should_take_the_round_back(self, plan, role, number):
-        """`wb` said the command that takes the round back, whole. Its words are proposed (`Take The Round Back Alone`)."""
-        self.wb_should_say(" ".join(["wb", *self._take_back_words(plan, role, number)]))
+        """`wb` said the command that takes the round back, whole, with its reason to be filled in."""
+        self.wb_should_say(f'(use "{" ".join(["wb", *self._take_back_words(plan, role, number)])} -m <why>" to ')
 
     def take_the_round_back_alone(self, plan, role, number, why=None):
         """Runs the command that takes one round back, `wb plan edit <plan> --drop <role>.<n> -m <why>`, or the same with
-        no reason where none is given. The words are proposed: they wait for the owner (#857)."""
+        no reason where none is given."""
         self.run_wb(*self._take_back_words(plan, role, number), *(["-m", why] if why else []))
 
     def the_tip_of_the_ref_of_the_plan(self, plan):
@@ -1882,3 +1897,12 @@ class WbLibrary:
         rounds = [entry.get("round") for entry in self._plan_line(plan).get("rounds") or [] if entry.get("role") == role]
         if rounds != [int(number) for number in numbers]:
             raise AssertionError(f"the rounds of the {role} that count are {rounds}, not {list(numbers)}")
+
+    def the_planner_asked_a_question_that_a_person_took_on_and_wrote_no_file(self, plan):
+        """On the plan's ref: the planner's round 1, which asked q1 and q2 and left no plan's file, with its end; then the
+        answers commit that takes both on, `q1>person q2>person`."""
+        self._record_on_plan(plan, "[stamp] planner round 1\nrole: planner\ntime: 2026-12-01T10:00:00Z")
+        stamp = self._git_text("rev-parse", f"refs/watchbill/plans/{plan}")
+        self._record_on_plan(plan, f"[questions] {plan} q1 q2", self.ASKED)
+        self._record_on_plan(plan, f"[end] {stamp}", "end: completed\nseconds: 60")
+        self.a_person_took_both_questions_of_the_plan_on(plan)

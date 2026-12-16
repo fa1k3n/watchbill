@@ -1440,6 +1440,75 @@ fn test_WB_UPGRADE_61_tests_is_not_added_where_the_key_is_there_or_the_branch_ho
     assert_eq!(adds_tests(&upgrade(&folder.path, &[])), 1);
 }
 
+/// What `wb upgrade` says it refused for, on one line.
+fn refused_for(run: &Output) -> String {
+    assert_eq!(code(run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
+    let lines: Vec<String> = text(&run.stderr)
+        .lines()
+        .filter(|line| line.starts_with("wb upgrade: limit: "))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(lines.len(), 1, "{}", text(&run.stderr));
+    lines[0].clone()
+}
+
+#[test]
+fn test_WB_UPGRADE_61_where_the_line_cannot_be_added_the_refusal_names_it_and_the_pin_only_where_it_is_to_be_set() {
+    // A line put after the end of the document, by its marker or by its bracket, is not in it.
+    let marked = |yml: &str| format!("{}...\n", yml);
+    let flow = |yml: &str| {
+        let lines: Vec<&str> = yml
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        format!("{{{}}}\n", lines.join(",\n "))
+    };
+    let forms: [(&str, &dyn Fn(&str) -> String); 2] = [("marker", &marked), ("flow", &flow)];
+    for (name, form) in forms {
+        for old in [false, true] {
+            let folder = set_up(GITHUB);
+            let path = &folder.path;
+            if old {
+                make_older(path, &[]);
+            }
+            fs::write(config(path), form(&read(&config(path)))).unwrap();
+            commit_all(path, "Another form");
+            if !old {
+                // With no folder there is no line to add, and nothing to do.
+                let run = upgrade(path, &[]);
+                assert_eq!(
+                    code(&run),
+                    Some(0),
+                    "{}: {}{}",
+                    name,
+                    text(&run.stdout),
+                    text(&run.stderr)
+                );
+                assert!(
+                    text(&run.stdout).contains("Nothing to do"),
+                    "{}: {}",
+                    name,
+                    text(&run.stdout)
+                );
+            }
+            commit_tests(path);
+            let before = snapshot(path);
+
+            for args in [&["-n"][..], &[][..], &["-q"][..]] {
+                let said = refused_for(&upgrade(path, args));
+
+                let end = if old {
+                    "; set the lines watchbill: and revision:, and add tests: [tests], by hand. Nothing written."
+                } else {
+                    "; add tests: [tests] by hand. Nothing written."
+                };
+                assert!(said.ends_with(end), "{} {:?}: {}", name, args, said);
+                assert_eq!(snapshot(path), before, "{} {:?}", name, args);
+            }
+        }
+    }
+}
+
 // ---- WB-UPGRADE-62: wb upgrade says that no key holds the role `unattended`, and grants nothing (#789) ----
 
 /// What the upgrade says where no key of the list on `branch` holds `unattended`: a line, and its hint in brackets.
@@ -1631,4 +1700,62 @@ fn test_WB_UPGRADE_62_with_no_signers_on_the_default_branch_it_is_said_and_with_
     let run = upgrade(&folder.path, &[]);
     assert_eq!(code(&run), Some(1), "{}{}", text(&run.stdout), text(&run.stderr));
     assert_eq!(says_no_key(&run), 0, "{}", text(&run.stdout));
+}
+
+#[test]
+fn test_WB_UPGRADE_62_after_the_writes_an_empty_line_sets_the_role_apart_and_q_leaves_out_both() {
+    // The whole upgrade, which ends with the command that commits it; a line of .gitignore alone, which ends with
+    // "Written.".
+    for old in [true, false] {
+        let make = || {
+            let folder = if old { older().0 } else { set_up(GITHUB) };
+            fs::write(folder.path.join(".gitignore"), "build/\n").unwrap();
+            git(
+                &folder.path,
+                &["commit", "-q", "-m", "What git ignores", "--", ".gitignore"],
+            );
+            folder
+        };
+        let folder = make();
+        let run = upgrade(&folder.path, &[]);
+
+        let out = text(&run.stdout);
+        assert_eq!(code(&run), Some(0), "{}{}", out, text(&run.stderr));
+        let wanted = no_key_holds(&branch_name(&folder.path));
+        let before = out
+            .strip_suffix(wanted.as_str())
+            .unwrap_or_else(|| panic!("the role is not last: {}", out));
+        assert!(before.ends_with("\n\n") && !before.ends_with("\n\n\n"), "{}", out);
+
+        let folder = make();
+        let quiet = upgrade(&folder.path, &["-q"]);
+        let out = text(&quiet.stdout);
+        assert_eq!(code(&quiet), Some(0), "{}{}", out, text(&quiet.stderr));
+        assert!(!out.ends_with("\n\n"), "{}", out);
+    }
+}
+
+#[test]
+fn test_WB_UPGRADE_62_with_no_default_branch_it_is_not_said() {
+    for old in [true, false] {
+        let folder = if old { older().0 } else { set_up(GITHUB) };
+        let path = &folder.path;
+        assert_eq!(says_no_key(&upgrade(path, &["-n"])), 1);
+        git(path, &["branch", "-M", "trunk"]);
+        assert_eq!(default_branch(path), None);
+
+        for args in [&["-n"][..], &[][..]] {
+            let run = upgrade(path, args);
+
+            assert_eq!(
+                code(&run),
+                Some(0),
+                "{:?}: {}{}",
+                args,
+                text(&run.stdout),
+                text(&run.stderr)
+            );
+            assert_eq!(says_no_key(&run), 0, "{:?}: {}", args, text(&run.stdout));
+        }
+    }
 }

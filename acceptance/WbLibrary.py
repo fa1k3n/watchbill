@@ -1564,6 +1564,10 @@ class WbLibrary:
         input: a question asked there gets no answer."""
         self._run_wb_with(["answer", plan], env={"GIT_EDITOR": self.editor})
 
+    def answer_the_plan_with_a_pair(self, plan, question, answer):
+        """`wb answer <plan> <question> <answer>`, the pair of words that gave an answer until #846."""
+        self._run_wb_with(["answer", plan, question, answer])
+
     def take_every_suggested_answer(self, plan):
         """`wb answer <plan> --suggested`."""
         self.run_wb("answer", plan, "--suggested")

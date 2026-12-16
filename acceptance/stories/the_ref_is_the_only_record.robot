@@ -124,7 +124,7 @@ A review of a change with no plan asks the tracker nothing
     [Tags]    ongoing    WB-STORY-137
     The Plan Has A Branch Of Work    doors
     Start The Reviewer Of A Change With No Plan    15    plan-doors
-    Wb Should Say    wb start reviewer:    15
+    Wb Should Say    wb start reviewer:    change 15
     The Tracker Should Never Have Been Read
 
 Answers from a file, from standard input and in words are written as the same record
@@ -147,7 +147,7 @@ Answers from a file, from standard input and in words are written as the same re
     END
 
 A question answered twice in the whole text is refused, and nothing is recorded
-    [Documentation]    Ongoing: wb answer takes no -F and no -m, so it adds up no text.
+    [Documentation]    Ongoing: wb answer takes no -F and no -m, so it adds up no text. The word twice in the refusal is proposed.
     [Tags]    ongoing    WB-STORY-138
     ${plan}=    The Plan Brakes Has Two Questions Open
     Answer The Plan By    file and words    ${plan}    q1: 1    q2: 1    q1: 2
@@ -305,6 +305,15 @@ The editor's file saved unchanged takes every suggested answer
     Exit Status Should Be    0
     ${saved}=    The Record Of The Answers    ${plan}
     The Records Should Be The Same    ${taken}    ${saved}
+
+An answer given as a pair of words is refused, and nothing is recorded
+    [Documentation]    Ongoing: wb answer still takes a question and its answer as two words of the command, beside the one reader of -m, -F and the editor.
+    [Tags]    ongoing    WB-STORY-142
+    ${plan}=    The Plan Brakes Has Two Questions Open
+    Answer The Plan With A Pair    ${plan}    q1    1
+    Exit Status Should Be    2
+    The Ref Of The Plan Should Be As It Was    ${plan}
+    Every Question Of The Plan Should Be Open    ${plan}    q1    q2
 
 An empty file in the editor answers nothing
     [Documentation]    Ongoing: wb answer opens no editor.

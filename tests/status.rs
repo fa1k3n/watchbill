@@ -6893,7 +6893,7 @@ fn test_WB_STATUS_345_the_json_form_reads_ran_from_the_signed_end_and_no_outcome
 // ---- #704: while a session of the plan runs, the plan is in the flow and nobody's move ----
 //
 // WB-STATUS-369 the list, WB-STATUS-370 `wb status <plan>`, WB-STATUS-371 the JSON form,
-// WB-STATUS-372 the plan after the session has ended. A session runs where `crate::clean::running` finds it: its lines
+// WB-STATUS-372 the plan after the session has ended. A session runs where `clean::Starts::running` finds it: its lines
 // on this machine say `running`, and its `wb` is alive (WB-STATUS-85).
 
 /// The text of the job of plan 54.
@@ -7543,6 +7543,27 @@ fn test_WB_STATUS_491_quiet_for_less_than_five_minutes_the_session_still_runs() 
     );
     let out = status_with_state(&folder.path, &state.path, &[]);
     is_done_waiting(&out, "183", "a commit, quiet for longer");
+}
+
+#[test]
+fn test_WB_STATUS_491_the_limit_is_five_minutes_to_the_second_and_asks_for_a_commit_and_a_quiet_that_is_read() {
+    let is_done = |committed: bool, quiet: Option<Result<u64, String>>| {
+        watchbill::clean::Running {
+            role: "coder".to_string(),
+            round: "1".to_string(),
+            ran: Some(3600),
+            since: Some(1700000000),
+            quiet,
+            committed,
+        }
+        .is_done()
+    };
+    assert!(!is_done(true, Some(Ok(299))));
+    assert!(!is_done(true, Some(Ok(300))), "five minutes are not longer than five");
+    assert!(is_done(true, Some(Ok(301))));
+    assert!(!is_done(false, Some(Ok(301))), "no commit");
+    assert!(!is_done(true, Some(Err("not read".to_string()))));
+    assert!(!is_done(true, None));
 }
 
 #[test]

@@ -1,0 +1,178 @@
+issue: '6c69fd5080eccc1e21ab30be4a24772635c48fa0'
+from: 514f22e7e46b49802032e2c942e5894f50f23018ddbf35048807b7a3e01f0ebb
+requirements:
+  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.1'
+    text: '`wb doctor` shall say as a warning, with the step that mends it, a git step in git''s words (`git fetch origin main:main`), that the local default branch is behind `origin`''s.'
+    source: 'What should happen, first point, "is behind origin''s", with the paragraph before the points'
+  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.2'
+    text: '`wb doctor` shall say as a warning, with the step that mends it, a git step in git''s words, that the local default branch has parted from `origin`''s.'
+    source: 'What should happen, first point, "or has parted from it", with the paragraph before the points'
+  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.3'
+    text: '`wb doctor` shall say as a warning, with the step that mends it, that a plan''s base is behind `origin`''s default branch.'
+    source: 'What should happen, second point, with the paragraph before the points'
+  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.4'
+    text: '`wb doctor` shall say as a warning, with the `wb` command that plans it again, that a plan''s file names a requirement ID that the requirements of `origin`''s default branch hold with other words.'
+    source: 'What should happen, third point, "hold with other words", with the paragraph before the points'
+  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.5'
+    text: '`wb doctor` shall say as a warning, with the `wb` command that plans it again, that a plan''s file names a requirement ID that the requirements of `origin`''s default branch hold for another issue.'
+    source: 'What should happen, third point, "or that they hold for another issue", with the paragraph before the points'
+interface: |
+  The tests call what is there already, and no signature changes:
+
+    watchbill::doctor(args: &[OsString], folder: &Path, host: &watchbill::doctor::Host,
+                      out: &mut dyn Write, err: &mut dyn Write) -> i32
+
+    watchbill::doctor::Host { organisation: &Path, sandbox: &Path, home: Option<&Path>,
+                              path: Option<&OsStr>, net: &Path }
+
+  Each finding is one line on standard output in the form doctor has: `warning: <check>: <text>`.
+  The issue gives no name of a check and no words but the step. A test holds the line to start with
+  `warning: `, to name what it is about (the branch; the plan, by its name or the first 12 hex digits
+  of its hash; the requirement ID), and to hold the step. Any other words do.
+  A warning leaves the exit status as it is: 0 where no check is a fault (WB-CMD-51).
+
+  `origin`'s default branch is read from the remote-tracking ref of the repository, as the last fetch
+  left it, `refs/remotes/origin/<branch>`: `wb doctor` asks nothing of the network and writes nothing
+  (WB-CMD-59), and src/doctor.rs starts no process itself (a test of WB-CMD-59 reads its source).
+  A plan is the ref `refs/watchbill/plans/<hash>`; its file is on that ref, and each stamp on it has a
+  line `base: <commit>`.
+changes:
+  - src/doctor.rs
+  - src/plan.rs
+  - src/lib.rs
+  - packaging/man/wb-doctor.1
+  - docs/setting-up.md
+  - docs/map.md
+  - requirements/cmd.md
+  - tests/doctor_main.rs
+reads:
+  tester:
+    - tests/common/mod.rs
+    - tests/common/golden.rs
+    - tests/common/json.rs
+    - tests/doctor.rs
+    - requirements/README.md
+    - Cargo.toml
+  coder:
+    - src
+    - share/watchbill
+    - Cargo.toml
+    - build.rs
+    - .cargo/config.toml
+    - rustfmt.toml
+    - tests/common
+    - tests/doctor.rs
+    - tests/manpages.rs
+    - tests/layout.rs
+    - tests/architecture.rs
+    - docs/architecture/wb.c4
+    - requirements/README.md
+  reviewer:
+    - src
+    - share/watchbill
+    - Cargo.toml
+    - build.rs
+    - .cargo/config.toml
+    - rustfmt.toml
+    - tests/common
+    - tests/doctor.rs
+    - tests/manpages.rs
+    - tests/layout.rs
+    - tests/architecture.rs
+    - docs/architecture/wb.c4
+    - docs/words.md
+    - requirements/README.md
+  fixer:
+    - src
+    - share/watchbill
+    - Cargo.toml
+    - build.rs
+    - .cargo/config.toml
+    - rustfmt.toml
+    - tests/common
+    - tests/doctor.rs
+    - tests/manpages.rs
+    - tests/layout.rs
+    - tests/architecture.rs
+    - docs/architecture/wb.c4
+    - requirements/README.md
+existing_tests_changed: []
+tests_in_source: []
+questions:
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q1: Which step does `wb doctor` print where the local default branch is behind `origin`'s and is the branch checked out?
+    Why it matters: git refuses the issue's `git fetch origin main:main` while `main` is checked out, so the step printed would not mend it there.
+
+    1. (planner) Print `git merge --ff-only origin/main` where the branch is checked out, and `git fetch origin main:main` where it is not.
+    2. (planner) Print `git fetch origin main:main` in both cases, as the issue has it.
+
+    Suggested: 1, because each step then works where it is printed, and neither can lose a commit.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q2: Which step does `wb doctor` print where the local default branch has parted from `origin`'s?
+    Why it matters: git refuses `git fetch origin main:main` there too, as the local branch holds commits that `origin`'s does not. The step decides what becomes of those commits.
+
+    1. (planner) Print `git rebase origin/main main`, which keeps the local commits on top of `origin`'s.
+    2. (planner) Print `git branch -f main origin/main`, or `git reset --hard origin/main` where `main` is checked out, which drops the local commits from the branch.
+    3. (planner) Print `git log origin/main..main`, which shows the local commits, and say that a person decides what becomes of them.
+
+    Suggested: 1, because it mends the branch in one step and loses no commit.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q3: Which commit is "a plan's base"?
+    Why it matters: a plan has more than one commit that could be meant, and they go out of date at different times. The answer decides when the warning comes and when it goes away.
+
+    1. (planner) The commit the plan's last planner session started from, as its stamp records it: the tree the plan was written from.
+    2. (planner) The commit the plan's newest session of any role started from, as its stamp records it.
+    3. (planner) The commit where the plan's branch leaves `origin`'s default branch; a plan with no branch yet then has no base, and gets no warning.
+
+    Suggested: 1, because the issue is about plans that started from an old `main`, and that commit is on record for every plan that has been planned.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q4: Which step does `wb doctor` print to mend a plan whose base is behind, or whose requirement IDs do not agree with `origin`'s?
+    Why it matters: `wb start planner <plan>` reads the plan's branch where there is one, so planning again on an old branch reads the old tree again. Planning again also means that the plan has to be accepted again.
+
+    1. (planner) Print `wb start planner <plan>` for both; where the plan's branch is there and is behind, print first the git step that brings it up to date, `git merge origin/main` on that branch.
+    2. (planner) Print `wb start planner <plan>` for both, and nothing of the branch.
+    3. (planner) For a base that is behind, print only the git step for the plan's branch; print `wb start planner <plan>` only where the IDs do not agree.
+
+    Suggested: 1, because it is the only one where the new plan is sure to be written from the newer tree.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q5: Which plans does `wb doctor` look at?
+    Why it matters: a finished plan's base falls behind as soon as the default branch moves on, so looking at every plan would warn of finished ones for ever.
+
+    1. (planner) Every plan that is not removed and not done, done as `wb status` decides it.
+    2. (planner) Every plan that is not removed, the done ones too.
+    3. (planner) Only the plans that are not done and whose plan's file is not yet accepted.
+
+    Suggested: 1, because a plan that is done needs no step, and an accepted plan written from an old tree is the case the issue tells of.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q6: When does a requirement of `origin`'s default branch have "other words" than the plan's file?
+    Why it matters: the two texts are seldom the same letter for letter, as a row ends with marks such as `Issue: #822.` that a plan's file may leave out. Too strict a comparison warns of plans that are right, and too loose a one misses the fault.
+
+    1. (planner) Compare the text of the plan's file with the text of the row, with line breaks and spaces evened out and the row's closing marks (`From:`, `Issue:`, `Story:`) left out; any other difference is other words.
+    2. (planner) Compare the row in the tree the plan was written from with the row on `origin`'s default branch; a row that has changed or been added since is other words, whatever the plan's file says.
+
+    Suggested: 1, because it is what the issue says, and it also finds a wrong ID in a plan written from a new tree.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q7: How does `wb doctor` know which issue a plan is for, to say that a requirement is held "for another issue"?
+    Why it matters: a row names its issue by number, but a plan is named by a hash. Only a plan made with `wb plan -b --from <adapter> <number>` records a number.
+
+    1. (planner) Take the numbers that `--from` recorded for the plan's jobs. A row is for another issue where it names issues and none of them is one of those. A plan with no recorded number is not checked for this, only for other words.
+    2. (planner) The same, but a plan with no recorded number gets a warning that this cannot be told.
+
+    Suggested: 1, because a plan whose text a person gave by hand is not a fault, and the check for other words still holds for it.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q8: In what form does `wb doctor` read the requirements of `origin`'s default branch?
+    Why it matters: `requirements` of `watchbill.yml` may be a path to files of any form, the name of a tool, or `none`, and nothing in `wb` reads a requirement out of them today.
+
+    1. (planner) Read the Markdown files that `requirements` names, as tables with the ID in the first column, the text in the second and the issue as `Issue: #<number>` in the text. For any other form the third point is not looked at, and `wb doctor -v` says so in an `ok` line.
+    2. (planner) The same, but any other form gets a warning that it is not looked at, unless `requirements` is `none`.
+    3. (planner) Add a pattern to `watchbill.yml`, a command of the team's that prints each requirement's ID, issue and text, and look at the third point only where it is set.
+
+    Suggested: 1, because it needs no new setting, and a team with another form gets no warning that it cannot mend.
+  - |
+    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q9: Which row IDs do the requirements of this plan get?
+    Why it matters: no row of `requirements/` names #822, and each test is named after its row. An ID taken as "the next free number" may be reserved for another piece, which is the fault this issue tells of.
+
+    1. (planner) Use the range that the milestone's description gives this issue; write the range in words with the answer.
+    2. (planner) Use the next numbers after the highest of the area CMD in this tree, WB-CMD-402 and on.
+
+    Suggested: 1, because docs/working.md gives each piece its own range so that two pieces never take the same number.

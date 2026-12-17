@@ -30,11 +30,11 @@ A line of `--per-function` is `<number> <file>:<line> <function>`:
 
 - the function's own number. All the lines add up to the sum.
 - the file as it was given, and the line of the word `fn`
-- the function's name as it is written, with no type or module before it. Two functions of one name are told apart by their lines. A function in the rules of a macro may be named `$name`.
+- the function's name as it is written, with no type or module before it. Two functions of one name are told apart by their lines. A function in the rules of a macro may be named `$name`. Where no name follows the `fn`, which only what a macro is given can hold, the name is `?`.
 
 Equal numbers stand in the order the files were given, then of the lines. The pill names the first function of this list.
 
-It ends with 0 where it printed what was asked, 1 where a file cannot be read or a comment, a literal or a bracket in it does not close, and 2 where it was used wrongly. It does not check that a file is Rust in any other way: the compiler does.
+It ends with 0 where it printed what was asked, 1 where a file cannot be read, a comment, a literal or a bracket in it does not close, or the answer cannot be written, and 2 where it was used wrongly. A pipe that is closed before all is written, as `| head -1` may do, is no failure: it ends with 0 and says nothing. It does not check that a file is Rust in any other way: the compiler does.
 
 ## The tool and the files
 

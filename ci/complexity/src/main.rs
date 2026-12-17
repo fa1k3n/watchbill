@@ -2,8 +2,8 @@
 //! Rust files, one integer, the sum of McCabe's number of each function (`count.rs` says what counts). With
 //! `--per-function` it prints a line for each function instead, the highest first, and with `--pill` the JSON that
 //! shields.io reads for the pill of the README: the highest function and the sum (#878). It writes nothing. Ends with 0
-//! where it printed what was asked, 1 where a file cannot be read, or a comment, a literal or a bracket in it does not
-//! close, and 2 where it was used wrongly.
+//! where it printed what was asked, or the pipe it prints to was closed first, 1 where a file cannot be read, or a comment,
+//! a literal or a bracket in it does not close, or the answer cannot be written, and 2 where it was used wrongly.
 
 mod count;
 mod tokens;
@@ -11,6 +11,7 @@ mod tokens;
 use count::Function;
 use std::cmp::Reverse;
 use std::ffi::OsString;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::exit;
 
@@ -44,6 +45,18 @@ fn message_and_colour(highest: Option<&Function>, sum: usize) -> (String, &'stat
     (format!("max {} {}() · {}", highest.number, highest.name, sum), colour)
 }
 
+/// Writes the whole answer at once. A pipe that is closed first, as `head` closes it, has had what it wanted.
+fn print(answer: &str) {
+    let mut out = std::io::stdout().lock();
+    match out.write_all(answer.as_bytes()).and_then(|()| out.flush()) {
+        Err(why) if why.kind() != ErrorKind::BrokenPipe => {
+            eprintln!("complexity: standard output cannot be written: {}", why);
+            exit(1)
+        }
+        _ => {}
+    }
+}
+
 fn main() {
     let (flags, files): (Vec<OsString>, Vec<OsString>) = std::env::args_os()
         .skip(1)
@@ -73,24 +86,27 @@ fn main() {
     // The sort is stable: equal numbers stay in the order of the files, then of the lines.
     all.sort_by_key(|(_, function)| Reverse(function.number));
     let sum: usize = all.iter().map(|(_, function)| function.number).sum();
-    if per_function {
-        for (file, function) in &all {
-            println!(
-                "{} {}:{} {}",
-                function.number,
-                file.display(),
-                function.line,
-                function.name
-            );
-        }
+    let answer = if per_function {
+        all.iter()
+            .map(|(file, function)| {
+                format!(
+                    "{} {}:{} {}\n",
+                    function.number,
+                    file.display(),
+                    function.line,
+                    function.name
+                )
+            })
+            .collect()
     } else if pill {
         let (message, colour) = message_and_colour(all.first().map(|(_, function)| function), sum);
         // In the form acceptance/storyboard/storyboard.py writes.
-        println!(
-            r#"{{"schemaVersion": 1, "label": "CC (status)", "message": "{}", "color": "{}"}}"#,
+        format!(
+            "{{\"schemaVersion\": 1, \"label\": \"CC (status)\", \"message\": \"{}\", \"color\": \"{}\"}}\n",
             message, colour
-        );
+        )
     } else {
-        println!("{}", sum);
-    }
+        format!("{}\n", sum)
+    };
+    print(&answer);
 }

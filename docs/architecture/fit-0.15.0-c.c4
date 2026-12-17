@@ -1,0 +1,55 @@
+// What sprint 2 of 0.15.0 adds to wb (#857), filed after its fitting out: a person can see why wb did what it did (#819),
+// the pieces #820 to #823 and #826. Written with `extend`, beside wb.c4, as fit-0.15.0-a.c4 is.
+// The components here name no `paths`, and their uses are written inside `extend wb.<a> { … }`: the code is not there
+// yet, and tests/architecture.rs counts only what the code holds (WB-CMD-107, WB-CMD-109). The piece that builds the
+// code moves its component and its uses into wb.c4, with the files it names (the owner, 2026-12-05).
+
+model {
+
+  extend wb {
+
+    workBase = component 'The base of the work of a plan' {
+      description 'What the work of a plan starts from, how far that is behind the shared default branch, and when that was last seen (#820, #821, #822): one reader of the refs of the repository, used by wb start, wb status and wb doctor, so that they never disagree. It works the base out from git each time, as the merge base of the branch of the plan and the default branch of origin. Where the plan has no branch yet it gives the newer of the local default branch and that of origin, or says that the two have parted. It fetches nothing and writes nothing'
+      metadata {
+        issues ['#820', '#821', '#822']
+      }
+    }
+
+    roundTakenBack = component 'One round taken back alone' {
+      description 'Finds the rounds whose commits, named by their signed ends, are no longer on the branch of the plan, where a commit with the same change under another hash counts as there, and writes the signed record [drop] that takes one such round back with the reason (#826): that round no longer counts, its commits are not asked for and its tests not held, and the rounds before and after it keep counting'
+      metadata {
+        issues ['#826']
+      }
+    }
+
+  }
+
+  // The uses of the fit, each inside the extend of the component it starts from (the owner, 2026-12-05, D25).
+
+  extend wb.sessions {
+    -> wb.workBase 'makes the branch of a plan from, and says before a start, the base given by'
+    -> wb.roundTakenBack 'refuses the coder and the fixer, naming the step, for a round found missing by'
+  }
+
+  extend wb.report {
+    -> wb.workBase 'says the base of a plan, in words and as JSON, from'
+    -> wb.roundTakenBack 'says a round whose work is no longer on the branch from'
+  }
+
+  extend wb.setup {
+    -> wb.workBase 'warns in wb doctor of a default branch and of a plan behind the shared default branch by'
+  }
+
+  extend wb.sandbox {
+    -> wb.workBase 'makes the view from the commit given by'
+  }
+
+  extend wb.work {
+    -> wb.roundTakenBack 'takes one round of a plan back, with wb plan edit --drop, by'
+  }
+
+  extend wb.roundTakenBack {
+    -> wb.records 'reads the ends of the rounds, and signs and pushes its record, with'
+  }
+
+}

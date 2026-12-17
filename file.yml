@@ -1,49 +1,90 @@
 issue: '0666b5b672579910cbc5282b4ea4e5cb50a062de'
 from: 937651f12874e7f9aca6b45dafe292e048ae3732e821e56782cdb20a6c6c02af
 requirements:
-  - id: 'WB-VIEW-427'
-    text: 'The files of `build_files` of `watchbill.yml` are in the view of every role that builds (the tester, the coder, the fixer), always, also where no list of the plan''s file names them.'
+  - id: 'WB-VIEW-440'
+    text: '`wb start` of the tester, the coder and the fixer of a plan with an accepted file shall make the view hold, beside the paths of `changes` and of the role''s `reads`, each file of `build_files` of `watchbill.yml` as the commit the view is made from has it, whether a list names it or not. Replaces, for these files, the word `only` of WB-VIEW-1.'
     source: 'What should happen, the first point'
-  - id: 'WB-VIEW-428'
-    text: 'The files of `build_files` are read-only in that view of the tester, the coder and the fixer, so that a write to one of them fails inside the view.'
-    source: 'What should happen, the first point ("read-only, always")'
-  - id: 'WB-VIEW-429'
-    text: '`wb view <plan> <role>` prints the files of `build_files` in the list of the view of the tester, the coder and the fixer, and `wb view <plan> <path>` says of such a file that it is in the view of each of the three, naming `build_files` of `watchbill.yml` where no list of the plan''s file holds it; any words do.'
+  - id: 'WB-VIEW-441'
+    text: 'The view of the reviewer shall hold a file of `build_files` only where `changes` or its `reads` lists it, as before #827.'
+    source: 'What should happen, the first point ("every role that builds")'
+  - id: 'WB-VIEW-442'
+    text: 'Inside the view of the tester, the coder and the fixer, a file of `build_files` shall be read-only: the session cannot write it, delete it or put another in its place, not by moving a folder above it either, and also where the role''s `reads` lists it.'
+    source: 'What should happen, the first point'
+  - id: 'WB-VIEW-443'
+    text: 'A path of `build_files` that the commit the view is made from does not hold shall be left out of the view, and the start shall go on.'
+    source: 'What should happen, the first point'
+  - id: 'WB-VIEW-444'
+    text: '`wb view <plan> <role>` of the tester, the coder and the fixer shall print the paths of `build_files` that the view holds, those that the commit a start would make the view from has, whatever branch is checked out, after those of `changes` and `reads`, each path once; `--in` shall count their files as in the view, and `--out` shall not count them.'
     source: 'What should happen, the first point; the answer to q4, choice 1'
-  - id: 'WB-VIEW-430'
-    text: 'The list whose SHA-256 is the line `view:` of the stamp of the tester, the coder and the fixer holds the files of `build_files`, the same list that `wb view <plan> <role>` prints.'
+  - id: 'WB-VIEW-445'
+    text: '`wb view <plan> <path>` of a path that is in the view of a role by `build_files` alone shall say `<role>: in: build_files of watchbill.yml: <entry>, read-only`, the entry as `watchbill.yml` writes it. Replaces, for the tester, the coder and the fixer, the reason `under build_files` of WB-VIEW-28.'
     source: 'What should happen, the first point; the answer to q4, choice 1'
-  - id: 'WB-VIEW-431'
+  - id: 'WB-VIEW-446'
+    text: 'The hash on the line `view:` of the stamp of the tester, the coder and the fixer shall cover the paths of `build_files` that the view holds, those that the commit the view is made from has, whatever branch is checked out.'
+    source: 'What should happen, the first point; the answer to q4, choice 1'
+  - id: 'WB-BUILD-560'
+    text: 'A file of `build_files` in the view of the role started that differs in the working tree from `HEAD` shall stop the start as a change under the role''s `reads` does (WB-BUILD-30, WB-BUILD-131): a guard that names the file, and that `--ignore-local` passes.'
+    source: 'What should happen, the first point (the view is made from `HEAD`)'
+  - id: 'WB-TASK-380'
+    text: 'Where `watchbill.yml` has `needs`, `wb accept <plan>` of the plan''s file shall run it for each path of `changes` and of the coder''s and the fixer''s `reads`, and refuse with 1 a path it prints that is in neither that role''s `reads` nor `changes` nor `build_files`, naming the role, the file and the path. Replaces the check that `wb accept` keeps from WB-TASK-19 under WB-TASK-76, which holds the tester and the coder.'
+    source: 'What should happen, the second point; the answer to q6, choice 1; the row names the fixer, see q9'
+  - id: 'WB-TASK-381'
+    text: 'Where `watchbill.yml` has `needs`, `wb accept <plan>` shall run it for each path of the tester''s `reads` too, and a path it prints, for one of these or for a path of `changes`, that is in neither the tester''s `reads` nor `changes` nor `build_files` shall not refuse the plan''s file.'
+    source: 'What should happen, the second point, which the row narrows for the tester, see q9'
+  - id: 'WB-TASK-382'
+    text: 'Where WB-TASK-381 finds such a path for a file of the tester''s `reads`, or for a path of `changes` that is under `tests` of `watchbill.yml`, `wb accept <plan>` of the plan''s file shall say one line on standard error, with and without `-q`: `wb accept: the tester does not build: its list leaves out <n> files that its tests need (it writes the tests and runs none)`, or `1 file`, each path counted once. With `-v` each follows on a line of its own, after a tab, as `<file> needs <path>`. A path needed only by a file of `changes` that is no test shall not be counted. It stands beside the one line of WB-CMD-410.'
+    source: 'What should happen, the second point ("says plainly"), see q9'
+  - id: 'WB-TASK-383'
+    text: 'Where `watchbill.yml` has no `needs`, `wb accept <plan>` of the plan''s file shall say one line on standard error, with and without `-q` and `-v`: `wb accept: nothing checks that these lists build: add needs to watchbill.yml`. Replaces the clause of WB-CMD-412 that says it only with `-v`, and stands beside the one line of WB-CMD-410.'
+    source: 'What should happen, the second point; the answer to q5, choice 1'
+  - id: 'WB-TASK-384'
+    text: 'A refused `wb accept` shall say none of the lines of WB-TASK-382, 383 and 386, as WB-CMD-413 has it.'
+    source: 'What should happen, the second point'
+  - id: 'WB-TASK-385'
+    text: 'The planner''s prompt shall say that `needs` is run for each path of `changes` and of the coder''s and the fixer''s `reads`, that their lists must hold what it prints, and that the tester''s `reads` gets a header or a stub and never the code under test so that the tester can build. Replaces, for the tester, the words of WB-ROLE-78.'
+    source: 'What should happen, the third point ("the planner''s lists hold what builds"), see q9'
+  - id: 'WB-TASK-386'
+    text: 'Where `watchbill.yml` has `needs` and no `tests`, and WB-TASK-381 finds such a path for a path of `changes`, `wb accept <plan>` of the plan''s file shall say one line on standard error in place of that of WB-TASK-382, with and without `-q`: `wb accept: wb cannot tell whether the tester can build: add tests to watchbill.yml`.'
+    source: 'What should happen, the second point ("where it can know it"), see q9'
+  - id: 'WB-TASK-387'
+    text: 'With `-v`, `wb accept <plan>` of a plan''s file whose lists pass `needs` shall say `wb accept: the lists were checked by needs of watchbill.yml, for <n> files: each file the coder and the fixer see has what it needs to build`, or `1 file`. Replaces the words of that line of WB-CMD-412, which name the tester and the coder.'
+    source: 'What should happen, the second point, see q9'
+  - id: 'WB-BUILD-565'
+    text: 'The tester''s prompt shall say that, where its view does not hold what the tests need to build, the tester writes the tests from the requirement and runs none, gives under `red` the missing files as why no test was seen to fail, and sets no `needs_person` for it.'
+    source: 'What should happen, the second point, see q9'
+  - id: 'WB-BUILD-566'
+    text: 'The `.watchbill/watchbill.yml` of this repository shall hold a `needs` that prints, for a file of `src/` or `tests/` whose name ends in `.rs`, there or not yet there, each file of `src/`, of `tests/common/` and of `share/watchbill/`, which the tests read through `wb`, and nothing for any other file. It holds already, by the commit of a person to `.watchbill/watchbill.yml`; its test is green from the start.'
+    source: 'What should happen, the third point; the answer to q1, choice 1'
+  - id: 'WB-BUILD-567'
+    text: 'A folder that holds only `tests/needs.rs`, the files that the `needs` of this repository prints for it and the files of its `build_files`, `.cargo/config.toml` among them, shall pass `cargo test --test needs` with no network. It holds already, by the commit of a person to `.watchbill/watchbill.yml`; its test is green from the start.'
+    source: 'The second of the two causes; the answer to q1, choice 1'
+  - id: 'WB-BUILD-561'
+    text: '`wb start` of the tester, the coder and the fixer shall give the session the file `/run/watchbill/tests_run`, named `{tests_run}` in its prompt, and the prompt shall say to write there each command that ran tests of the project in the session, one to a line, and nothing where none ran.'
+    source: 'Done when ("its end records what ran"); the answer to q2, choice 1'
+  - id: 'WB-BUILD-568'
+    text: 'The list of placeholders of the revision shall hold `{tests_run}` with `/run/watchbill/tests_run`, beside those of WB-ROLE-118 and WB-PUSH-29; `wb prompt` shall take `--tests_run` as WB-PROMPT-18 has it, and `--show-origin` shall say the placeholder as named by `wb`, as WB-PROMPT-77 says the others.'
+    source: 'Done when ("its end records what ran"); the answer to q2, choice 1'
+  - id: 'WB-BUILD-562'
+    text: 'The signed end of a session of the tester, the coder or the fixer that `wb start` ran shall hold a line `tests run: <command>` for each line of that file that is not blank, in its order, at most 20, and after the 20th, where there are more, a line `tests run: and <n> more`, each command shown as `wb` shows untrusted text, on one line. It is the session''s own word, as `model` of its last message is, and `wb` decides nothing from it.'
+    source: 'Done when ("its end records what ran"); the answer to q2, choice 1'
+  - id: 'WB-BUILD-563'
+    text: 'Where that file is not there, holds only white space or cannot be read, the signed end shall hold the one line `tests run: none`.'
+    source: 'Done when ("its end records what ran"); the answer to q2, choice 1, see q10'
+  - id: 'WB-BUILD-564'
+    text: 'The end that a take-back writes for a round with none (`brought` or `interrupted`) shall hold no line `tests run:`, as what the session ran is not known.'
+    source: 'Done when ("its end records what ran"); the answer to q2, choice 1'
+  - id: 'WB-STATUS-560'
+    text: '`wb status <plan>` shall print under `Sessions:`, below the line `ran:` of a round whose signed end holds `tests run: none`, the line `    tests: none run`.'
+    source: 'What should happen, the fourth point, see q10'
+  - id: 'WB-STATUS-561'
+    text: '`wb status <plan>` shall print no line `tests:` for a round whose signed end holds `tests run: <command>`, or no line `tests run:`, as an end written before #827 and an end by a take-back do.'
+    source: 'What should happen, the fourth point; the answer to q3, choice 1'
+  - id: 'WB-VIEW-83'
     text: 'The view of a tester, a coder or a fixer started with no plan''s file stays as it is: a build file can be written in it, and a commit that changes one is refused at the end.'
     source: 'What should happen, the first point; the answer to q7, choice 1'
     guard: test_WB_VIEW_83_a_commit_of_a_role_with_no_issue_s_file_under_build_files_or_watchbill_is_refused
-  - id: 'WB-TASK-19'
-    text: '`wb accept` refuses a plan''s file whose tester''s or coder''s lists cannot build, where it can know it, which is where `watchbill.yml` has `needs`.'
-    source: 'What should happen, the second point'
-    guard: test_WB_TASK_19_a_path_missing_from_both_lists_is_named_for_each_role
-  - id: 'WB-TASK-273'
-    text: 'Where `watchbill.yml` has no `needs`, `wb accept` accepts the file and says on standard error `wb accept: nothing checks that these lists build: add `needs` to watchbill.yml`, in place of the line it prints today on standard output.'
-    source: 'What should happen, the second point; the answer to q5, choice 1'
-  - id: 'WB-TASK-274'
-    text: 'A file that `needs` prints and that is one of `build_files`, or lies under one, counts as held by the lists of the tester and the coder, so `wb accept` does not refuse a list that leaves it out.'
-    source: 'What should happen, the second point; the answer to q6, choice 1'
-  - id: '0666b5b672579910cbc5282b4ea4e5cb50a062de.5'
-    text: 'This repository gets its `needs`, so its plans are checked, and the planner''s lists hold what builds: `needs` of `.watchbill/watchbill.yml` prints `src`, `tests/common` and `share/watchbill` for each file of `src/` and `tests/`, and `.cargo/config.toml` is in its `build_files`. A person commits it, as no plan may change `.watchbill/`. No test of this plan can show it; the review reads for it.'
-    source: 'What should happen, the third point; the answer to q1, choice 1'
-  - id: 'WB-BUILD-516'
-    text: 'The signed end of a session of the tester, the coder or the fixer records what ran: `wb start` copies into it the test commands that the session wrote to `/run/watchbill/tests_ran`, or `none` where it wrote `none`; where the session wrote no such file, the end says nothing of tests.'
-    source: 'Done when ("its end records what ran"); the answers to q2 and q3, choice 1'
-  - id: 'WB-ROLE-343'
-    text: 'The prompts of the tester, the coder and the fixer each ask the session to write the test commands it ran, or `none`, to the file `/run/watchbill/tests_ran`.'
-    source: 'Done when ("its end records what ran"); the answer to q2, choice 1'
-  - id: 'WB-STATUS-523'
-    text: '`wb status <plan>` says `<role> round <n>: no test was run` for a round of the tester, the coder or the fixer whose end says that it ran none.'
-    source: 'What should happen, the fourth point; the answer to q3, choice 1'
-  - id: 'WB-STATUS-524'
-    text: '`wb status <plan>` says nothing of tests for a round whose end does not tell whether one ran.'
-    source: 'What should happen, the fourth point; the answer to q3, choice 1'
   - id: '0666b5b672579910cbc5282b4ea4e5cb50a062de.8'
-    text: 'A coder round on a plan of this repository runs `cargo test` in its view. No test can show it, as it needs a real session; a person sees it on the first coder round after the change is installed.'
+    text: 'A coder round on a plan of this repository runs `cargo test` in its view, and its end records what ran. No test can show it, as it needs a real session; a person sees it on the first coder round after the change is installed.'
     source: 'Done when'
 interface: |
   The tests run `wb` as a process, or call these, as they are in the code now:
@@ -54,31 +95,39 @@ interface: |
   watchbill::view::Plan { view, checkout, binds, organisation, home, new_session, words }
   watchbill::view::arguments_reaching(plan: &Plan, layout: Layout, out: Option<&Path>, net: Option<&reach::Net>) -> Vec<OsString>
   watchbill::view::run_reaching(bwrap, plan, layout, out, net, watch, name, err) -> Result<ExitStatus, String>
-  watchbill::prompt::PLACEHOLDERS: [&str; 15]
 
-  tests/plain.rs, tests/reach.rs, tests/view.rs and the tests of the prompts use these, and the issue names no change to
-  them: the fields, the variants, the signatures and the list of placeholders stay as they are. So the prompts name the
-  new file by its path, and not by a placeholder.
+  tests/plain.rs, tests/reach.rs and tests/view.rs use these, and no change to them is asked for: the fields, the
+  variants and the signatures stay as they are.
 
-  The commands: `wb start tester|coder|fixer <plan>`, `wb view <plan> <role>`, `wb view <plan> <path>`,
-  `wb accept <plan> [--no-commit]`, `wb status <plan>`.
+  One list grows, by WB-BUILD-568: watchbill::prompt::PLACEHOLDERS, from 15 names to 16, with "tests_run" last. The
+  file placeholders.md of the revision names the same 16.
 
-  Two names are new, and are the planner's, after the names beside them in the code:
-  - the file /run/watchbill/tests_ran, in the sandbox, beside /run/watchbill/needs_person: one test command to a line,
-    or the one word `none`. It is read as needs_person is: a plain file, UTF-8, with no control character.
-  - the line `tests: <command>` of the signed end, after its line `end:`, one for each command in the order written, or
-    the one line `tests: none`. It is what the session says of itself, not what `wb` saw.
+  The commands: `wb start tester|coder|fixer <plan> [-n] [--ignore-local]`, `wb start <role> <plan> --take-back`,
+  `wb view <plan> <role> [--in|--out [<folder>]]`, `wb view <plan> <path>`, `wb accept <plan> [--no-commit] [-q] [-v]`,
+  `wb status <plan>`, `wb prompt <role> [<plan>] [--tests_run <text>] [--show-origin]`.
+
+  The names and words are those of the rows, and acceptance/stories/a_role_that_builds.robot, with its keywords in
+  acceptance/WbLibrary.py, shows them at work:
+  - the file /run/watchbill/tests_run, `{tests_run}` of the prompt, beside /run/watchbill/needs_person;
+  - the lines `tests run: <command>` of the signed end, after `end:`, `taken back:` and `seconds:`;
+  - the line `    tests: none run` of `wb status <plan>`, below `    ran: <n> seconds` of the round.
+  The words of `wb accept` have no backticks round needs and tests, as the acceptance test holds them.
 
   The benches to follow are `bench` of tests/view.rs and of tests/view_command.rs, both with `build_files: [build]`,
   and `set_up` of tests/needs.rs.
 
+  WB-BUILD-566 and 567 are about `.watchbill/watchbill.yml` of this repository, which no view holds: their tests can
+  read it only where the whole repository is checked out, as in CI, and not in a session of this plan.
+
   The tester changes files under tests/ alone: the rows, the documents and docs/map.md, which names each new test file,
   are the coder's, as a path the tester changed is closed to the coder.
 
-  A person's steps before the tester starts: the commit to `.watchbill/watchbill.yml` of the answer to q1; and, for the
-  answer to q2, the version raised in Cargo.toml, in the status line of README.md and as a new line of
-  share/watchbill/revisions.txt. The coder then writes the manifest share/watchbill/revision.sha256 anew for the changed
-  prompts, and its hash on that new line, and changes no line of a version that is out.
+  Done by a person already: `needs` and `.cargo/config.toml` in `.watchbill/watchbill.yml` (the answer to q1), and the
+  version 0.15.0 (the answer to q2). The coder writes the manifest share/watchbill/revision.sha256 anew for the changed
+  prompts, and its hash on the line 0.15.0 of share/watchbill/revisions.txt, and changes no line of a version that is out.
+
+  Left for a person after the change: to take the tag `ongoing` off acceptance/stories/a_role_that_builds.robot once its
+  tests pass, as `tests` of watchbill.yml holds acceptance/ and the coder cannot change it.
 changes:
   - src/view.rs
   - src/view/paths.rs
@@ -90,20 +139,24 @@ changes:
   - src/command/start.rs
   - src/command/dry.rs
   - src/command/take_back.rs
+  - src/command/prompt.rs
   - src/command/view.rs
+  - src/prompt.rs
   - src/brought.rs
   - src/issue.rs
   - src/ends.rs
-  - src/status.rs
+  - src/session_status.rs
   - src/lib.rs
+  - share/watchbill/revision/roles/planner.md
   - share/watchbill/revision/roles/tester.md
   - share/watchbill/revision/roles/coder.md
   - share/watchbill/revision/roles/fixer.md
+  - share/watchbill/revision/roles/placeholders.md
   - share/watchbill/revision.sha256
   - share/watchbill/revisions.txt
   - tests/view_builds.rs
   - tests/lists_build.rs
-  - tests/tests_ran.rs
+  - tests/tests_run.rs
   - tests/view.rs
   - tests/view_command.rs
   - tests/head.rs
@@ -112,6 +165,7 @@ changes:
   - requirements/task.md
   - requirements/status.md
   - requirements/build.md
+  - requirements/cmd.md
   - requirements/role.md
   - docs/view.md
   - docs/plans.md
@@ -121,14 +175,17 @@ changes:
   - docs/setting-up.md
   - docs/words.md
   - docs/map.md
+  - packaging/wb.bash
   - packaging/man/wb-view.1
   - packaging/man/wb-status.1
   - packaging/man/wb-accept.1
+  - packaging/man/wb-start.1
+  - packaging/man/wb-prompt.1
 reads:
-  tester: [src, tests/common, tests/status.rs, tests/golden/status, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements/README.md]
-  coder: [src, tests, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, docs, packaging, requirements, README.md, CLAUDE.md, LICENSE, NOTICE, .github/workflows]
-  reviewer: [src, tests, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, docs, packaging, requirements, CLAUDE.md]
-  fixer: [src, tests, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, docs, packaging, requirements, README.md, CLAUDE.md, LICENSE, NOTICE, .github/workflows]
+  tester: [src, tests/common, tests/status.rs, tests/golden/status, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, acceptance/stories/a_role_that_builds.robot, acceptance/WbLibrary.py, requirements/README.md]
+  coder: [src, tests, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, acceptance/stories/a_role_that_builds.robot, acceptance/WbLibrary.py, docs, packaging, requirements, README.md, CLAUDE.md, LICENSE, NOTICE, .github/workflows]
+  reviewer: [src, tests, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, acceptance/stories/a_role_that_builds.robot, acceptance/WbLibrary.py, docs, packaging, requirements, CLAUDE.md]
+  fixer: [src, tests, share/watchbill, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, acceptance/stories/a_role_that_builds.robot, acceptance/WbLibrary.py, docs, packaging, requirements, README.md, CLAUDE.md, LICENSE, NOTICE, .github/workflows]
 existing_tests_changed:
   - 'test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_on_the_plan_s_branch_in_one_commit_and_no_other_object: the view holds the files of `build_files` too (the answer to q4, choice 1)'
   - 'test_WB_VIEW_9_the_stamp_posted_has_the_view_of_the_list_the_session_ran_in: the list of the view, which the start and the stamp are made from, holds the files of `build_files` too (the answer to q4, choice 1)'
@@ -147,4 +204,34 @@ existing_tests_changed:
   - 'test_WB_VIEW_43_in_at_the_root_prints_the_folders_that_hold_any_of_the_view_with_a_count: `wb view` shows the files of `build_files` in the view of the tester, the coder and the fixer (the answer to q4, choice 1)'
   - 'test_WB_TASK_21_with_no_needs_it_is_accepted_and_says_the_lists_were_not_checked: the line has new words and is on standard error (the answer to q5, choice 1)'
 tests_in_source: []
-questions: []
+questions:
+  - |
+    0666b5b672579910cbc5282b4ea4e5cb50a062de.q9: Does `wb accept` refuse a plan's file whose tester's list cannot build, as the issue says, or accept it and say so in one line, as the rows written for this issue say (WB-TASK-380 to 382)?
+    Why it matters: the issue and your answer to q6 hold the tester and the coder to the check; the rows hold the coder and the fixer to it, and let a tester that cannot build write its tests from the requirement and run none. By the issue, in this repository every tester must be given all of `src/`, the code it tests.
+
+    1. (planner) The rows: refused for the coder and the fixer, and for the tester accepted with the line `wb accept: the tester does not build: …`.
+    2. (planner) The issue: refused for the tester and the coder. A person first rewrites the rows WB-TASK-380 to 382 and 385 to 387, WB-BUILD-565 and the two acceptance tests that hold them.
+
+    Suggested: 1, because the rows and their acceptance tests were written for this issue after your answers, and docs/working.md has a question answered from them.
+  - |
+    0666b5b672579910cbc5282b4ea4e5cb50a062de.q10: For a round that ran no test, do the words of your answers to q2 and q3 hold, or those of the rows written for this issue since (WB-BUILD-561 and 563, WB-STATUS-560)?
+    Why it matters: by your answers a session writes `none`, `wb status` says `coder round 1: no test was run`, and nothing is said of a session that wrote nothing. By the rows a session that wrote nothing counts as one that ran none: its end holds `tests run: none`, and `wb status` says `tests: none run` below that round.
+
+    1. (planner) The rows.
+    2. (planner) The answers to q2 and q3. A person first rewrites the three rows and the acceptance tests that hold them.
+
+    Suggested: 1, because a session that forgets the file is then seen too, and the acceptance tests hold these words already.
+  - |
+    0666b5b672579910cbc5282b4ea4e5cb50a062de.q11: May 35 more existing tests be changed, which hold what the rows of this issue replace, as neither the issue nor your answer to q4 names them?
+    Why it matters: each was found by trying the change in a copy or, for the 7 of tests/prompt_command.rs, by reading them, as they cannot run in this session. Without a yes the change leaves them red, and their files are not yet among those the change may change.
+
+    1. (planner) Yes: change these, and add their files to `changes`.
+       - The new line of `wb accept` on standard error, in tests/grouped.rs: `test_WB_CMD_410_accept_of_the_plan_s_file_says_one_line_with_its_tag`, `test_WB_CMD_410_accept_with_no_remote_says_the_command_that_pushes_the_tag`, `test_WB_CMD_410_accept_whose_push_fails_says_the_tag_is_not_pushed_and_the_command_that_pushes_it` and `test_WB_CMD_412_accept_v_says_the_tag_s_message_and_that_the_lists_were_not_checked`.
+       - The roles that `needs` is held against, and the words of `-v`, in tests/needs.rs (with choice 1 of q9): `test_WB_TASK_19_a_path_missing_from_the_build_s_reads_is_refused_with_the_role_the_file_and_the_path`, `test_WB_TASK_19_a_path_missing_from_both_lists_is_named_for_each_role`, `test_WB_TASK_19_a_path_missing_from_the_tester_s_reads_is_refused_for_the_tester_alone`, `test_WB_TASK_19_the_same_path_in_changes_is_accepted`, `test_WB_TASK_19_the_same_path_in_the_role_s_reads_is_accepted`, `test_WB_TASK_19_a_path_under_a_folder_of_the_list_is_in_it`, `test_WB_TASK_19_a_printed_path_is_read_from_the_root_with_dot_and_dot_dot_worked_out`, `test_WB_TASK_19_the_reads_of_the_review_and_the_fix_are_not_run`, `test_WB_TASK_19_the_file_fills_the_pattern_as_one_word_of_the_shell`, `test_WB_TASK_19_needs_is_run_at_the_root_of_the_checkout` and `test_WB_TASK_19_with_needs_it_says_the_lists_were_checked`.
+       - The words of the planner's prompt, in tests/roles.rs (with choice 1 of q9): `test_WB_ROLE_78_the_planner_s_lists_must_pass_the_check_of_needs`.
+       - The value of the new word `{tests_run}`, in the list `VALUES` of tests/prompt.rs: `test_WB_PROMPT_1_the_parts_come_in_order_with_the_fixed_line_after_the_role`, `test_WB_PROMPT_1_each_project_file_is_used_alone_where_the_other_is_not_there`, `test_WB_PROMPT_2_with_no_project_text_the_prompt_is_the_role_filled_and_nothing_more`, `test_WB_PROMPT_3_a_placeholder_is_a_lower_case_word_in_braces_with_no_dollar_before_it`, `test_WB_PROMPT_3_text_that_is_no_placeholder_is_left_as_it_is`, `test_WB_PROMPT_4_a_value_that_is_filled_in_is_not_read_for_placeholders`, `test_WB_PROMPT_7_the_parts_are_given_in_order_with_path_and_sha256`, `test_WB_PROMPT_7_the_hash_of_the_role_part_is_the_one_on_its_line_of_the_manifest`, `test_WB_PROMPT_7_a_role_file_that_is_not_the_one_of_the_manifest_is_refused_and_named`, `test_WB_CONF_30_a_committed_style_md_is_in_every_roles_prompt_after_all_md_and_before_the_roles_text` and `test_WB_CONF_30_the_placeholders_of_style_md_are_judged_as_those_of_all_md`.
+       - The same value, in the helper `filled` of tests/prompt_command.rs: `test_WB_PROMPT_10_a_fresh_repository_prints_the_build_prompt_with_the_issue_filled_in`, `test_WB_PROMPT_10_with_project_text_the_output_is_the_three_parts_in_order`, `test_WB_PROMPT_10_an_option_may_come_before_the_role`, `test_WB_PROMPT_10_every_option_given_is_filled_in_every_role`, `test_WB_PROMPT_16_a_value_that_starts_with_a_dash_or_holds_a_line_break_arrives_as_given`, `test_WB_PROMPT_31_the_issue_is_the_word_after_the_role_and_the_tester_needs_no_other_option` and `test_WB_PROMPT_37_a_watchbill_yml_with_no_patterns_needs_the_options_as_before_and_wb_check_holds`.
+       - In tests/upgrade.rs, `test_WB_CMD_418_upgrade_says_its_leftovers_by_kind_with_one_hint_each_and_the_pin_short`: it wants the hash of the revision in quotes, and `wb upgrade` writes one that begins with a letter without them, so it may go red by the new prompts' hash alone.
+    2. (person) No: say which stay as they are, and change the rows that they stand against.
+
+    Suggested: 1, because each holds words or a list that a row of this issue replaces, or, for the last, a hash that any change of a prompt changes.

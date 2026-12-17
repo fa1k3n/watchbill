@@ -1,0 +1,12 @@
+Part of the story "A person can see why wb did what it did".
+
+`wb doctor` found nothing wrong on the build server on 2026-12-14, while every plan made there started from a `main` four commits old, and the plan person-wait named rows that `main` defines otherwise.
+
+## What should happen
+
+`wb doctor` says each of these as a warning, with the step that mends it: a git step in git's words where it is the team's own branch (`git fetch origin main:main`), a `wb` command where it is `wb`'s own record (#824):
+
+- the local default branch is behind `origin`'s, or has parted from it;
+- a plan's base is behind `origin`'s default branch;
+- a plan's file names a requirement ID that the requirements of `origin`'s default branch hold with other words, or that they hold for another issue: the plan was written from an older tree, and is planned again.
+

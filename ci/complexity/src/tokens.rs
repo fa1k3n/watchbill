@@ -4,10 +4,10 @@
 /// One token, or one group in brackets.
 #[derive(Debug, PartialEq)]
 pub enum Token {
-    /// A word of Rust or a name.
-    Word(String),
-    /// A raw identifier, `r#if`, which is never a word of Rust.
-    Raw,
+    /// A word of Rust or a name, and the line it stands on.
+    Word(String, usize),
+    /// A raw identifier as it is written, `r#if`, which is never a word of Rust.
+    Raw(String),
     Lifetime,
     /// A string, a char or a number.
     Literal,
@@ -31,7 +31,11 @@ struct Open {
 
 /// The tokens of `text`, or why it cannot be read.
 pub fn read(text: &str) -> Result<Vec<Token>, String> {
-    let mut reader = Reader { text, at: 0 };
+    let mut reader = Reader {
+        text,
+        at: 0,
+        counted: (0, 1),
+    };
     let mut tokens = Vec::new();
     let mut open: Vec<Open> = Vec::new();
     loop {
@@ -84,6 +88,8 @@ struct Reader<'a> {
     text: &'a str,
     /// The byte the next token starts at.
     at: usize,
+    /// The last byte whose line was asked for, and its line.
+    counted: (usize, usize),
 }
 
 impl<'a> Reader<'a> {
@@ -96,12 +102,15 @@ impl<'a> Reader<'a> {
         self.rest().chars().nth(ahead)
     }
 
-    /// The line of a byte, counted from 1.
-    fn line(&self, at: usize) -> usize {
-        self.text[..at].matches('\n').count() + 1
+    /// The line of a byte, counted from 1. `at` is never before the byte last asked for: the count goes on from there, so
+    /// that the text is gone through once and not for each token.
+    fn line(&mut self, at: usize) -> usize {
+        let (from, line) = self.counted;
+        self.counted = (at, line + self.text[from..at].matches('\n').count());
+        self.counted.1
     }
 
-    fn no_end(&self, what: &str, start: usize) -> String {
+    fn no_end(&mut self, what: &str, start: usize) -> String {
         format!("the {} of line {} has no end", what, self.line(start))
     }
 
@@ -195,11 +204,11 @@ impl<'a> Reader<'a> {
             "r" if hashes == 1 && after_hashes.starts_with(starts_a_name) => {
                 self.at += 1;
                 self.take_while(is_of_a_name);
-                Ok(Token::Raw)
+                Ok(Token::Raw(self.text[start..self.at].to_string()))
             }
             "b" | "c" if rest.starts_with('"') => self.quoted('"'),
             "b" if rest.starts_with('\'') => self.quoted('\''),
-            _ => Ok(Token::Word(word.to_string())),
+            _ => Ok(Token::Word(word.to_string(), self.line(start))),
         }
     }
 

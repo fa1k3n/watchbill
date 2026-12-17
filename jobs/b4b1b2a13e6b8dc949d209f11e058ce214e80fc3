@@ -1,0 +1,11 @@
+Part of the story "A person can see why wb did what it did".
+
+Found on the build server, 2026-12-14: its local `main` was at 0aa6fa0 and `origin/main` four commits ahead. With the plan's branch not there, `wb start` made the view, and then the branch, from the local `main` (`src/view/make.rs`, `source_of`), and said only "the view holds the whole tree of the commit 0aa6fa072f4d". The planner worked from a tree without the rows of #808.
+
+## What should happen
+
+- Where the plan's branch is not there, `wb start` takes the newer of the local default branch and `origin`'s, where one holds the other (as a fast-forward), and refuses with 1 as a limit where the two have parted, naming both and the git step that lines them up: the default branch is the team's, in git's words (#824).
+- Every `wb start` says the base in words a person can act on, before anything is written: `base: <short commit> (<where it comes from>), <n> commits behind origin/<default>` (or `up to date with origin/<default>`), as git's `status` says a branch is behind.
+- Where the plan's branch is there and behind `origin`'s default branch, `wb start` says so on the same line and starts all the same: bringing `main` in is the team's, as a merge is.
+- `wb start -n` says the same line. Nothing asks the network: `origin/<default>` is as last fetched, and the line says so (`as last fetched, <time>`).
+

@@ -1,0 +1,21 @@
+Part of the story "A person can see why wb did what it did" (#819).
+
+Found 2026-12-14 on plan person-wait. Its branch had been made from an old base (#820), so a person moved it onto `main`, dropping tester round 1's commit 8d81027. Rounds after it (planner 3 to 7, tester 3) were good. Then:
+
+```
+wb start coder: limit: the end of the session of the tester 33300ef66ce6 names the commit 8d81027b0409, which is not on the plan's branch, so the tester's commits are not known
+```
+
+The only way back `wb` has, `wb checkout <plan> <session>`, goes back in order: every session after the one named stops counting, so dropping tester round 1 would have dropped every round after it. The person was left with git: `git merge -s ours 8d81027` on the branch, which puts the commit back in the history with none of its content.
+
+## What should happen
+
+- A person can take back one round alone, as a signed record on the plan's ref (as `[checkout]` is), naming the round and why; the rounds before and after it keep counting. Its commits are no longer asked for on the branch, and the tests it wrote are no longer held (#371).
+- The refusal above names that step, as a `wb` command (#824), and says in a person's words what happened: the round's work is no longer on the branch, and why that stops the coder.
+- `wb status <plan>` says, before anyone starts a role, that a round's work is missing from the branch.
+
+## Tests
+
+- A tester round whose commit has left the branch: `wb status` says so; `wb start coder` refuses, naming the step.
+- After the take-back of that round alone: the coder starts; the rounds after it still count.
+

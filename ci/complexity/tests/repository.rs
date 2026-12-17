@@ -530,3 +530,23 @@ fn test_WB_STATUS_524_the_note_names_the_tool_and_the_files_and_says_no_gate_is_
     });
     assert!(says_no_gate, "{} does not say that no gate is set", NOTE);
 }
+
+#[test]
+fn test_WB_STATUS_563_the_note_names_per_function_and_says_what_the_two_numbers_are() {
+    let note = of_the_repository(NOTE).to_lowercase();
+    assert!(note.contains("--per-function"), "{} does not name --per-function", NOTE);
+    let says = |words: [&str; 2]| {
+        note.split("\n\n")
+            .any(|paragraph| words.iter().all(|word| paragraph.contains(word)))
+    };
+    assert!(
+        says(["highest", "sum"]),
+        "{} does not say what the two numbers are",
+        NOTE
+    );
+    assert!(
+        says(["highest", "watch"]),
+        "{} does not say that the highest is the one to watch",
+        NOTE
+    );
+}

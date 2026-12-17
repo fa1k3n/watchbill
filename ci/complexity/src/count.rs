@@ -1,6 +1,6 @@
-//! McCabe's number of Rust tokens: for each function with a body 1 and its decision points, summed. A decision point is
-//! an `if`, a `let ... else`, a `while`, a `for` loop, a `&&`, a `||`, a `?`, and each arm of a `match` beyond the
-//! first. `ci/complexity/README.md` says it for people, and the tests in `tests/count.rs` hold it.
+//! The functions with a body in Rust tokens, each with McCabe's number: 1 and its decision points. A decision point is an
+//! `if`, a `let ... else`, a `while`, a `for` loop, a `&&`, a `||`, a `?`, and each arm of a `match` beyond the first.
+//! `ci/complexity/README.md` says it for people, and the tests in `tests/count.rs` hold it.
 
 use crate::tokens::Token;
 
@@ -11,13 +11,26 @@ const NO_VALUE: [&str; 23] = [
     "mut", "pub", "ref", "return", "static", "unsafe", "where", "while",
 ];
 
-/// The number of a file.
-pub fn number(file: &[Token]) -> usize {
-    walk(file, false)
+/// A function with a body.
+pub struct Function {
+    /// Its own number: a function in it has its own and is not counted here.
+    pub number: usize,
+    /// The line of its `fn`.
+    pub line: usize,
+    /// Its name as it is written, with no path before it.
+    pub name: String,
+}
+
+/// The functions of a file, in the order they start in.
+pub fn functions(file: &[Token]) -> Vec<Function> {
+    let mut functions = Vec::new();
+    // What is decided outside a function counts for none.
+    walk(file, &mut functions);
+    functions
 }
 
 fn is_word(token: Option<&Token>, word: &str) -> bool {
-    matches!(token, Some(Token::Word(found)) if found == word)
+    matches!(token, Some(Token::Word(found, _)) if found == word)
 }
 
 fn is_sign(token: Option<&Token>, sign: char) -> bool {
@@ -33,8 +46,8 @@ fn before(tokens: &[Token], at: usize) -> Option<&Token> {
 /// `(&&a)`; the `?` of `a?`, not of `A: ?Sized`.
 fn after_a_value(tokens: &[Token], at: usize) -> bool {
     match before(tokens, at) {
-        Some(Token::Word(word)) => !NO_VALUE.contains(&word.as_str()),
-        Some(Token::Raw | Token::Literal | Token::Other('?')) => true,
+        Some(Token::Word(word, _)) => !NO_VALUE.contains(&word.as_str()),
+        Some(Token::Raw(_) | Token::Literal | Token::Other('?')) => true,
         Some(Token::Group(bracket, _)) => match before(tokens, at - 1) {
             // $(...)? and $(...)&& repeat, in the rules of a macro.
             Some(Token::Other('$')) => false,
@@ -48,31 +61,47 @@ fn after_a_value(tokens: &[Token], at: usize) -> bool {
     }
 }
 
-/// The decision points of `tokens` where they are in a function, and the numbers of the functions in them.
-fn walk(tokens: &[Token], in_a_function: bool) -> usize {
-    let mut number = 0;
+/// The decision points of `tokens` outside the functions in them. Those functions are added to `functions`, each before
+/// the ones in it.
+fn walk(tokens: &[Token], functions: &mut Vec<Function>) -> usize {
+    let mut decided = 0;
     let mut at = 0;
     while at < tokens.len() {
         if is_cfg_test(&tokens[at..]) {
             at = after_the_item(tokens, at + 2);
             continue;
         }
-        if let Some(body) = body_of_function(tokens, at) {
-            number += 1;
+        if let (Token::Word(_, line), Some(body)) = (&tokens[at], body_of_function(tokens, at)) {
+            let place = functions.len();
+            functions.push(Function {
+                number: 1,
+                line: *line,
+                name: name_at(tokens, at + 1),
+            });
             if let Token::Group(_, inside) = &tokens[body] {
-                number += walk(inside, true);
+                functions[place].number += walk(inside, functions);
             }
             at = body + 1;
             continue;
         }
-        if let Token::Group(_, inside) = &tokens[at] {
-            number += walk(inside, in_a_function);
-        } else if in_a_function {
-            number += decisions(tokens, at);
-        }
+        decided += match &tokens[at] {
+            Token::Group(_, inside) => walk(inside, functions),
+            _ => decisions(tokens, at),
+        };
         at += 1;
     }
-    number
+    decided
+}
+
+/// The name at `at`, after the `fn`, as it is written. In the rules of a macro it may be `$name`. `?` stands for what is
+/// no name, which only a macro can be given. A name holds only letters, digits, `_`, `#` and `$`, so it needs no escape
+/// in JSON.
+fn name_at(tokens: &[Token], at: usize) -> String {
+    match &tokens[at..] {
+        [Token::Word(name, _) | Token::Raw(name), ..] => name.clone(),
+        [Token::Other('$'), Token::Word(name, _), ..] => format!("${}", name),
+        _ => "?".to_string(),
+    }
 }
 
 /// The decision points of the one token at `at`.
@@ -80,7 +109,7 @@ fn decisions(tokens: &[Token], at: usize) -> usize {
     let next = tokens.get(at + 1);
     let counts = match &tokens[at] {
         Token::Sign("&&" | "||") | Token::Other('?') => after_a_value(tokens, at),
-        Token::Word(word) => match word.as_str() {
+        Token::Word(word, _) => match word.as_str() {
             "if" | "while" => true,
             // Not `impl A for B`, where a type is before it, nor `for<'a> fn(&'a u8)`.
             "for" => !is_sign(next, '<') && !is_sign(before(tokens, at), '>') && !after_a_type(tokens, at),
@@ -129,7 +158,9 @@ fn block_after(tokens: &[Token], mut at: usize) -> Option<usize> {
                 return Some(at)
             }
             // One in the condition takes its own block first.
-            Token::Word(word) if ["if", "match", "while"].contains(&word.as_str()) => at = block_after(tokens, at + 1)?,
+            Token::Word(word, _) if ["if", "match", "while"].contains(&word.as_str()) => {
+                at = block_after(tokens, at + 1)?
+            }
             _ => {}
         }
         at += 1;
@@ -182,10 +213,10 @@ fn after_the_item(tokens: &[Token], mut at: usize) -> usize {
         }
     }
     let to_the_semicolon = match tokens.get(at) {
-        Some(Token::Word(word)) if word == "const" => !["async", "extern", "fn", "unsafe"]
+        Some(Token::Word(word, _)) if word == "const" => !["async", "extern", "fn", "unsafe"]
             .iter()
             .any(|word| is_word(tokens.get(at + 1), word)),
-        Some(Token::Word(word)) => ["let", "static", "type", "use"].contains(&word.as_str()),
+        Some(Token::Word(word, _)) => ["let", "static", "type", "use"].contains(&word.as_str()),
         _ => false,
     };
     let mut arm = false;

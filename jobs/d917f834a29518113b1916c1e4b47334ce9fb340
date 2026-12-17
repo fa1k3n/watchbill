@@ -1,0 +1,10 @@
+Part of the story "A person can see why wb did what it did".
+
+`wb status <plan>` names the plan's branch, but not what its work started from. On 2026-12-14 the plan person-wait was based on a commit four behind `origin/main` all day, and nothing in `wb status` showed it.
+
+## What should happen
+
+- `wb status <plan>` prints a line `base: <short commit> (<where it comes from>), <n> commits behind origin/<default>`, or `up to date with origin/<default>`, from the records: the `base:` of the plan's stamps, as `wb log` shows it, and `origin/<default>` as last fetched.
+- The plan's line in `wb status` says `behind <n>` where its base is behind, as git's `status -sb` says `[behind <n>]`.
+- The JSON form gains a field for it, in format 1 (a field added), and its example file in `tests/golden/status/`.
+

@@ -1,0 +1,15 @@
+Part of the story "A person can see why wb did what it did".
+
+On 2026-12-14 the plan person-wait stopped three times where `wb` named no step a person could take:
+
+1. An answer that names `person` (`[answers] … q1>person`): `wb status` says `waits for person (<question>)`, and no step of `wb` ends it (#799 builds the end; this is what a person is told while it waits).
+2. The tester may not change an existing test (`tester.md`), also where the accepted plan's file names it under `existing_tests_changed`: the round ended with `needs a person`, naming no command.
+3. A plan's branch, or a prefix of its hash shorter than 7, given to `wb answer` or `wb accept`: #818.
+4. While a plan waits for a person and a planner's answers are not folded in yet, `wb accept` names `wb start planner`, which #796 now refuses while the plan waits; the way out is `wb plan edit` (f2 of the review of #830, 2026-12-15). Every hint names a step that `wb` would take at that moment.
+
+## What should happen
+
+- Every stop of `wb status`, `wb start`, `wb answer` and `wb accept` where a person must act says the step in a line of its own, as git's hints do: `(use "<command>" to …)`. Where the step is not a command of `wb` (change a test by hand, as the plan's file names it), the line says what to change and where, and the command that goes on after it.
+- An existing test the accepted plan's file names under `existing_tests_changed` is said by `wb status <plan>` as a person's step, with the file and the test's name, until a commit on the plan's branch changes it.
+- A test checks each stop's hint by its message ID (#529).
+

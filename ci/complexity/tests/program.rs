@@ -8,8 +8,9 @@
 mod common;
 
 use common::*;
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
-use std::process::Output;
+use std::process::{Command, Output, Stdio};
 
 /// The fixture tree, of the same shape as the targets.
 fn tree() -> PathBuf {
@@ -382,6 +383,12 @@ fn test_WB_STATUS_562_a_function_of_a_macros_rules_has_a_line_as_the_sum_counts_
 }
 
 #[test]
+fn test_WB_STATUS_562_a_function_with_no_name_after_its_fn_is_listed_as_a_question_mark() {
+    // Only what a macro is given can hold one. The sum counts it, so it has a line.
+    assert_listed("m! { fn \"x\" {} }\n", "1 lib.rs:1 ?\n");
+}
+
+#[test]
 fn test_WB_STATUS_562_a_function_for_tests_or_with_no_body_has_no_line() {
     assert_listed(
         r#"trait T {
@@ -427,6 +434,51 @@ fn test_WB_STATUS_562_a_file_that_cannot_be_read_ends_with_1_and_no_line_is_prin
         let run = complexity_in(&folder.path, &["--per-function", "good.rs", file]);
         let why = refused(&run, 1);
         assert!(why.contains(file), "{}", why);
+    }
+}
+
+/// The program run in `dir` with `stdout` as its standard output.
+fn complexity_to(dir: &Path, args: &[&str], stdout: Stdio) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_complexity"))
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(stdout)
+        .output()
+        .expect("complexity could not be started")
+}
+
+#[test]
+fn test_WB_STATUS_562_a_pipe_closed_before_the_list_is_written_ends_with_0_and_says_nothing() {
+    // The list is longer than a pipe holds (64 KiB). So it cannot be written whole, even where a process that another
+    // test is just starting still has the reading end for a moment.
+    let rust: String = (0..5000).map(|at| format!("fn a_function_{}() {{}}\n", at)).collect();
+    let folder = folder();
+    put(&folder.path, "lib.rs", rust);
+    assert!(
+        listed(&folder.path, &["lib.rs"]).len() > 65536,
+        "the list fits in a pipe"
+    );
+    let (reader, writer) = std::io::pipe().expect("no pipe could be made");
+    drop(reader);
+    let run = complexity_to(&folder.path, &["--per-function", "lib.rs"], writer.into());
+    assert_eq!(code(&run), Some(0), "{}", said(&run));
+    assert_eq!(text(&run.stderr), "");
+}
+
+#[test]
+fn test_WB_STATUS_562_an_answer_that_cannot_be_written_ends_with_1_and_says_why() {
+    // A write to /dev/full always fails: no space is left.
+    for args in [&["--per-function", TREE[0]][..], &["--pill", TREE[0]], &[TREE[0]]] {
+        let full = OpenOptions::new().write(true).open("/dev/full").expect("no /dev/full");
+        let run = complexity_to(&tree(), args, full.into());
+        let why = refused(&run, 1);
+        assert!(
+            why.contains("standard output cannot be written: "),
+            "{:?}: {}",
+            args,
+            why
+        );
     }
 }
 
@@ -555,6 +607,12 @@ fn test_WB_STATUS_563_the_pill_of_files_with_no_function_says_0_in_blue() {
     let pill = pill_of("struct A;\n");
     assert_eq!(pill[2].1, "\"0\"");
     assert_eq!(pill[3].1, "\"blue\"");
+}
+
+#[test]
+fn test_WB_STATUS_563_the_pill_of_a_function_with_no_name_is_still_json() {
+    // pill_of fails where the name breaks the JSON.
+    assert_eq!(pill_of("m! { fn \"x\" {} }\n")[2].1, "\"max 1 ?() · 1\"");
 }
 
 #[test]

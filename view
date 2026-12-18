@@ -1,0 +1,14 @@
+src/doctor.rs
+src/plan.rs
+src/stamps.rs
+packaging/man/wb-doctor.1
+docs/setting-up.md
+docs/map.md
+requirements/cmd.md
+tests/doctor_main.rs
+tests/common/mod.rs
+tests/common/golden.rs
+tests/common/json.rs
+tests/doctor.rs
+requirements/README.md
+Cargo.toml

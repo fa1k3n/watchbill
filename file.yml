@@ -1,37 +1,56 @@
 issue: '219a9739e25922c002336180a312d71dd23a01e6'
 from: ac93d95a2231b3f59ad07e9b1cd30ad2a7ffb50b2eb3f42ec409f2d4f5184cd7
 requirements:
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.1'
-    text: Where the plan's branch is not there, `wb start` takes the newer of the local default branch and origin's, where one holds the other (as a fast-forward), as the commit that the view, and then the branch, is made from.
-    source: What should happen, the first point, and the paragraph above it on the view and then the branch
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.2'
-    text: Where the plan's branch is not there and the local default branch and origin's have parted, so that neither holds the other, `wb start` refuses with 1 as a limit, naming both and the git step that lines them up.
-    source: What should happen, the first point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.3'
-    text: 'Every `wb start` whose base lacks commits of origin''s default branch says `base: <short commit> (<where it comes from>), <n> commits behind origin/<default>`, as git''s `status` says a branch is behind.'
+  - id: WB-BUILD-516
+    text: 'Where the plan''s branch is not there, `wb start` shall take the newer of the local default branch and origin''s, where one holds the other (as a fast-forward), as the commit that the view, and then the branch, is made from.'
+    source: What should happen, the first point, and the paragraph above it on the view and then the branch; the row's ID by the answer to q1
+  - id: WB-BUILD-517
+    text: 'Where the plan''s branch is not there and the local default branch and origin''s have parted, so that neither holds the other, `wb start` shall refuse with 1 as a limit, naming both and the git step that lines them up: `git pull`, with the default branch checked out, as git''s `status` says it for branches that have diverged.'
+    source: What should happen, the first point; the git step by the answer to q4
+  - id: WB-BUILD-518
+    text: 'Every `wb start` whose base lacks commits of origin''s default branch shall say `base: <short commit> (<where it comes from>), <n> commits behind origin/<default>`, as git''s `status` says a branch is behind.'
     source: What should happen, the second point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.4'
-    text: Every `wb start` whose base lacks no commit of origin's default branch says `up to date with origin/<default>` on the line of the base, in the place of the count.
+  - id: WB-BUILD-519
+    text: 'Every `wb start` whose base lacks no commit of origin''s default branch shall say `up to date with origin/<default>` on the line of the base, in the place of the count.'
     source: What should happen, the second point, in the brackets
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.5'
-    text: '`wb start` says the line of the base before anything is written.'
+  - id: WB-BUILD-520
+    text: 'Where the repository holds no default branch of origin, as with no remote or before the first fetch, the line of the base shall say the commit and where it comes from, then `no origin/<default> here to compare with`, and `wb start` shall start all the same.'
+    source: What should happen, the second point; by the answer to q2
+  - id: WB-BUILD-521
+    text: '`wb start` shall say the line of the base before anything is written.'
     source: What should happen, the second point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.6'
-    text: Where the plan's branch is there and behind origin's default branch, `wb start` says so on the same line, with the plan's branch as where the base comes from.
+  - id: WB-BUILD-522
+    text: 'Where the plan''s branch is there and behind origin''s default branch, `wb start` shall say so on the same line, with the plan''s branch as where the base comes from.'
     source: What should happen, the third point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.7'
-    text: Where the plan's branch is there and behind origin's default branch, `wb start` starts all the same, from the plan's branch, and brings nothing of the default branch into it.
+  - id: WB-BUILD-523
+    text: 'Where the plan''s branch is there and behind origin''s default branch, `wb start` shall start all the same, from the plan''s branch, and bring nothing of the default branch into it.'
     source: What should happen, the third point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.8'
-    text: '`wb start -n` says the same line of the base as the start would.'
+  - id: WB-BUILD-524
+    text: '`wb start -n` shall say the same line of the base as the start would.'
     source: What should happen, the fourth point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.9'
-    text: Nothing asks the network to choose the base or to say its line, with `-n` and without; origin's default branch is read as the repository holds it. No test shows this whole, so the review also reads the code for it.
+  - id: WB-BUILD-525
+    text: 'Nothing shall ask the network to choose the base or to say its line, with `-n` and without; origin''s default branch is read as the repository holds it. No test shows this whole, so the review also reads the code for it.'
     source: What should happen, the fourth point
-  - id: '219a9739e25922c002336180a312d71dd23a01e6.10'
-    text: The line of the base says that `origin/<default>` is as last fetched, as `as last fetched, <time>`.
-    source: What should happen, the fourth point
+  - id: WB-BUILD-526
+    text: 'Where the line of the base compares with `origin/<default>`, it shall say that `origin/<default>` is as last fetched, as `as last fetched, <time>`, where `<time>` is the time of the last fetch in this worktree, in UTC as the other times `wb` writes (`2026-11-17T18:04:05Z`).'
+    source: What should happen, the fourth point; the time by the answer to q3
+  - id: WB-BUILD-527
+    text: 'Where git holds no time of a fetch in this worktree, the line of the base shall say `as last fetched, time not known`.'
+    source: By the answer to q3
+  - id: WB-BUILD-528
+    text: 'Where the plan''s branch is not there, the local default branch is checked out and the base is origin''s newer default branch, a local change of the checkout shall stop the start as it does where the base is the local default branch, and `--ignore-local` shall pass what it passes there.'
+    source: By the answer to q5
+  - id: WB-BUILD-529
+    text: '`wb start -n --format json` shall hold no field for the base: the line is in the text alone, and format 1 gets no new field.'
+    source: What should happen, the fourth point; by the answer to q6
+    guard: test_WB_BUILD_423_a_reviewer_that_would_start_is_the_file_would_start
+  - id: WB-BUILD-530
+    text: '`wb start -n --format json` shall list the refusal of WB-BUILD-517 under `blocked` with the check `branch`, the word there already for a plan''s branch checked out in another worktree, and `"refusal":"limit"`: no word is added to format 1.'
+    source: What should happen, the first point; by the answer to q7
 interface: |
+  The rows are WB-BUILD-516 to WB-BUILD-530 of requirements/build.md (the answer to q1), and each test is named
+  after its row, as test_WB_BUILD_516_….
+
   The tests start `wb` as those of tests/view.rs do, through the library, or run the program `wb`. No name of
   the library changes:
 
@@ -47,26 +66,34 @@ interface: |
 
     pub const watchbill::view::BWRAP: &str
 
-  The words: wb start <role> [<plan>] [--branch <name>] [-n | --dry-run]
+    pub fn watchbill::prompt::utc(seconds: u64) -> String   // a time as 2026-11-17T18:04:05Z, in UTC
 
-  The line of the base, in the issue's words:
+  The words: wb start <role> [<plan>] [--branch <name>] [-n | --dry-run] [--format json] [--ignore-local]
 
-    base: <short commit> (<where it comes from>), <n> commits behind origin/<default>
-    base: <short commit> (<where it comes from>), up to date with origin/<default>
+  The line of the base, in the issue's words and those of the answers:
 
-  and on the same line: as last fetched, <time>
+    base: <short commit> (<where it comes from>), <n> commits behind origin/<default>, as last fetched, <time>
+    base: <short commit> (<where it comes from>), up to date with origin/<default>, as last fetched, <time>
+    base: <short commit> (<where it comes from>), no origin/<default> here to compare with
 
   - <short commit> is the start of the commit's hash. A test holds it as a prefix of the hash, of 7 characters
     or more.
   - <where it comes from> is the branch as a person writes it: the plan's branch, main or origin/main.
   - <n> is the number of commits of origin/<default> that the base does not hold.
+  - <time> is the time of the last fetch in this worktree, as watchbill::prompt::utc gives it, or the words
+    `time not known` where git holds none.
   - A start says it on standard error, after `wb start <role>: `, as its other lines, and before the line
     `will write the lines of this start in`.
   - `wb start -n` says it on standard output, as its other lines. Where nothing blocks, the first line stays
     `would start <role> on <plan>` (WB-BUILD-179).
 
-  The refusal, on standard error: wb start <role>: limit: <why>, and the status 1. With `-n`, on standard output:
-  blocked: limit: <why>, and the status 1.
+  The refusal of default branches that have parted, on standard error: wb start <role>: limit: <why>, naming
+  both branches and `git pull`, and the status 1. With `-n`, on standard output: blocked: limit: <why>, and the
+  status 1. With `-n --format json`, an entry under `blocked` of the role's line:
+  {"check":"branch","refusal":"limit","flag":null,"gate":null,"words":"<why>"}, as tests/start_json.rs reads
+  them; the line of the base is in no field.
+
+  No existing test changes: the line of the base stands where each existing test still holds.
 
   The helpers of the tests are in tests/common/mod.rs (repository, signing_as, push_beside, file_on_ref, git,
   git_text, wb, code, put, read). The bench and the stand-in for bubblewrap to follow are `bench` and
@@ -85,69 +112,10 @@ changes:
   - docs/words.md
   - docs/map.md
 reads:
-  tester: [tests/common, tests/view.rs, requirements/README.md]
+  tester: [tests/common, tests/view.rs, tests/start_json.rs, requirements/README.md]
   coder: [src, share, tests, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements/README.md]
   reviewer: [src, share, tests, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements, CLAUDE.md]
   fixer: [src, share, tests, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements/README.md]
 existing_tests_changed: []
 tests_in_source: []
-questions:
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q1: Which IDs do the new rows of `requirements/build.md` take?
-    Why it matters: The issue names no rows, and each test is named after its row. docs/working.md says each piece is given its own range, as two pieces that take the next free number at once take the same one.
-
-    1. (planner) Take the next free numbers of this checkout, from WB-BUILD-516 on.
-    2. (planner) Take the range given with this answer, as `2, from WB-BUILD-<number>`.
-
-    Suggested: 1, because WB-BUILD-515 is the highest number in this checkout, unless the milestone's description gives this piece a range.
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q2: What does the line of the base say where the repository holds no default branch of origin, as with no remote or before the first fetch?
-    Why it matters: The issue gives words only for a base behind origin's default branch or up to date with it. With nothing to compare with, either would be false.
-
-    1. (planner) Say the commit and where it comes from, then `no origin/<default> here to compare with`, and start all the same.
-    2. (planner) Say the commit and where it comes from, and nothing more, and start all the same.
-    3. (planner) Refuse the start with 1 as a limit.
-
-    Suggested: 1, because a person then sees that nothing was compared, and a repository with no remote can still be worked in.
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q3: Which time is the `<time>` of `as last fetched, <time>`, and what is said where git holds none?
-    Why it matters: Git notes the time of the last fetch of anything in this worktree, also one that found nothing new or fetched another branch only. Apart from that it may note when `origin/<default>` last moved here, by a fetch or a push. A fresh clone may hold neither.
-
-    1. (planner) The time of the last fetch in this worktree, in UTC as the other times `wb` writes, and `as last fetched, time not known` where there is none.
-    2. (planner) The time `origin/<default>` last moved here, in UTC as the other times `wb` writes, and `as last fetched, time not known` where there is none.
-
-    Suggested: 1, because a fetch that found nothing new still shows that the branch was looked at then, and the second time would look old.
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q4: Which git step does the refusal name where the local default branch and origin's have parted?
-    Why it matters: The issue asks for "the git step that lines them up", in git's words, and points to #824, which is not in the checkout. A merge keeps the local commits as they are, a rebase writes them anew, and the person will run what is printed.
-
-    1. (planner) `git pull`, with the default branch checked out, as git's `status` says it for branches that have diverged.
-    2. (planner) `git merge origin/<default>`, with the default branch checked out, which asks nothing of the network.
-    3. (planner) `git rebase origin/<default>`, with the default branch checked out.
-
-    Suggested: 1, because it is git's own hint for this case, and leaves merge or rebase to the team's settings.
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q5: Does a local change in the checkout still stop the start where the local default branch is checked out and the base is origin's newer one?
-    Why it matters: Today, with the default branch checked out and no plan's branch, a change not committed stops the start, as the session would not see it. Once the base is `origin/<default>`, the branch checked out is no longer the one the view is made from, and by the rule of #299 such a change is not looked at.
-
-    1. (planner) Yes: the change stops the start as it does today, and `--ignore-local` passes what it passes today.
-    2. (planner) No: the change is not looked at, as with any other branch checked out.
-
-    Suggested: 1, because the person most likely made the change for this work, and a start that was stopped before would otherwise go on without a word of it.
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q6: Does `wb start -n --format json` hold the base too?
-    Why it matters: The issue says `wb start -n` says the same line, and the JSON form is the contract with the extension. A field added there changes the example files of `tests/golden/start/` and the tests that hold them.
-
-    1. (planner) No: the line is in the text alone, and the JSON form gets no new field.
-    2. (planner) Yes: add one field `base` to format 1, the text of the line without `base: `, or null where there is no base.
-    3. (planner) Yes: add one field `base` to format 1, an object with the commit, where it comes from, the count behind and the time of the last fetch, or null where there is no base.
-
-    Suggested: 1, because the issue asks for words a person can act on, and a field can be added later without a new format.
-  - |
-    219a9739e25922c002336180a312d71dd23a01e6.q7: Under which check word does `wb start -n --format json` list the refusal of default branches that have parted?
-    Why it matters: The JSON form gives each refusal a word that the extension reads, so a new word is a change to the contract. The text of `wb start -n` is the same either way.
-
-    1. (planner) `branch`, the word that is there for a plan's branch checked out in another worktree.
-    2. (planner) `base`, a new word in format 1.
-
-    Suggested: 1, because it adds no word to the contract, and the words of the refusal say which branches are meant.
+questions: []

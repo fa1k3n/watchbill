@@ -56,9 +56,7 @@ packaging/man/wb-accept.1
 packaging/man/wb-start.1
 packaging/man/wb-prompt.1
 src
-tests/common
-tests/status.rs
-tests/golden/status
+tests
 share/watchbill
 Cargo.toml
 build.rs
@@ -66,4 +64,11 @@ build.rs
 rustfmt.toml
 acceptance/stories/a_role_that_builds.robot
 acceptance/WbLibrary.py
-requirements/README.md
+docs
+packaging
+requirements
+README.md
+CLAUDE.md
+LICENSE
+NOTICE
+.github/workflows

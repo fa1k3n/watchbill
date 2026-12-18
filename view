@@ -1,0 +1,14 @@
+src/status.rs
+src/status/json_form.rs
+src/stamps.rs
+packaging/man/wb-status.1
+docs/status.md
+docs/words.md
+docs/map.md
+requirements/status.md
+tests/status_base.rs
+tests/status.rs
+tests/golden/status
+Cargo.toml
+requirements/README.md
+tests/common

@@ -45,7 +45,7 @@ The owner may give one session the running of a milestone. That session:
 - has each piece reviewed by a fresh session, then answered, then looked at a second time;
 - runs `packaging/rpm.sh` once at the head, marks the pull request ready, and approves it as the agents' account, fa1k3n-bot, at the commit the second look held for. The approval's text says that commit, what was run, and what is left open, and no comment is posted beside it. `main` needs that approval before a merge, and a push dismisses it (the owner, 2026-12-04, #586, #589).
 
-It never merges and never tags a release. The owner merges every pull request, with a squash, and tags each release (the owner, 2026-12-04, #586).
+It never merges and never tags a release. The owner merges every pull request, with a squash, and tags each release (the owner, 2026-12-04, #586). A piece built as a plan of `wb` is first accepted as work by the owner ([A piece as a plan of wb](#a-piece-as-a-plan-of-wb)).
 
 - **One piece at a time** on a machine of about 8 GB. See [The machine](#the-machine).
 - **A question for the owner** goes with a recommendation, as one choice. When the owner is away and has said "accept the recommendations", the session takes the recommended option. It writes it into the issue as the owner's word given in advance, and lists it in its report.
@@ -216,7 +216,8 @@ A piece is built as a plan of `wb`, so that `wb status` and the extension show i
 | The `[session]` note of each phase | Each round is a signed stamp on the plan's ref, not a comment on the issue. What a note says beyond it (what was decided, what is left) the session that runs the piece writes as a `[session]` comment on the issue. |
 | An existing test changed only with the owner's yes | `wb` refuses the fixer's change to a test the tester brought in this plan, and lists every other file beyond the finding as `beyond:` in its answer. A change to a test that was there before the piece is held by the session that runs the piece, which reads the `beyond:` lines and the diff. |
 | The full suites on both distributions at the head | Outside the view, which has no `podman` and reaches only the runner's `reach`: a build in the queue after the last round of the coder or the fixer, and CI. |
-| The approval of fa1k3n-bot | Outside `wb`, as before: once the reviewer's last round finds nothing that blocks and every check is green, the session that runs the piece marks the pull request ready and approves it. |
+| The approval of fa1k3n-bot | Outside `wb`, as before: once the reviewer's last round finds nothing that blocks and every check is green, the session that runs the piece marks the pull request ready and approves it. The approval's text says, after its first line: "Left for you: `wb accept <plan>` (the work), then merge". |
+| The owner's merge | The owner first accepts the work with `wb accept <plan>`, on the machine that holds the plan's branch, then merges with a squash. The acceptance is the owner's signed word that the work is as wanted, and `wb status` then counts the plan done (#282). A commit on the branch after it voids it, so the owner accepts again after one (WB-TASK-254). The plan's local branch is kept after the merge (#884). |
 
 Points 1 to 3 of [Work that can be followed](#work-that-can-be-followed) are met by the plan itself: a session runs in a view, not a worktree, and the plan's ref with its stamps says which role made each commit, in place of the trailers `Issue:` and `Role:`.
 

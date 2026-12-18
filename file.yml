@@ -2,29 +2,38 @@ issue: 'a5e76ebd5b83629ac648765abde6e61023ac7eed'
 from: '33a864c60dfbff390c0bf67885d46eb7628a681d0bacb94ffc80e2a239f7abd9'
 requirements:
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.1'
-    text: 'Every stop of `wb status`, `wb start`, `wb answer` and `wb accept` where a person must act shall say the step in a line of its own, as git''s hints do: `(use "<command>" to …)`. The stops it covers are those q2 settles; the stream and whether `status_hints: false` and `-q` turn the line off are what q11 settles.'
-    source: 'What should happen, first point, first sentence.'
+    text: 'The stops of `wb status`, `wb answer` and `wb accept` where a person must act that this piece covers are those of points 1, 2 and 4 of the issue: a wait from an answer that names `person`, an existing test the accepted plan''s file names under `existing_tests_changed`, and `wb accept` while the plan waits for a person, with the hints that name `wb start planner` then. Each shall say the step in a line of its own, as git''s hints do: `(use "<command>" to …)`. Point 3 (a plan''s branch, or a prefix of its hash shorter than 7) is left to #818, and no other stop changes here.'
+    source: 'What should happen, first point, first sentence; the stops of 2026-12-14; answers q2: 1 and q3: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.2'
-    text: 'Where an answer names `person` (`[answers] … q1>person`) and `wb status` says `waits for person (<question>)`, `wb status <plan>` shall say, on a line of its own after `waits for: person (<question>)`, the step a person takes while it waits, in git''s form; the step is the one q5 settles.'
-    source: 'The stops of 2026-12-14, point 1; What should happen, first point.'
+    text: 'Where an answer names `person` (`[answers] … q1>person`) and the plan waits for that person, `wb status <plan>` shall print, on a line of its own after `waits for: person (<question>)`, the hint `(use "wb plan edit <plan>" to change the plan''s file, then "wb accept <plan>" to accept it)`, the step that WB-BUILD-461 names for the refusal of `wb start`, with the plan''s name in place of `<plan>` as the hint of WB-STATUS-395 has it.'
+    source: 'The stops of 2026-12-14, point 1; What should happen, first point; answer q5: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.3'
-    text: 'While a plan waits for a person and a planner''s answers are not folded in yet, `wb accept <plan>` shall name `wb plan edit <plan>` as the way out, on a line of its own in git''s form, and shall not name `wb start planner`.'
-    source: 'The stops of 2026-12-14, point 4.'
+    text: 'While a plan waits for a person from an answer that names `person` and a planner''s answers are not folded in yet, `wb accept <plan>` shall refuse with 1 as it does now, its refusal''s line shall not name `wb start planner`, and the hint line after it shall be `(use "wb plan edit <plan>" to change the plan''s file, then "wb accept <plan>" to accept it)`, with the plan''s name. Where the plan does not wait for a person, the refusal of WB-TASK-264 is unchanged.'
+    source: 'The stops of 2026-12-14, point 4; answers q2: 1 and q5: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.4'
-    text: 'Every hint shall name a step that `wb` would take at that moment: in particular, while a plan waits for a person and its answers are not folded in yet, no hint of `wb status` or `wb status <plan>` names `wb start planner <plan>` (as "to fold in the answers"), which the plan''s wait refuses.'
-    source: 'The stops of 2026-12-14, point 4, last sentence.'
+    text: 'Every hint shall name a step that `wb` would take at that moment: while a plan waits for a person from an answer that names `person`, no line of `wb status`, `wb status <plan>`, `wb answer` or `wb accept` shall name `wb start planner <plan>` as the step (as the list''s hint `(use "wb start planner <plan>" to fold in the answers)`, or `wb answer`''s "start `wb start planner <plan>` again to fold it in"), which the plan''s wait refuses (WB-BUILD-461); where one would, it names the step of requirement 2 in its place.'
+    source: 'The stops of 2026-12-14, point 4, last sentence; answer q2: 1 ("the hints that name `wb start planner` then").'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.5'
-    text: 'An existing test that the accepted plan''s file names under `existing_tests_changed` shall be said by `wb status <plan>` as a person''s step, with the file and the test''s name (how the file is found is what q7 settles; where else it is said, q10).'
-    source: 'The stops of 2026-12-14, point 2; What should happen, second point.'
+    text: 'For each entry under `existing_tests_changed` of the accepted plan''s file, `wb status <plan>` shall say a person''s step on a line of its own, `(change <test> in <file> by hand, then use "wb start <role> <plan>" to go on)`, `<test>` being the name the entry gives before its reason, and `<role>` the role the order of the roles gives, as the hint `(use "wb start <role> <plan>" to go on once a person has acted)` of WB-STATUS-395 names it.'
+    source: 'The stops of 2026-12-14, point 2; What should happen, first point, second sentence, and second point; answer q9: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.6'
-    text: 'The step of requirement 5 shall be said until a commit on the plan''s branch changes the test, and not after it (what counts as changing it is what q8 settles).'
-    source: 'What should happen, second point, "until a commit on the plan''s branch changes it".'
+    text: 'The file of requirement 5 shall be found by `wb`: it looks for the test''s name, as a whole word, in the files under `tests` of `.watchbill/watchbill.yml` at the head of the plan''s branch. One file that holds it is the file; where none or more than one holds it, the step names the test and says that its file is not known.'
+    source: 'What should happen, second point, "with the file and the test''s name"; answer q7: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.7'
-    text: 'Where the step is not a command of `wb` (change a test by hand, as the plan''s file names it), its line shall say what to change and where, and the command that goes on after it (which command, and the words of the line, are what q9 settles).'
-    source: 'What should happen, first point, second sentence.'
+    text: 'The step of requirement 5 shall be said until a commit on the plan''s branch, after the commit the acceptance holds, changes the file that holds the test, and not after it; only a person''s own commit ends it, one that no role''s session took back: a commit of the tester, the coder, the reviewer or the fixer that changes that file does not.'
+    source: 'What should happen, second point, "until a commit on the plan''s branch changes it"; answer q8: 2.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.8'
-    text: 'A test shall check each stop''s hint by its message ID (#529). How, while #529 has given no message IDs, is what q6 settles; until then the review reads for it.'
-    source: 'What should happen, third point.'
+    text: 'The step of requirement 5 shall be said by `wb status <plan>` alone: the plan''s line of `wb status`, the heading it stands under, and the JSON form (`--format json`) do not change for it, and no golden file changes.'
+    source: 'What should happen, second point, "by `wb status <plan>`"; answer q10: 1.'
+  - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.9'
+    text: 'The hint line of a refusal that this piece adds (requirement 3) shall be written on standard error, after the refusal''s line; it, and every hint line this piece adds to `wb status` and `wb status <plan>`, shall not be printed where `status_hints: false` is in `.watchbill/watchbill.yml` or with `-q`, as every other hint. The refusal''s own line and its exit status are the same either way.'
+    source: 'What should happen, first point, "as git''s hints do"; answer q11: 1.'
+  - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.10'
+    text: 'A test checks each stop''s hint of this piece by its words, as the acceptance library matches refusals, until #529 gives message IDs, when #529 moves it to the ID. The review reads for it.'
+    source: 'What should happen, third point; answer q6: 1.'
+  - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.11'
+    text: 'Each behaviour of this piece has its row in `requirements/`, written as Draft, its ID in the range that q12 settles, and the name of each new test carries the ID of the row it covers. The review reads for it.'
+    source: 'Answer q1: 1; CLAUDE.md, Requirements.'
 interface: |
   The tests run `wb` as a process, as tests/person.rs, tests/status.rs and tests/issue.rs do, with the helpers of
   tests/common/mod.rs: `wb(folder: &Path, args: &[&str], typed: &str) -> Output`, `code(&Output) -> Option<i32>`,
@@ -34,117 +43,38 @@ interface: |
   `sign_acceptance(folder: &Path, issue: &str)`, `plan_named(folder: &Path, name: &str, message: &str) -> String`.
 
   The commands and what they print:
-  - `wb status <plan>`: standard output; hint lines in git's form, two spaces then `(use "<command>" to …)`, off where
-    `status_hints: false` is in `.watchbill/watchbill.yml`. A wait from an answer that names `person`:
-    `waits for: person (<question>)`; on the plan's line `waits for person (<question>)`.
-  - `wb accept <plan>`, `wb answer <plan>`, `wb start <role> <plan>`: a refusal is one line on standard error,
-    `wb <command>: limit: <why>` or `wb <command>: guard: <why>`, and ends with 1 (src/refusal.rs). The hint line of
-    a stop follows it, in git's form.
+  - `wb status <plan>`: standard output; hint lines in git's form, two spaces then `(…)`, off where
+    `status_hints: false` is in `.watchbill/watchbill.yml`, and with `-q`. A wait from an answer that names `person`:
+    `waits for: person (<question>)`; on the plan's line of `wb status`, `waits for person (<question>)`.
+  - `wb status`: the list under `Plans waiting for you:`, its hints with `<plan>` written as is, such as
+    `  (use "wb start planner <plan>" to fold in the answers)`.
+  - `wb accept <plan>`, `wb answer <plan>`: a refusal is one line on standard error, `wb <command>: limit: <why>`,
+    and ends with 1 (src/refusal.rs). The refusal of WB-TASK-264 today:
+    `wb accept: limit: the answers of <plan> are not folded in yet. Nothing written. Fold them in with "wb start planner <plan>".`
+    The hint line of a stop follows the refusal's line, on standard error.
+  - The step of a wait for a person (requirements 2, 3 and 4), with the plan's name:
+    `  (use "wb plan edit <plan>" to change the plan's file, then "wb accept <plan>" to accept it)`
+  - The step of an existing test (requirement 5), with the test's name, its file and the plan's name:
+    `  (change <test> in <file> by hand, then use "wb start <role> <plan>" to go on)`
   - The plan's file: `existing_tests_changed`, a list of plain texts, `<the name of an existing test>: <the reason>`
     (`issue::Issue::existing_tests_changed: Vec<String>`).
   - An answer that names `person`: a signed commit on `refs/watchbill/plans/<plan>` whose first line is
     `[answers] <plan> q1>person`.
-  - The person's step of the wait: `wb plan edit <plan>`, then `wb accept <plan>` (as q5 settles).
-changes: [src/status.rs, src/issue.rs, src/plan.rs, src/answer.rs, src/refusal.rs, src/lib.rs, src/command/start.rs, src/command/accept.rs, src/command/answer.rs, docs/status.md, docs/words.md, requirements/status.md, requirements/build.md, requirements/task.md, requirements/answer.md, tests/steps.rs]
+  - The settings: `tests: [<folders>]` in `.watchbill/watchbill.yml`; `status_hints: false`.
+changes: [src/status.rs, src/issue.rs, src/answer.rs, src/refusal.rs, src/lib.rs, src/command/accept.rs, src/command/answer.rs, src/command/status.rs, docs/status.md, docs/words.md, requirements/status.md, requirements/task.md, requirements/answer.md, tests/steps.rs]
 reads:
-  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/person.rs, tests/status.rs, tests/issue.rs, tests/answer.rs, requirements/README.md]
-  coder: [src/stamps.rs, src/starter.rs, src/brought.rs, src/issue.rs, src/session_status.rs, src/sessions.rs, src/command/status.rs, src/command/shared.rs, src/yamlfile.rs, tests/common/mod.rs, requirements/README.md]
-  reviewer: [requirements/README.md, docs/working.md, src/stamps.rs, src/starter.rs, tests/common/mod.rs]
-  fixer: [src/stamps.rs, src/starter.rs, src/brought.rs, src/session_status.rs, src/sessions.rs, src/command/status.rs, src/command/shared.rs, src/yamlfile.rs, tests/common/mod.rs, requirements/README.md]
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/person.rs, tests/status.rs, tests/issue.rs, tests/answer.rs, requirements/README.md, requirements/build.md]
+  coder: [src/stamps.rs, src/starter.rs, src/brought.rs, src/session_status.rs, src/sessions.rs, src/command/shared.rs, src/command/start.rs, src/yamlfile.rs, tests/common/mod.rs, requirements/README.md, requirements/build.md]
+  reviewer: [requirements/README.md, requirements/build.md, docs/working.md, src/stamps.rs, src/starter.rs, src/command/start.rs, tests/common/mod.rs]
+  fixer: [src/stamps.rs, src/starter.rs, src/brought.rs, src/session_status.rs, src/sessions.rs, src/command/shared.rs, src/command/start.rs, src/yamlfile.rs, tests/common/mod.rs, requirements/README.md, requirements/build.md]
 existing_tests_changed: []
 tests_in_source: []
 questions:
   - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q1: Which row IDs of requirements/ does this piece take, and in which areas?
-    Why it matters: each piece gets its range of row IDs in the milestone's description (docs/working.md), which the plan cannot read; two pieces that take "the next free number" at once take the same one. The plan's requirements are named by the plan's own numbers until then.
+    a5e76ebd5b83629ac648765abde6e61023ac7eed.q12: Which row IDs does this piece take? Answer 1 to q1 takes "the range the answer gives", and the answer gives none (q1 asked again)
+    Why it matters: each piece gets its own range of row IDs in the milestone's description (docs/working.md), which the plan cannot read, so that two pieces never take the same number. The rows are in three areas: `WB-STATUS` (`wb status`), `WB-TASK` (`wb accept`) and `WB-ANSWER` (`wb answer`); the highest today are WB-STATUS-522, WB-TASK-272 and WB-ANSWER-262.
 
-    1. (planner) Take the range the answer gives (for example `WB-STATUS-<a>` to `<b>` for `wb status`, `WB-BUILD-…` for `wb start`, `WB-TASK-…` for `wb accept`, `WB-ANSWER-…` for `wb answer`), each row written as Draft by this piece.
-    2. (planner) Keep the plan's own numbers, and write no row in requirements/ in this piece.
+    1. (planner) Take the range that the answer writes in words, as `WB-STATUS-<a>` to `<b>`, `WB-TASK-<a>` to `<b>` and `WB-ANSWER-<a>` to `<b>`.
+    2. (planner) Take the next free numbers of each area, as they are when the plan is planned again after #796 and #799 (q4).
 
-    Suggested: 1, because CLAUDE.md asks every behaviour of `wb` to have a row, and the range is the owner's to give.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q2: Which stops does "every stop of `wb status`, `wb start`, `wb answer` and `wb accept` where a person must act" cover?
-    Why it matters: a requirement that says "every" must name its cases so that a test reaches each. The narrowest reading changes three stops; the widest moves every step now written inside a refusal's sentence (as "Answer them with "wb answer <plan>"" of `wb accept`) to a line of its own, and changes existing tests that hold those refusals to one line (as the tests of WB-TASK-263 and WB-TASK-264).
-
-    1. (planner) The stops the issue lists: point 1 (a wait from an answer that names `person`), point 2 (an existing test the plan's file names) and point 4 (`wb accept` while the plan waits, and the hints that name `wb start planner` then).
-    2. (planner) Those, and every other stop of the four commands where a person must act and the message names no step today (as the end of a round of `wb start` that needs a person), each listed in the plan; a step already named inside a sentence stays where it is.
-    3. (planner) Every stop of the four commands where a person must act, a step named inside a sentence today moved to a line of its own, and the existing tests that hold the old words named under existing_tests_changed.
-
-    Suggested: 1, because those are the stops the issue names, and a stop found later can be its own issue with its own row.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q3: Is point 3 (a plan's branch, or a prefix of its hash shorter than 7, given to `wb answer` or `wb accept`) built here, or left to #818?
-    Why it matters: the issue lists it with ": #818", and the first point of "What should happen" covers every stop of `wb answer` and `wb accept`; built here, it adds requirements and changes the way those two commands read the plan's name.
-
-    1. (planner) Leave it to #818: this plan holds no requirement for it.
-    2. (planner) Build here the hint of that refusal alone, (use "…" to …), and leave the rest to #818.
-    3. (planner) Build it here whole.
-
-    Suggested: 1, because the issue names #818 for it.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q4: The code this plan reads has neither the refusal of `wb start` while a plan waits for a person (#796, WB-BUILD-461) nor the end of that wait by `[edit]` or `[accepted]` (#799, WB-STATUS-441): is this piece built after them, or on the code as it is?
-    Why it matters: point 4 says the hint is wrong because #796 refuses `wb start planner` while the plan waits, and point 1's step ends the wait only once #799 is built; on the code as it is, `wb plan edit` then `wb accept` does not end the wait, so a hint naming them would name a step that does not move the plan on.
-
-    1. (person) Merge #796 and #799 first, make the plan's branch again from the `main` that holds them, and plan again.
-    2. (planner) Plan on the code as it is: the hints of points 1 and 4 name `wb plan edit`, and the tests hold the words alone, not that the wait ends.
-
-    Suggested: 1, because the issue asks every hint to name a step that `wb` would take at that moment.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q5: For a plan that waits for a person from an answer that names `person` (point 1), which step does `wb status <plan>` say?
-    Why it matters: the issue says #799 builds the end and this is what a person is told while it waits, but gives no words; the hint's command and words are what the test holds.
-
-    1. (planner) `(use "wb plan edit <plan>" to change the plan's file, then "wb accept <plan>" to accept it)`, the step that WB-BUILD-461 names for the refusal of `wb start`.
-    2. (planner) The words the answer gives.
-
-    Suggested: 1, because it is the step `wb start` already names for the same wait, so the two never disagree.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q6: "A test checks each stop's hint by its message ID (#529)": what does the test check while #529 has given no message IDs?
-    Why it matters: no message of `wb` carries an ID today, and the message catalogue (#529) is not built; the acceptance library matches refusals by their words "until #529 gives message IDs".
-
-    1. (planner) The test matches the hint by its words now, as the acceptance library does, and #529 moves it to the ID.
-    2. (person) Build #529 first, and plan this piece again after it.
-    3. (planner) This piece gives each hint it adds an ID of its own, written in the hint's line, and the test checks the ID.
-
-    Suggested: 1, because #529 is its own issue, and 3 would make the form of a message here before the catalogue decides it.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q7: How does `wb` know "the file" of an existing test that the plan's file names under `existing_tests_changed`?
-    Why it matters: an entry under `existing_tests_changed` is plain text, the test's name and a reason, with no file; the step must say the file and the test's name, and requirement 6 needs the file to tell whether a commit changes it.
-
-    1. (planner) `wb` looks for the test's name, as a whole word, in the files under `tests` of `.watchbill/watchbill.yml` at the head of the plan's branch: one file that holds it is the file; where none or more than one holds it, the step names the test and says the file is not known.
-    2. (planner) The entry names the file, as `<path>: <test>: <reason>`: the planner's prompt and the reading of the plan's file change with it.
-    3. (planner) The step says the test's name and the entry's text as written, and no file.
-
-    Suggested: 1, because code decides it with no change to the form of the plan's file or to the revision's prompts.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q8: What is "a commit on the plan's branch [that] changes it", which ends the step of an existing test?
-    Why it matters: it decides when `wb status <plan>` stops saying the step; a commit of the tester or the coder that touches the same file would end it too under the widest reading.
-
-    1. (planner) Any commit on the plan's branch, after the commit the acceptance holds, that changes the file that holds the test.
-    2. (planner) As 1, but only a commit no role's session took back, that is a person's own commit.
-    3. (planner) A commit that changes the lines of the test itself, not only its file.
-
-    Suggested: 2, because the step is a person's, and the tester may not change an existing test.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q9: Which command "goes on after" a person changed an existing test by hand, and in which words is the line said?
-    Why it matters: the line must say what to change, where, and the command that goes on; the role named decides which round a person starts next.
-
-    1. (planner) The role the order of the roles gives, as the hint "(use "wb start <role> <plan>" to go on once a person has acted)" of WB-STATUS-395 names it, in the line `(change <test> in <file> by hand, then use "wb start <role> <plan>" to go on)`.
-    2. (planner) Always the tester, in the same line with `wb start tester <plan>`.
-
-    Suggested: 1, because `wb status <plan>` already names the next role that way, so the two hints agree.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q10: Is the step of an existing test said by `wb status <plan>` alone, or also on the plan's line of `wb status` and in the JSON form?
-    Why it matters: the issue names `wb status <plan>`; putting the plan under the heading of what waits for a person, or naming it in `waits_for` of the JSON form, changes the list and the contract with the extension, which the owner decides.
-
-    1. (planner) `wb status <plan>` alone, as the issue says; the list and the JSON form do not change.
-    2. (planner) Also the plan's line, which then waits for a person, with no change to the JSON form.
-    3. (planner) Also the JSON form, as a field added in format 1, with its golden file.
-
-    Suggested: 1, because it is what the issue names, and the JSON form is the owner's to change.
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q11: Where is the hint line of a refusal (`wb accept`, `wb answer`, `wb start`) written, and do `status_hints: false` and `-q` turn it off?
-    Why it matters: a refusal is never left out, but every hint of `wb` today is off with `status_hints: false` and `-q`; the answer decides what a test sees with each.
-
-    1. (planner) On standard error, after the refusal's line, off with `status_hints: false` and `-q`, as every other hint.
-    2. (planner) On standard error, after the refusal's line, always, as part of the refusal.
-
-    Suggested: 1, because `docs/words.md` says hints are on unless `status_hints: false`, and the refusal's own line still names why it stopped.
+    Suggested: 1, because the range is the owner's to give, in the milestone's description.

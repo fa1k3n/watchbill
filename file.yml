@@ -1,49 +1,75 @@
 issue: 'd36714da4f73095824ad5e06ce12e63f201e8600'
 from: '54676ee58f5f636abf94e5fcd0bb64cef76b9e4f3468074fcf33012015e98b63'
 requirements:
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.1
+  - id: WB-STATUS-523
     text: "`wb status <plan>` shall print, where the plan's base is behind, a line `base: <short commit> (<where it comes from>), <n> commits behind origin/<default>`, where `<n>` is the number of commits that `origin/<default>` holds and the base does not."
     source: "What should happen, item 1"
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.2
+  - id: WB-STATUS-524
+    text: "Where the base is one commit behind, the line of WB-STATUS-523 shall say `1 commit behind origin/<default>`, as the other lines of `wb status` say `1 question open`."
+    source: "What should happen, item 1; the answer to q9 (choice 1)"
+  - id: WB-STATUS-525
     text: "`wb status <plan>` shall print, where `origin/<default>` holds no commit that the plan's base does not, the line `base: <short commit> (<where it comes from>), up to date with origin/<default>`."
     source: "What should happen, item 1, 'or up to date with origin/<default>'"
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.3
-    text: "The base that `wb status` names and counts from shall be read from the records: the line `base:` of the plan's stamps that count on the plan's ref."
-    source: "What should happen, item 1, 'from the records: the base: of the plan's stamps'"
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.4
+  - id: WB-STATUS-526
+    text: "The base shall be read from the records: the line `base:` of the newest stamp that counts on the plan's ref, of any role, so that the line says `up to date` again once the branch has taken in `origin/<default>` and a session has started on it. `wb status` reads that line itself; `wb log` stays as it is."
+    source: "What should happen, item 1, 'from the records: the base: of the plan's stamps, as wb log shows it'; the answers to q1 (choice 1) and q8 (choice 1)"
+  - id: WB-STATUS-527
+    text: "The words in the brackets of the line `base:` shall name the session whose stamp holds the base, its role and its round, as `base: 3697c8f3e569 (coder round 1), 4 commits behind origin/main`."
+    source: "What should happen, item 1, '(<where it comes from>)'; the answer to q2 (choice 1)"
+  - id: WB-STATUS-528
     text: "`wb status` shall compare the base with `origin/<default>` as last fetched: it reads the ref as it is and fetches nothing."
     source: "What should happen, item 1, 'origin/<default> as last fetched'"
     guard: test_WB_STATUS_41_it_reads_the_refs_as_they_are_and_fetches_nothing
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.5
-    text: "The plan's line in `wb status` shall say `behind <n>`, among the parts of its text, where the plan's base is behind `origin/<default>`, and shall say nothing of it where the base is up to date. `<n>` is the number of d36714da4f73095824ad5e06ce12e63f201e8600.1."
+  - id: WB-STATUS-529
+    text: "Where no stamp of the plan counts yet, or the repository has no `origin/<default>`, `wb status` shall say nothing of the base: no line `base:`, no `behind <n>`, and `base` null in the JSON form."
+    source: "The answer to q3 (choice 1)"
+  - id: WB-STATUS-530
+    text: "A plan that is done shall have no line `base:` and no `behind <n>`, and `base` null in the JSON form."
+    source: "The answer to q4 (choice 1)"
+  - id: WB-STATUS-531
+    text: "The plan's line in the long form of `wb status` shall say `behind <n>`, among the parts of its text, where the plan's base is behind `origin/<default>`, and nothing of it where the base is up to date. `<n>` is the number of WB-STATUS-523."
     source: "What should happen, item 2"
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.6
-    text: "The plan's line of `wb status --format json` shall gain a field that says the plan's base and how far it is behind `origin/<default>`, with the same values as the line `base:` of `wb status <plan>`."
-    source: "What should happen, item 3, 'The JSON form gains a field for it'"
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.7
+  - id: WB-STATUS-532
+    text: "`wb status -s` and `wb status --porcelain` shall stay as they are for a plan whose base is behind: no `behind <n>` and no other word is added to their lines."
+    source: "What should happen, item 2, 'the plan's line in wb status'; the answer to q5 (choice 1)"
+  - id: WB-STATUS-533
+    text: "Every plan's line of `wb status --format json` shall hold the field `base`: `{\"commit\":\"<whole hash>\",\"from\":\"<the words in the brackets of WB-STATUS-527>\",\"behind\":<n>}`, with `behind` 0 where the base is up to date, and `base` null where WB-STATUS-529 or WB-STATUS-530 says there is nothing to say, a line of a plan that could not be read included."
+    source: "What should happen, item 3, 'The JSON form gains a field for it'; the answer to q6 (choice 1)"
+  - id: WB-STATUS-534
     text: "The JSON form of `wb status` shall stay format 1: a field is added, and no field that is there is changed or removed."
     source: "What should happen, item 3, 'in format 1 (a field added)'"
     guard: test_WB_STATUS_136_the_first_line_is_the_repository_and_each_line_has_format_1
-  - id: d36714da4f73095824ad5e06ce12e63f201e8600.8
-    text: "The JSON output of `wb status` for a plan whose base is behind `origin/<default>` shall be an example file in `tests/golden/status/`, which a test compares with what `wb` prints."
-    source: "What should happen, item 3, 'and its example file in tests/golden/status/'"
+  - id: WB-STATUS-535
+    text: "The JSON output of `wb status` for a plan whose base is behind `origin/<default>` shall be the example file `tests/golden/status/behind.json`, which a test compares with what `wb` prints, and which is checked for the role `waits_for` names as WB-STATUS-355 says. A change to the contract the extension reads, in format 1."
+    source: "What should happen, item 3, 'and its example file in tests/golden/status/'; the answer to q7 (choice 1)"
+  - id: WB-STATUS-536
+    text: "Every other file of `tests/golden/status/` that has a line of a plan shall give `base` on each such line, as `wb` prints it for its case."
+    source: "The answers to q6 (choice 1, 'Every example file with a plan gains it') and q7 (choice 1)"
 interface: |
   The tests run `wb` as a process and call no function of the library:
     wb status
     wb status <plan>
+    wb status -s [<plan>]
+    wb status --porcelain [<plan>]
     wb status --format json
     wb status <plan> --format json
   Exit status 0 where every plan could be read. `<default>` is the short name of the default branch, as `main`.
   `<short commit>` is the first 12 hex digits, as the line `branch: <name> at <12 hex digits>` of `wb status <plan>` has it.
 
   The lines of `wb status <plan>`, each on a line of its own on standard output:
-    base: <short commit> (<where it comes from>), <n> commits behind origin/<default>
-    base: <short commit> (<where it comes from>), up to date with origin/<default>
+    base: <short commit> (<role> round <n>), <n> commits behind origin/<default>
+    base: <short commit> (<role> round <n>), 1 commit behind origin/<default>
+    base: <short commit> (<role> round <n>), up to date with origin/<default>
   The part of a plan's line in the long form: behind <n>
+
+  The field of every plan's line of the JSON form, format 1:
+    "base": {"commit":"<whole hash>","from":"<role> round <n>","behind":<n>}
+    "base": null
+  Its place among the fields of the line is the one the example files of the tester give.
 
   A stamp is a signed commit on refs/watchbill/plans/<plan>. Its message holds one line `base: <whole commit hash>`,
   the commit the session's view was made from: the tip of the plan's branch, or of the default branch where the plan's
-  branch is not there yet.
+  branch is not there yet. Its first line is `[stamp] <role> round <n>`.
 
   The helpers of the tests that are there (tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs):
     pub fn repository(origin: Option<&str>) -> Folder
@@ -54,25 +80,28 @@ interface: |
     pub fn file_on_ref(folder: &Path, issue: &str, text: &str) -> String
     pub fn stamps_on_ref(folder: &Path, issue: &str, messages: &[&str])
       puts in `base:` as the commit HEAD is at, where the message holds no line `base:`
+    pub fn stamps_on_ref_as_given(folder: &Path, issue: &str, messages: &[&str])
+      the whole message as given, with no line put in
     pub fn golden::check(command: &str, case: &str, output: &str)
+  In tests/status.rs: const GOLDEN_PLANS: [&str; 17], and fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>),
+  which makes each case of GOLDEN_PLANS again for WB-STATUS-355.
 changes:
   - src/status.rs
   - src/status/json_form.rs
-  - src/lib.rs
+  - src/stamps.rs
   - packaging/man/wb-status.1
   - docs/status.md
   - docs/words.md
   - docs/map.md
   - requirements/status.md
   - tests/status_base.rs
-  - tests/golden/status/behind.json
+  - tests/status.rs
+  - tests/golden/status
 reads:
   tester:
     - Cargo.toml
     - requirements/README.md
     - tests/common
-    - tests/status.rs
-    - tests/golden/status
   coder:
     - .cargo/config.toml
     - Cargo.toml
@@ -89,15 +118,13 @@ reads:
   reviewer:
     - CLAUDE.md
     - requirements/README.md
-    - src/stamps.rs
     - src/signers.rs
     - src/log.rs
     - src/json.rs
     - src/command/status.rs
     - src/command/handout.rs
     - tests/common
-    - tests/status.rs
-    - tests/golden/status
+    - tests/thread.rs
   fixer:
     - .cargo/config.toml
     - Cargo.toml
@@ -111,89 +138,28 @@ reads:
     - packaging
     - docs
     - tests
-existing_tests_changed: []
+existing_tests_changed:
+  - "test_WB_STATUS_355_every_example_file_with_a_plan_is_checked_for_the_role_it_waits_for: the list GOLDEN_PLANS it holds gains the case `behind`, as the example file the issue asks for has a line of a plan (the answer to q7)."
+  - "test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_names_is_one_wb_start_n_would_start: `golden_case` makes the case `behind` again, and the count of the roles started rises by one where its `waits_for` names a role `wb start` starts (the answer to q7)."
+  - "test_WB_STATUS_489_every_example_file_of_status_gives_name_right_after_number_on_each_plans_line: its code is as it was; it reads GOLDEN_PLANS, which gains `behind`, and `behind.json` is one more file it reads (the answer to q7)."
+  - "test_WB_STATUS_146_a_job_waiting_on_a_person_is_the_file_waiting_on_a_person: its example file `waiting_on_a_person.json` gains `base` on each plan's line (the answers to q6 and q7)."
+  - "test_WB_STATUS_146_a_job_in_the_flow_is_the_file_in_the_flow: its example file `in_the_flow.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_146_a_job_not_read_is_the_file_not_read: its example file `not_read.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_205_a_plan_whose_rounds_ended_in_each_of_the_five_ways_is_the_file_session_ends: its example file `session_ends.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_151_a_plan_that_is_done_is_the_file_done: its example file `done.json` gains `base`, null (the answers to q4, q6 and q7)."
+  - "test_WB_STATUS_152_an_open_plan_with_no_next_role_is_the_file_no_next_role: its example file `no_next_role.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_387_a_plan_to_accept_is_the_file_plan_to_accept: its example file `plan_to_accept.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_387_a_session_that_ended_needing_a_person_is_the_file_needs_a_person: its example file `needs_a_person.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_387_a_plan_that_waits_for_an_answer_is_the_file_waits: its example file `waits.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_387_a_plan_with_a_round_running_is_the_file_running: its example file `running.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_387_a_plan_named_by_its_hash_is_the_file_named_by_its_job: its example file `named_by_its_job.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_158_a_needs_person_with_no_question_open_is_the_file_needs_person_no_question: its example file `needs_person_no_question.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_397_a_coder_s_needs_person_with_no_question_open_is_the_file_needs_person_no_question_a_person_s_move: its example file `needs_person_no_question.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_354_the_case_of_303_is_the_file_review_findings_open: its example file `review_findings_open.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_397_the_case_of_303_is_the_file_review_findings_open_a_person_s_move: its example file `review_findings_open.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_522_a_named_plan_of_two_jobs_with_no_file_is_the_file_no_file: its example file `no_file.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_522_a_named_plan_of_two_jobs_with_a_stale_file_is_the_file_stale: its example file `stale.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_STATUS_489_a_named_plan_is_the_file_named: its example file `named.json` gains `base` (the answers to q6 and q7)."
+  - "test_WB_ANSWER_65_the_json_form_of_a_plan_with_an_amended_answer_is_the_example_file: its example file `answer_amended.json` gains `base` (the answers to q6 and q7)."
 tests_in_source: []
-questions:
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q1: Which of the plan's stamps gives the base, as each stamp has its own `base:`?
-    Why it matters: each session's stamp names the tip of the plan's branch when that session started. The first stamp says what the work started from and stays behind even after the branch has taken in `main`; the newest says what the last session was given.
-
-    1. (planner) The newest stamp that counts, of any role: the line says `up to date` again once the branch has taken in `origin/<default>` and a session has started on it.
-    2. (planner) The first stamp of a role after the planner, since the last planner round: the commit the work started from, which no later session changes.
-
-    Suggested: 1, because a count that no update of the branch can clear would soon be ignored.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q2: What words stand in the brackets of the line `base:`, for "where it comes from"?
-    Why it matters: the stamp records the commit alone, not the branch it was taken from, so a branch name would have to be worked out from git as it is today.
-
-    1. (planner) The session whose stamp holds it, as `base: 3697c8f3e569 (coder round 1), 4 commits behind origin/main`.
-    2. (planner) The branch it lies on, worked out now: `origin/<default>` where that branch holds the commit, else the plan's branch.
-
-    Suggested: 1, because the records hold it and nothing has to be guessed.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q3: What does `wb status` say where there is nothing to compare: no stamp of the plan counts yet, or the repository has no `origin/<default>`?
-    Why it matters: a plan not yet started has no base, and a repository with no remote has only a local default branch. The issue gives words for neither.
-
-    1. (planner) Nothing: no line `base:`, no `behind <n>`, and null in the JSON form.
-    2. (planner) No line where there is no stamp; with no `origin/<default>`, the line `base: <short commit> (<where it comes from>)` with no count.
-    3. (planner) As 2, but with no `origin/<default>` the base is compared with the local default branch, and the line names that branch.
-
-    Suggested: 1, because the issue asks for a comparison with `origin/<default>` and for nothing else.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q4: Does `wb status <plan>` say the base and `behind <n>` of a plan that is done?
-    Why it matters: once a plan is merged, `origin/<default>` moves on, so every done plan would be shown as further behind each day, with nothing for anyone to do.
-
-    1. (planner) No: a plan that is done has no line `base:` and no `behind <n>`, and null in the JSON form.
-    2. (planner) Yes: the same as any other plan.
-
-    Suggested: 1, because the count is a warning about work that still goes on.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q5: Is `behind <n>` in the long form of `wb status` alone, or in `-s` and `--porcelain` too?
-    Why it matters: the issue compares it with git's `status -sb`, which is a short form, but says only "the plan's line in `wb status`". `--porcelain` is fixed for scripts, and prints the same lines as `-s`.
-
-    1. (planner) The long form alone: `-s` and `--porcelain` stay as they are.
-    2. (planner) The long form and `-s`, there as `[behind <n>]` after the branch: `--porcelain` stays as it is, and no longer prints the same lines as `-s`.
-    3. (planner) All three forms.
-
-    Suggested: 1, because a script that reads the short lines then goes on working.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q6: What is the new field of the JSON form called, what does it hold, and is it on every plan's line?
-    Why it matters: the VS Code extension reads this form, and a field once added can only be changed with a new format. A field on every line also changes every example file that has a plan.
-
-    1. (planner) `base`, on every plan's line: `{"commit":"<whole hash>","from":"<the words in the brackets>","behind":<n>}`, with `behind` 0 where it is up to date, and `base` null where there is nothing to say. Every example file with a plan gains it.
-    2. (planner) The same `base`, but only on the line of a plan that has one, as `amended` is: the example files that are there stay as they are.
-    3. (planner) `behind` alone, a number, on every plan's line, null where there is nothing to say.
-
-    Suggested: 1, because `docs/status.md` says of the plan's fields that each is always there.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q7: May this change touch existing tests and example files, as the issue names none?
-    Why it matters: an existing test of `tests/status.rs` (WB-STATUS-355) fails for a new example file with a plan until the file is added to the list that test holds. A field on every plan's line also changes the example files that other existing tests compare with.
-
-    1. (planner) Yes: add the new example file to that list and to the function beside it that makes each case again, and the new field to the example files that are there if it is on every line. The plan names each test this touches, and nothing else in them changes.
-    2. (person) No: write in the issue how the example file is to be added without it.
-
-    Suggested: 1, because the example file the issue asks for cannot be added without it.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q8: Does `wb log` change too, as the issue says "as `wb log` shows it" and `wb log` shows no base today?
-    Why it matters: `wb log` only marks a commit as `Not from Base`. The base itself is printed by `wb status --session <hash>` alone, so the issue may take for granted something that is not there.
-
-    1. (planner) No: `wb log` stays as it is, and `wb status` reads the `base:` line of the stamps itself.
-    2. (planner) Yes: `wb log` also prints a line `Base: <hash>` under each stamp, as a requirement of its own.
-
-    Suggested: 1, because the list of what should happen names `wb status` alone.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q9: Does the line say `1 commit behind` or `1 commits behind` where the base is one commit behind?
-    Why it matters: the issue gives only `<n> commits behind`, and a test holds the line to its words.
-
-    1. (planner) `1 commit behind origin/<default>`.
-    2. (planner) `1 commits behind origin/<default>`, the same words for every number.
-
-    Suggested: 1, because the other lines of `wb status` say `1 question open` and `1 view left behind`.
-  - |
-    d36714da4f73095824ad5e06ce12e63f201e8600.q10: Which row IDs of `requirements/status.md` do these requirements get?
-    Why it matters: the name of each test carries the ID of its row, and the issue has no rows yet. `docs/working.md` gives each piece its own range in the milestone's description, which is not in the repository.
-
-    1. (planner) WB-STATUS-523 and on: the last row there is WB-STATUS-522.
-    2. (planner) The range of the milestone's description: answer with its first number in words, as "2, from 540".
-
-    Suggested: 2, because another piece may have been given the numbers after 522 already.
+questions: []

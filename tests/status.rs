@@ -6449,6 +6449,10 @@ fn golden_case(case: &str) -> (Folder, Vec<String>, Vec<&'static str>) {
             reviewed_with_findings_open(&path);
             (vec!["303"], vec!["303"])
         }
+        "behind" => {
+            let (plan, _) = plan_behind_origin(&path);
+            (vec![plan], vec![])
+        }
         "answer_amended" => {
             // As `amended` of `tests/thread.rs`, with the plan's branch and its accepted file, which `wb start` of any
             // role asks for: what `waits_for` names does not follow them, as the comparison with the file checks.
@@ -6489,8 +6493,9 @@ q2: Which unit?
 ";
 
 /// The cases of `tests/golden/status/` with a line of a plan, each made again by `golden_case`.
-const GOLDEN_PLANS: [&str; 17] = [
+const GOLDEN_PLANS: [&str; 18] = [
     "answer_amended",
+    "behind",
     "named",
     "named_by_its_job",
     "no_file",
@@ -6508,6 +6513,52 @@ const GOLDEN_PLANS: [&str; 17] = [
     "needs_person_no_question",
     "review_findings_open",
 ];
+
+/// The case `behind` (WB-STATUS-535): plan 185, the tester's round 1 started at the tip of `main`, and `origin/main` four
+/// commits after it, as a fetch left it. The plan and the commit its base is.
+fn plan_behind_origin(path: &Path) -> (String, String) {
+    open(path, &["185"]);
+    comments(path, "185", &["[stamp] tester round 1"]);
+    branch(path, "185", true);
+    let base = git_text(path, &["rev-parse", "HEAD"]).trim().to_string();
+    for number in 1..=4 {
+        git(path, &["commit", "-q", "--allow-empty", "-m", &format!("Upstream {}", number)]);
+    }
+    let tip = git_text(path, &["rev-parse", "HEAD"]);
+    git(path, &["update-ref", "refs/remotes/origin/main", tip.trim()]);
+    ("185".to_string(), base)
+}
+
+#[test]
+fn test_WB_STATUS_535_the_json_of_a_plan_behind_origin_is_the_file_behind() {
+    let folder = set_up_to_start();
+    let (plan, base) = plan_behind_origin(&folder.path);
+    let (out, _, run) = json_of(&folder.path, None, &[&plan]);
+    assert!(!out.is_empty(), "{}", text(&run.stderr));
+    common::golden::check("status", "behind", &fixed_for_golden(&folder.path, &out, &[base]));
+}
+
+#[test]
+fn test_WB_STATUS_535_the_file_behind_gives_base_as_the_contract_says() {
+    let lines = golden_plan_lines("behind");
+    assert_eq!(lines.len(), 1);
+    let base = lines[0].at("base");
+    assert_eq!(base.keys(), ["commit", "from", "behind"]);
+    assert_eq!(base.at("from").as_str(), Some("tester round 1"));
+    assert_eq!(base.at("behind").as_u64(), Some(4));
+}
+
+#[test]
+fn test_WB_STATUS_536_every_other_example_file_with_a_line_of_a_plan_gives_base_on_each_line() {
+    let mut lines = 0;
+    for case in GOLDEN_PLANS {
+        for line in golden_plan_lines(case) {
+            lines += 1;
+            assert!(line.get("base").is_some(), "{}: no base in {:?}", case, line);
+        }
+    }
+    assert!(lines >= GOLDEN_PLANS.len(), "{} lines of a plan", lines);
+}
 
 /// The lines of a plan of the example file `case`.
 fn golden_plan_lines(case: &str) -> Vec<Json> {
@@ -6603,8 +6654,8 @@ fn test_WB_STATUS_355_for_each_plan_of_the_example_files_the_role_waits_for_name
     // answer_amended, in_the_flow, session_ends and running name a role to start; since #722 (WB-STATUS-396)
     // needs_person_no_question and review_findings_open name a person. Since #810 (WB-STATUS-521) named_by_its_job,
     // no_file and stale, plans of `wb plan` with no file or a stale one, name the planner. Since #773 named, a plan of
-    // `wb plan -b` tested, names the coder.
-    assert_eq!(started, 8);
+    // `wb plan -b` tested, names the coder. Since #821 behind, a plan tested whose base is behind, names the coder too.
+    assert_eq!(started, 9);
     // needs_person_no_question (the coder asked) and review_findings_open (the reviewer asked) are checked for the order.
     assert_eq!(after_needs_person, 2);
 }

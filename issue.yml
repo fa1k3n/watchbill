@@ -1,0 +1,121 @@
+issue: '219a9739e25922c002336180a312d71dd23a01e6'
+from: ac93d95a2231b3f59ad07e9b1cd30ad2a7ffb50b2eb3f42ec409f2d4f5184cd7
+requirements:
+  - id: WB-BUILD-516
+    text: 'Where the plan''s branch is not there, `wb start` shall take the newer of the local default branch and origin''s, where one holds the other (as a fast-forward), as the commit that the view, and then the branch, is made from.'
+    source: What should happen, the first point, and the paragraph above it on the view and then the branch; the row's ID by the answer to q1
+  - id: WB-BUILD-517
+    text: 'Where the plan''s branch is not there and the local default branch and origin''s have parted, so that neither holds the other, `wb start` shall refuse with 1 as a limit, naming both and the git step that lines them up: `git pull`, with the default branch checked out, as git''s `status` says it for branches that have diverged.'
+    source: What should happen, the first point; the git step by the answer to q4
+  - id: WB-BUILD-518
+    text: 'Every `wb start` whose base lacks commits of origin''s default branch shall say `base: <short commit> (<where it comes from>), <n> commits behind origin/<default>`, as git''s `status` says a branch is behind.'
+    source: What should happen, the second point
+  - id: WB-BUILD-519
+    text: 'Every `wb start` whose base lacks no commit of origin''s default branch shall say `up to date with origin/<default>` on the line of the base, in the place of the count.'
+    source: What should happen, the second point, in the brackets
+  - id: WB-BUILD-520
+    text: 'Where the repository holds no default branch of origin, as with no remote or before the first fetch, the line of the base shall say the commit and where it comes from, then `no origin/<default> here to compare with`, and `wb start` shall start all the same.'
+    source: What should happen, the second point; by the answer to q2
+  - id: WB-BUILD-521
+    text: '`wb start` shall say the line of the base before anything is written.'
+    source: What should happen, the second point
+  - id: WB-BUILD-522
+    text: 'Where the plan''s branch is there and behind origin''s default branch, `wb start` shall say so on the same line, with the plan''s branch as where the base comes from.'
+    source: What should happen, the third point
+  - id: WB-BUILD-523
+    text: 'Where the plan''s branch is there and behind origin''s default branch, `wb start` shall start all the same, from the plan''s branch, and bring nothing of the default branch into it.'
+    source: What should happen, the third point
+  - id: WB-BUILD-524
+    text: '`wb start -n` shall say the same line of the base as the start would.'
+    source: What should happen, the fourth point
+  - id: WB-BUILD-525
+    text: 'Nothing shall ask the network to choose the base or to say its line, with `-n` and without; origin''s default branch is read as the repository holds it. No test shows this whole, so the review also reads the code for it.'
+    source: What should happen, the fourth point
+  - id: WB-BUILD-526
+    text: 'Where the line of the base compares with `origin/<default>`, it shall say that `origin/<default>` is as last fetched, as `as last fetched, <time>`, where `<time>` is the time of the last fetch in this worktree, in UTC as the other times `wb` writes (`2026-11-17T18:04:05Z`).'
+    source: What should happen, the fourth point; the time by the answer to q3
+  - id: WB-BUILD-527
+    text: 'Where git holds no time of a fetch in this worktree, the line of the base shall say `as last fetched, time not known`.'
+    source: By the answer to q3
+  - id: WB-BUILD-528
+    text: 'Where the plan''s branch is not there, the local default branch is checked out and the base is origin''s newer default branch, a local change of the checkout shall stop the start as it does where the base is the local default branch, and `--ignore-local` shall pass what it passes there.'
+    source: By the answer to q5
+  - id: WB-BUILD-529
+    text: '`wb start -n --format json` shall hold no field for the base: the line is in the text alone, and format 1 gets no new field.'
+    source: What should happen, the fourth point; by the answer to q6
+    guard: test_WB_BUILD_423_a_reviewer_that_would_start_is_the_file_would_start
+  - id: WB-BUILD-530
+    text: '`wb start -n --format json` shall list the refusal of WB-BUILD-517 under `blocked` with the check `branch`, the word there already for a plan''s branch checked out in another worktree, and `"refusal":"limit"`: no word is added to format 1.'
+    source: What should happen, the first point; by the answer to q7
+interface: |
+  The rows are WB-BUILD-516 to WB-BUILD-530 of requirements/build.md (the answer to q1), and each test is named
+  after its row, as test_WB_BUILD_516_….
+
+  The tests start `wb` as those of tests/view.rs do, through the library, or run the program `wb`. No name of
+  the library changes:
+
+    pub fn watchbill::start_on(args: &[OsString], folder: &Path, machine: &Machine, out: &mut dyn Write, err: &mut dyn Write) -> i32
+
+    pub struct watchbill::Machine<'a> {
+        pub organisation: &'a Path,
+        pub terminal: bool,
+        pub state: Option<&'a Path>,
+        pub sandbox: &'a Path,
+        pub home: Option<&'a Path>,
+    }
+
+    pub const watchbill::view::BWRAP: &str
+
+    pub fn watchbill::prompt::utc(seconds: u64) -> String   // a time as 2026-11-17T18:04:05Z, in UTC
+
+  The words: wb start <role> [<plan>] [--branch <name>] [-n | --dry-run] [--format json] [--ignore-local]
+
+  The line of the base, in the issue's words and those of the answers:
+
+    base: <short commit> (<where it comes from>), <n> commits behind origin/<default>, as last fetched, <time>
+    base: <short commit> (<where it comes from>), up to date with origin/<default>, as last fetched, <time>
+    base: <short commit> (<where it comes from>), no origin/<default> here to compare with
+
+  - <short commit> is the start of the commit's hash. A test holds it as a prefix of the hash, of 7 characters
+    or more.
+  - <where it comes from> is the branch as a person writes it: the plan's branch, main or origin/main.
+  - <n> is the number of commits of origin/<default> that the base does not hold.
+  - <time> is the time of the last fetch in this worktree, as watchbill::prompt::utc gives it, or the words
+    `time not known` where git holds none.
+  - A start says it on standard error, after `wb start <role>: `, as its other lines, and before the line
+    `will write the lines of this start in`.
+  - `wb start -n` says it on standard output, as its other lines. Where nothing blocks, the first line stays
+    `would start <role> on <plan>` (WB-BUILD-179).
+
+  The refusal of default branches that have parted, on standard error: wb start <role>: limit: <why>, naming
+  both branches and `git pull`, and the status 1. With `-n`, on standard output: blocked: limit: <why>, and the
+  status 1. With `-n --format json`, an entry under `blocked` of the role's line:
+  {"check":"branch","refusal":"limit","flag":null,"gate":null,"words":"<why>"}, as tests/start_json.rs reads
+  them; the line of the base is in no field.
+
+  No existing test changes: the line of the base stands where each existing test still holds.
+
+  The helpers of the tests are in tests/common/mod.rs (repository, signing_as, push_beside, file_on_ref, git,
+  git_text, wb, code, put, read). The bench and the stand-in for bubblewrap to follow are `bench` and
+  `pass_through` of tests/view.rs, which are private to that file: the new test file has its own.
+changes:
+  - src/view/make.rs
+  - src/view.rs
+  - src/command/handout.rs
+  - src/command/start.rs
+  - src/command/dry.rs
+  - src/lib.rs
+  - tests/start_base.rs
+  - requirements/build.md
+  - docs/sessions.md
+  - docs/view.md
+  - docs/words.md
+  - docs/map.md
+reads:
+  tester: [tests/common, tests/view.rs, tests/start_json.rs, requirements/README.md]
+  coder: [src, share, tests, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements/README.md]
+  reviewer: [src, share, tests, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements, CLAUDE.md]
+  fixer: [src, share, tests, Cargo.toml, build.rs, .cargo/config.toml, rustfmt.toml, requirements/README.md]
+existing_tests_changed: []
+tests_in_source: []
+questions: []

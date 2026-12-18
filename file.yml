@@ -32,7 +32,7 @@ requirements:
     text: 'A test checks each stop''s hint of this piece by its words, as the acceptance library matches refusals, until #529 gives message IDs, when #529 moves it to the ID. The review reads for it.'
     source: 'What should happen, third point; answer q6: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.11'
-    text: 'Each behaviour of this piece has its row in `requirements/`, written as Draft, its ID in the range that q12 settles, and the name of each new test carries the ID of the row it covers. The review reads for it.'
+    text: 'Each behaviour of this piece has its row in `requirements/`, written as Draft, its ID in the range that q13 settles, and the name of each new test carries the ID of the row it covers. The review reads for it.'
     source: 'Answer q1: 1; CLAUDE.md, Requirements.'
 interface: |
   The tests run `wb` as a process, as tests/person.rs, tests/status.rs and tests/issue.rs do, with the helpers of
@@ -71,10 +71,10 @@ existing_tests_changed: []
 tests_in_source: []
 questions:
   - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q12: Which row IDs does this piece take? Answer 1 to q1 takes "the range the answer gives", and the answer gives none (q1 asked again)
+    a5e76ebd5b83629ac648765abde6e61023ac7eed.q13: Which row IDs does this piece take? The answer "1" to q12 takes "the range that the answer writes in words", and it writes none (q12 asked again)
     Why it matters: each piece gets its own range of row IDs in the milestone's description (docs/working.md), which the plan cannot read, so that two pieces never take the same number. The rows are in three areas: `WB-STATUS` (`wb status`), `WB-TASK` (`wb accept`) and `WB-ANSWER` (`wb answer`); the highest today are WB-STATUS-522, WB-TASK-272 and WB-ANSWER-262.
 
-    1. (planner) Take the range that the answer writes in words, as `WB-STATUS-<a>` to `<b>`, `WB-TASK-<a>` to `<b>` and `WB-ANSWER-<a>` to `<b>`.
-    2. (planner) Take the next free numbers of each area, as they are when the plan is planned again after #796 and #799 (q4).
+    1. (planner) Take a range the owner gives, written in the answer itself, as `q13: WB-STATUS-<a> to <b>, WB-TASK-<a> to <b>, WB-ANSWER-<a> to <b>`; the number 1 alone gives no range and is no answer.
+    2. (planner) Take the next free numbers of each area, as `requirements/` holds them when the plan is planned again after #796 and #799 (q4).
 
-    Suggested: 1, because the range is the owner's to give, in the milestone's description.
+    Suggested: 1, written with the range itself, because docs/working.md gives each piece its range so that two pieces never take the same number.

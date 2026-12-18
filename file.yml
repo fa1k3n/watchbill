@@ -1,30 +1,30 @@
 issue: '6c69fd5080eccc1e21ab30be4a24772635c48fa0'
-from: 514f22e7e46b49802032e2c942e5894f50f23018ddbf35048807b7a3e01f0ebb
+from: 3d730fba9591a8508565f6a2eaa7867b32482750be89c7e357d85531d7a6b7f5
 requirements:
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.1'
-    text: '`wb doctor` shall say as a warning, in `wb`''s words, that the local work is behind the shared one: the local default branch is behind `origin`''s. The step it names is open in q10.'
-    source: 'What should happen, first point, "is behind origin''s", with the paragraph before the points; the answer to q1'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.2'
-    text: '`wb doctor` shall say as a warning, in `wb`''s words, that the local work has parted from the shared one (the local default branch has parted from `origin`''s), and that a person decides. The step it names, if any, is open in q11.'
-    source: 'What should happen, first point, "or has parted from it", with the paragraph before the points; the answer to q2'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.3'
-    text: '`wb doctor` shall say as a warning that a plan''s base is behind `origin`''s default branch, with the step `wb start planner <plan>` and no git step for the plan''s branch. A plan''s base is the commit that the plan''s last planner session started from, as the `base:` of its stamp records it.'
-    source: 'What should happen, second point, with the paragraph before the points; the answers to q3 and q4'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.4'
-    text: '`wb doctor` shall say as a warning, with the step `wb start planner <plan>`, that a plan''s file names a requirement ID that the requirements of `origin`''s default branch hold with other words. The words differ where the text of the plan''s file and the text of the row still differ once line breaks and spaces are evened out and the row''s closing marks (`From:`, `Issue:`, `Story:`) are left out.'
-    source: 'What should happen, third point, "hold with other words", with the paragraph before the points; the answers to q4 and q6'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.5'
+  - id: WB-CMD-402
+    text: '`wb doctor` shall say as a warning, in `wb`''s words, that the local work is behind the shared one: the local default branch is behind `origin`''s. No `wb` command mends it yet, so the warning says that `wb` has no step for it yet, and names none.'
+    source: 'What should happen, the paragraph before the points and the first point, "is behind origin''s"; the answers to q1 and q10 (choice 1); the row ID from the answer to q12 (choice 1, WB-CMD-402 to WB-CMD-409)'
+  - id: WB-CMD-403
+    text: '`wb doctor` shall say as a warning, in `wb`''s words, that the local work has parted from the shared one (the local default branch has parted from `origin`''s), that a person decides what becomes of the local work, and that `wb` has no step for it yet. It names no step.'
+    source: 'What should happen, the paragraph before the points and the first point, "or has parted from it"; the answers to q2 and q11 (choice 1)'
+  - id: WB-CMD-404
+    text: '`wb doctor` shall say as a warning that a plan''s base is behind `origin`''s default branch, with the step `wb start planner <plan>` and no step for the plan''s branch. A plan''s base is the commit that the plan''s last planner session started from, as the `base:` of its stamp records it.'
+    source: 'What should happen, the paragraph before the points and the second point; the answers to q3 (choice 1) and q4'
+  - id: WB-CMD-405
+    text: '`wb doctor` shall say as a warning, with the step `wb start planner <plan>`, that a plan''s file names a requirement ID that the requirements of `origin`''s default branch hold with other words: the plan was written from an older tree, and is planned again. The words differ where the text of the plan''s file and the text of the row still differ once line breaks and spaces are evened out and the row''s closing marks (`From:`, `Issue:`, `Story:`) are left out.'
+    source: 'What should happen, the paragraph before the points and the third point, "hold with other words"; the answers to q4 and q6 (choice 1)'
+  - id: WB-CMD-406
     text: '`wb doctor` shall say as a warning, with the step `wb start planner <plan>`, that a plan''s file names a requirement ID that the requirements of `origin`''s default branch hold for another issue: the row names issues, and none of them is a number that `wb plan -b --from` recorded for the plan''s jobs. A plan with no number recorded is not checked for this, only for other words.'
-    source: 'What should happen, third point, "or that they hold for another issue", with the paragraph before the points; the answers to q4 and q7'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.6'
-    text: '`wb doctor` shall look at every plan that is not removed and not done, done as `wb status` decides it, for the second and third points, and at no other plan.'
-    source: 'What should happen, second and third points; the answer to q5'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.7'
+    source: 'What should happen, the paragraph before the points and the third point, "or that they hold for another issue"; the answers to q4 and q7 (choice 1)'
+  - id: WB-CMD-407
+    text: '`wb doctor` shall look, for the second and third points, at every plan that is not removed and not done, done as `wb status` decides it, and at no other plan.'
+    source: 'What should happen, second and third points; the answer to q5 (choice 1)'
+  - id: WB-CMD-408
     text: '`wb doctor` shall read the requirements of `origin`''s default branch from the Markdown files that `requirements` of `watchbill.yml` names, as tables with the ID in the first column, the text in the second and the issue as `Issue: #<number>` in the text. For any other form the third point is not looked at, and `wb doctor -v` says so in an `ok` line.'
-    source: 'What should happen, third point, "the requirements of origin''s default branch"; the answer to q8'
-  - id: '6c69fd5080eccc1e21ab30be4a24772635c48fa0.8'
-    text: 'No line that `wb doctor` says for these points shall print a git command or a ref (#784): the steps it names are `wb` commands alone.'
-    source: 'The answers to q1, q2 and q4, which replace the issue''s git step (`git fetch origin main:main`) in the paragraph before the points'
+    source: 'What should happen, third point, "the requirements of origin''s default branch"; the answer to q8 (choice 1)'
+  - id: WB-CMD-409
+    text: 'No line that `wb doctor` says for these points shall print a git command or a ref (#784): every step it names is a `wb` command.'
+    source: 'What should happen, the paragraph before the points, "as a `wb` command, never a git command or a ref"; the answers to q1, q2 and q4'
 interface: |
   The tests call what is there already, and no signature changes:
 
@@ -33,6 +33,9 @@ interface: |
 
     watchbill::doctor::Host { organisation: &Path, sandbox: &Path, home: Option<&Path>,
                               path: Option<&OsStr>, net: &Path }
+
+  A test is named after its row: `test_WB_CMD_402_…` to `test_WB_CMD_409_…`, in tests/doctor_main.rs,
+  a file of its own with `mod common;`, as tests/doctor.rs is.
 
   Each finding is one line on standard output in the form doctor has: `warning: <check>: <text>`,
   and `ok: <check>: <text>` with `-v`. The issue gives no name of a check and no words but the step.
@@ -45,18 +48,17 @@ interface: |
   `origin`'s default branch is the one `status::default_branch` (`signers::default_branch`) finds,
   read from the refs as the last fetch left them: `wb doctor` asks nothing of the network and writes
   nothing (WB-CMD-59), and src/doctor.rs starts no process itself (a test of WB-CMD-59 reads its
-  source); git is read through another module, as `status::git` and `plan::git` read it.
-  A plan is the ref `refs/watchbill/plans/<hash>`; its file is on that ref, each stamp on it has a
-  line `base:`, the planner's stamp is `[stamp] planner ...`, and an intake taken in with `--from`
-  has the trailer `From: <adapter> <number>`. A plan removed holds the marker that `plan::is_removed`
-  looks for, and `status::done_of(root, plan)` says whether a plan is done.
-  The tests make these with the helpers of tests/common (`plan_named_from_tracker`,
-  `stamps_on_ref`, `file_on_ref`, `signing`, `repository`).
+  source); git is read through another module, as `plan::git` and `signers` read it.
+  A plan is the ref `refs/watchbill/plans/<hash>` (`plan::PREFIX`); its file is on that ref, each
+  stamp on it has a line `base:`, the planner's stamp is `[stamp] planner ...`, and a job taken in
+  with `--from` has the trailer `From: <adapter> <number>`. A plan removed holds the marker that
+  `plan::is_removed` looks for, and `status::done_of(root, plan)` says whether a plan is done.
+  The tests make these with the helpers of tests/common (`repository`, `plan_named_from_tracker`,
+  `stamps_on_ref`, `file_on_ref`, `signing`), and the bench as tests/doctor.rs makes it.
 changes:
   - src/doctor.rs
   - src/plan.rs
   - src/stamps.rs
-  - src/lib.rs
   - packaging/man/wb-doctor.1
   - docs/setting-up.md
   - docs/map.md
@@ -83,6 +85,7 @@ reads:
     - tests/layout.rs
     - tests/architecture.rs
     - docs/architecture/wb.c4
+    - docs/words.md
     - requirements/README.md
   reviewer:
     - src
@@ -112,31 +115,8 @@ reads:
     - tests/layout.rs
     - tests/architecture.rs
     - docs/architecture/wb.c4
+    - docs/words.md
     - requirements/README.md
 existing_tests_changed: []
 tests_in_source: []
-questions:
-  - |
-    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q10: Which `wb` step does the warning name where the local work is behind the shared one, as the answer to q1 asks?
-    Why it matters: no command of `wb` today brings the local default branch up to the shared one, and the answer to q1 rules out a git command; this decides whether the piece adds a step to `wb` or only says that there is none.
-
-    1. (planner) Add no step in this piece: the warning says that `wb` has no step for it yet, and a person raises an issue for one.
-    2. (planner) Add to this piece a flag of a command that is there, `wb upgrade`, which brings the local default branch up to the shared one, and name it in the warning.
-
-    Suggested: 1, because the issue asks `wb doctor` to warn, and a step that writes to the repository and asks the network is a piece with rows of its own.
-  - |
-    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q11: Which `wb` step, if any, does the warning name where the local work has parted from the shared one, as the answer to q2 asks?
-    Why it matters: no command of `wb` today shows or mends the local commits that the shared work does not hold, so the warning either names none or the piece adds one.
-
-    1. (planner) Name no step: the warning says that a person decides what becomes of the local work, and that `wb` has no step for it yet.
-    2. (planner) Add to this piece a flag of `wb log` that lists the local commits the shared work does not hold, and name it in the warning.
-
-    Suggested: 1, because the answer to q2 leaves the choice to a person, and a list of commits is a piece with rows of its own.
-  - |
-    6c69fd5080eccc1e21ab30be4a24772635c48fa0.q12: Which range of row IDs does the milestone's description give this issue? (q9 asked again)
-    Why it matters: the answer to q9 chose the milestone's range but did not write it, and the planner cannot read the milestone; no row in this tree names #822, so no requirement can take its row's ID, and no test its name, until the range is known.
-
-    1. (planner) The range written in words with the answer, as `q12: WB-CMD-402 to WB-CMD-409`.
-    2. (planner) WB-CMD-402 and on, the next after the highest of the area CMD in this tree, where the milestone gives this issue no range.
-
-    Suggested: 1, because q9 chose the milestone's range, which keeps two pieces from taking the same number.
+questions: []

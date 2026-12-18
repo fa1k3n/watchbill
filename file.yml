@@ -1,0 +1,101 @@
+issue: '99839c16feba49f9f6df09c1d9a14d73699212c8'
+from: e0ec9ad083da5c3ee4f9f9a5411f788277b9bd951cc1c7d072dc4eef43bd7a3c
+requirements:
+  - id: WB-REVERT-193
+    text: 'A person can take back one round alone, as a signed record on the plan''s ref (as `[checkout]` is), naming the round.'
+    source: 'What should happen, point 1: "A person can take back one round alone, as a signed record on the plan''s ref (as `[checkout]` is), naming the round and why".'
+  - id: WB-REVERT-194
+    text: 'The record of a round taken back alone names why it is taken back.'
+    source: 'What should happen, point 1: "naming the round and why".'
+  - id: WB-REVERT-195
+    text: 'After the take-back of one round alone, the rounds before and after it keep counting: for `wb status`, `wb start` and `wb prompt`, as a stamp that no marker took back counts.'
+    source: 'What should happen, point 1: "the rounds before and after it keep counting"; Tests, point 2: "the rounds after it still count".'
+  - id: WB-VIEW-427
+    text: 'The commits of a round taken back alone are no longer asked for on the plan''s branch: after the take-back of a tester round whose commit has left the branch, `wb start coder` starts.'
+    source: 'What should happen, point 1: "Its commits are no longer asked for on the branch"; Tests, point 2: "After the take-back of that round alone: the coder starts".'
+  - id: WB-VIEW-428
+    text: 'The tests that a round taken back alone wrote are no longer held (#371): a commit of the coder or the fixer that changes a path only that round''s commits changed is not refused for it.'
+    source: 'What should happen, point 1: "the tests it wrote are no longer held (#371)".'
+  - id: WB-VIEW-246
+    text: '`wb start coder` refuses with 1, before anything is posted, where the commit that the end of a tester round names has left the plan''s branch.'
+    source: 'Tests, point 1: "`wb start coder` refuses".'
+    guard: test_WB_VIEW_246_start_coder_refuses_where_the_end_of_a_tester_s_session_names_a_commit_no_longer_on_the_branch
+  - id: WB-VIEW-429
+    text: 'The refusal of `wb start coder` where a round''s commit is not on the plan''s branch names the step that takes back that round alone, as a `wb` command (#824).'
+    source: 'What should happen, point 2: "The refusal above names that step, as a `wb` command (#824)"; Tests, point 1: "naming the step".'
+  - id: WB-VIEW-430
+    text: 'That refusal says in a person''s words what happened: the round''s work is no longer on the branch, and why that stops the coder. A test can show the facts it names; the review reads whether its words are a person''s.'
+    source: 'What should happen, point 2: "says in a person''s words what happened: the round''s work is no longer on the branch, and why that stops the coder".'
+  - id: WB-STATUS-523
+    text: '`wb status <plan>` says, before anyone starts a role, that a round''s work is missing from the plan''s branch.'
+    source: 'What should happen, point 3; Tests, point 1: "A tester round whose commit has left the branch: `wb status` says so".'
+interface: |
+  The tests run `wb` as a process, through the helpers of tests/common/mod.rs (wb, code, text, git, stamps_on_ref,
+  signing, signing_as, test_key, put_signers, ...), and read what it prints and the commits of the plan's ref.
+
+  wb start coder <plan>
+      Ends with 1 and writes nothing on refs/watchbill/plans/<plan> where the end of a tester round names a commit
+      that is not on the plan's branch. Today the line on standard error is:
+        wb start coder: limit: the end of the session of the tester <stamp, 12 hex> names the commit <commit, 12 hex>,
+        which is not on the plan's branch, so the tester's commits are not known
+      After the change it also names the step that takes that round back alone, as a `wb` command (WB-VIEW-429).
+
+  wb status <plan>
+      Prints, among the lines of that plan, one that says a round's work is missing from the plan's branch
+      (WB-STATUS-523). It writes nothing.
+
+  The step that takes back one round alone: open, see question q1. It writes one signed commit on
+  refs/watchbill/plans/<plan>, its first line naming the role and the round, its message naming why, and ends
+  with 0; its signing key is open, see question q2.
+
+  In the code (the coder's, never called by a test):
+    crate::starter::taken_back(text: &str) -> Vec<bool>
+    crate::starter::role_and_round(start: &str, line: &str) -> Option<(String, u64)>
+    crate::starter::Stamps::round_of(&self, role: &str) -> Result<(usize, String), String>
+    crate::findings::kept_stamps(ledger: &crate::stamps::Ledger) -> Vec<&crate::stamps::Entry>
+    crate::findings::tests_of(root: &str, ledger: &crate::stamps::Ledger) -> Result<Vec<String>, String>
+    crate::command::start::tester_paths(root: &str, plan: &str, started: &str) -> Result<Vec<(String, String)>, String>
+    crate::stamps::Kind (the kinds of the commits of a plan's ref), crate::stamps::write(...)
+changes: [src/stamps.rs, src/starter.rs, src/findings.rs, src/command/start.rs, src/status.rs, src/log.rs, src/session_status.rs, src/lib.rs, src/command/plan.rs, src/plan.rs, src/plan/drop.rs, docs/words.md, README.md, packaging/man/wb-plan.1, packaging/wb.bash, requirements/revert.md, requirements/view.md, requirements/status.md, tests/round_alone.rs]
+reads:
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/view.rs, tests/status.rs, tests/revert.rs, tests/plan.rs]
+  coder: [src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/plan/take.rs, src/layout.rs, tests/common/mod.rs, tests/view.rs]
+  reviewer: [CLAUDE.md, src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/plan/take.rs, src/layout.rs, tests/common/mod.rs, tests/view.rs, tests/status.rs, tests/revert.rs, tests/plan.rs]
+  fixer: [src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/plan/take.rs, src/layout.rs, tests/common/mod.rs, tests/view.rs, tests/status.rs]
+existing_tests_changed: []
+tests_in_source: []
+questions:
+  - |
+    99839c16feba49f9f6df09c1d9a14d73699212c8.q1: Which step a person runs to take back one round alone: the issue names `wb checkout <plan> <session>` as the way back, and `wb checkout` was cut by #658, so no command of `wb` holds it today (What should happen, points 1 and 2).
+    Why it matters: The step is what the refusal of `wb start coder` names, and what the help, the man page and docs/words.md say; a new command is added only where the issue says why no command there fits.
+
+    1. (planner) A subcommand of `wb plan`, beside `wb plan edit` and `wb plan remove`, which already write a person's records on the plan's ref: `wb plan drop <plan> <role> <round> -m <why>`, as a rebase drops one commit and keeps the ones after it.
+    2. (planner) `wb revert <plan> <role> <round> -m <why>` brought back, as `git revert` undoes one commit and keeps the ones after it; the existing test of WB-CMD-331, which holds that `wb revert` is no command, then changes.
+    3. (planner) A flag of `wb start` that starts nothing, as `--take-back` starts nothing: `wb start <role> <plan> --drop <round> -m <why>`.
+
+    Suggested: 1, because it adds no command, changes no existing test, and `wb plan` already holds a person's steps on a plan's ref.
+  - |
+    99839c16feba49f9f6df09c1d9a14d73699212c8.q2: Which key signs the record of a round taken back alone ("a signed record on the plan's ref", What should happen, point 1).
+    Why it matters: `.watchbill/signers` gives each key its roles, and a record signed by a key without the role it needs counts for nothing; the answer decides who can take a round back.
+
+    1. (planner) A key with `accept`, as `wb plan edit` and the acceptance of the work are signed: a person's word on the plan.
+    2. (planner) A key with `start`, as the `[revert]` markers were signed.
+
+    Suggested: 1, because taking work out of a plan is a person's word on the plan, as an edit of the plan's file is.
+  - |
+    99839c16feba49f9f6df09c1d9a14d73699212c8.q3: Which round number the next session of a role gets once one of its rounds is taken back alone ("the rounds before and after it keep counting", What should happen, point 1).
+    Why it matters: `wb` gives a role one more than its rounds that count, so with tester round 1 taken back and rounds 2 and 3 kept, the next tester would get round 3 again; a fixer's round is the count of the reviewer's rounds in the same way.
+
+    1. (planner) The round taken back still counts for the numbering alone: the next round is one more than the last of its role on the plan's ref, and no number is given twice.
+    2. (planner) Only the rounds that count are counted, as today, and a number may be given twice.
+
+    Suggested: 1, because a round's number then always names one session.
+  - |
+    99839c16feba49f9f6df09c1d9a14d73699212c8.q4: Which roles' rounds a person may take back alone ("A person can take back one round alone", What should happen, point 1); the issue's case is a tester's round.
+    Why it matters: A reviewer's round taken back alone changes which review a fixer answers, and a planner's round holds the plan's file, which a `[revert]` of the planner never took back (WB-REVERT-12).
+
+    1. (planner) The tester's rounds alone, the case of the issue; a round of any other role is refused, saying so.
+    2. (planner) Every role but the planner, which is refused, as a `[revert]` of the planner counts for nothing.
+    3. (planner) Every role.
+
+    Suggested: 1, because only the tester's commits are asked for on the branch by a later role today, and the narrower step is the safe one.

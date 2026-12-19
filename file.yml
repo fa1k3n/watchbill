@@ -10,6 +10,7 @@ requirements:
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.3'
     text: 'While a plan waits for a person from an answer that names `person` and a planner''s answers are not folded in yet, `wb accept <plan>` shall refuse with 1 as it does now, its refusal''s line shall not name `wb start planner`, and the hint line after it shall be `(use "wb plan edit <plan>" to change the plan''s file, then "wb accept <plan>" to accept it)`, with the plan''s name. Where the plan does not wait for a person, the refusal of WB-TASK-264 is unchanged.'
     source: 'The stops of 2026-12-14, point 4; answers q2: 1 and q5: 1.'
+    guard: 'test_WB_TASK_264_every_question_answered_and_not_folded_in_is_refused_in_one_line_that_names_the_planner'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.4'
     text: 'Every hint shall name a step that `wb` would take at that moment: while a plan waits for a person from an answer that names `person`, no line of `wb status`, `wb status <plan>`, `wb answer` or `wb accept` shall name `wb start planner <plan>` as the step (as the list''s hint `(use "wb start planner <plan>" to fold in the answers)`, or `wb answer`''s "start `wb start planner <plan>` again to fold it in"), which the plan''s wait refuses (WB-BUILD-461); where one would, it names the step of requirement 2 in its place.'
     source: 'The stops of 2026-12-14, point 4, last sentence; answer q2: 1 ("the hints that name `wb start planner` then").'
@@ -61,7 +62,7 @@ interface: |
   - An answer that names `person`: a signed commit on `refs/watchbill/plans/<plan>` whose first line is
     `[answers] <plan> q1>person`.
   - The settings: `tests: [<folders>]` in `.watchbill/watchbill.yml`; `status_hints: false`.
-changes: [src/status.rs, src/issue.rs, src/answer.rs, src/refusal.rs, src/lib.rs, src/command/accept.rs, src/command/answer.rs, src/command/status.rs, docs/status.md, docs/words.md, requirements/status.md, requirements/task.md, requirements/answer.md, tests/steps.rs]
+changes: [src/status.rs, src/issue.rs, src/plan.rs, src/answer.rs, src/refusal.rs, src/lib.rs, src/command/accept.rs, src/command/answer.rs, src/command/status.rs, docs/status.md, docs/words.md, requirements/status.md, requirements/task.md, requirements/answer.md, tests/steps.rs]
 reads:
   tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/person.rs, tests/status.rs, tests/issue.rs, tests/answer.rs, requirements/README.md, requirements/build.md]
   coder: [src/stamps.rs, src/starter.rs, src/brought.rs, src/session_status.rs, src/sessions.rs, src/command/shared.rs, src/command/start.rs, src/yamlfile.rs, tests/common/mod.rs, requirements/README.md, requirements/build.md]

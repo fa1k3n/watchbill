@@ -100,6 +100,10 @@ const BENCH_TIP: &str = "The project's keys";
 /// The list of the build of issue 54, as the stamp hashes it: `changes`, then the role's `reads`, one to a line.
 const BUILD_LIST: &str = "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\n";
 
+/// The same with the files of `build_files` that the view holds beside the lists, read-only (#827): the stamp hashes
+/// them and the lines of a start name them.
+const BUILD_VIEW: &str = "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\nbuild\n";
+
 /// A repository set up by `wb init --yes`, with the patterns stand-ins, `build_files: [build]`, the code
 /// committed in two commits (the second changes `src/secret.c`, so that the history holds an older one), and
 /// the accepted file of issue 54 committed on the branch `plan-54`, which is checked out.
@@ -401,6 +405,7 @@ fn test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_on_the_plan_s_branch_i
         "include/a.h",
         "include/b.h",
         "tests/test_brake.c",
+        "build/Makefile",
         "src/secret.c",
     ]
     .iter()
@@ -419,7 +424,8 @@ fn test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_on_the_plan_s_branch_i
 
     ok(&bench.start(&["start", "coder", "54", "--ignore-local"]));
 
-    let listed = "include/a.h\ninclude/b.h\nsrc/brake.c\nsrc/brake.h\ntests/test_brake.c\n";
+    // The files of `build_files` are in the view beside the lists (#827).
+    let listed = "build/Makefile\ninclude/a.h\ninclude/b.h\nsrc/brake.c\nsrc/brake.h\ntests/test_brake.c\n";
     assert_eq!(bench.left("files"), listed);
     let found: String = listed.lines().map(|path| format!("./{}\n", path)).collect();
     assert_eq!(bench.left("found"), found);
@@ -436,12 +442,13 @@ fn test_WB_VIEW_1_the_view_holds_only_the_listed_paths_as_on_the_plan_s_branch_i
     };
     let mut blobs = of("blob");
     blobs.sort();
-    let mut wanted: Vec<String> = before[..5].to_vec();
+    // The file of `build_files` is in the view (#827): one more blob than the paths of the lists.
+    let mut wanted: Vec<String> = before[..6].to_vec();
     wanted.sort();
     assert_eq!(blobs, wanted, "{}", objects);
     assert_eq!(of("commit").len(), 1, "{}", objects);
     assert!(of("tag").is_empty(), "{}", objects);
-    for hidden in [&before[5], &older] {
+    for hidden in [&before[6], &older] {
         assert!(!objects.contains(hidden.as_str()), "{} in {}", hidden, objects);
     }
     for commit in commits.lines() {
@@ -896,7 +903,7 @@ fn test_WB_VIEW_9_the_stamp_s_view_is_the_sha256_of_the_list_and_none_for_the_pl
         text_of(&run.stdout)
     };
     let build = stamp(&["coder", "54", "--round", "1", "--stamp"]);
-    assert_eq!(line_of(&build, "view"), Some(sha256(BUILD_LIST)), "{}", build);
+    assert_eq!(line_of(&build, "view"), Some(sha256(BUILD_VIEW)), "{}", build);
     // It stands after the time.
     let names: Vec<&str> = build.lines().map(|line| line.split(':').next().unwrap()).collect();
     let time = names.iter().position(|name| *name == "time").unwrap();
@@ -923,8 +930,8 @@ fn test_WB_VIEW_9_the_stamp_posted_has_the_view_of_the_list_the_session_ran_in()
     ok(&bench.start(&["start", "coder", "54"]));
     let posted = bench.posted();
     assert!(posted.starts_with("[stamp] coder round 1\n"), "{}", posted);
-    assert_eq!(line_of(&posted, "view"), Some(sha256(BUILD_LIST)), "{}", posted);
-    assert_eq!(read(&bench.lines().join("view")), BUILD_LIST);
+    assert_eq!(line_of(&posted, "view"), Some(sha256(BUILD_VIEW)), "{}", posted);
+    assert_eq!(read(&bench.lines().join("view")), BUILD_VIEW);
 }
 
 // ---- WB-VIEW-11: no bwrap, or user namespaces off ----
@@ -987,7 +994,7 @@ fn test_WB_MON_7_the_folder_of_a_session_in_a_view_holds_view_and_back() {
     bench.session("echo 'int fresh;' > src/new.c && git add src/new.c && git commit -q -m 'A new file'\n");
     ok(&bench.start(&["start", "coder", "54"]));
     let folder = bench.lines();
-    assert_eq!(read(&folder.join("view")), BUILD_LIST);
+    assert_eq!(read(&folder.join("view")), BUILD_VIEW);
     let back = read(&folder.join("back"));
     let taken = bench.head();
     assert!(
@@ -1928,7 +1935,7 @@ fn test_WB_BUILD_32_ignore_local_lets_a_change_under_reads_go_on_and_the_stamp_a
     assert_eq!(names[view + 1], "level", "{}", posted);
     assert_eq!(names[view + 2], "local", "{}", posted);
     // The view's list is the same: the flag changes nothing of what the session sees.
-    assert_eq!(line_of(&posted, "view"), Some(sha256(BUILD_LIST)), "{}", posted);
+    assert_eq!(line_of(&posted, "view"), Some(sha256(BUILD_VIEW)), "{}", posted);
     assert_eq!(read(&bench.lines().join("local")), "src/brake.h\n");
 }
 

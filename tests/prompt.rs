@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use watchbill::prompt::{assemble, FIXED_LINE};
 
-const VALUES: [(&str, &str); 15] = [
+const VALUES: [(&str, &str); 16] = [
     ("plan", "T-1 brake light"),
     ("change", "42"),
     ("requirements", "WB-X-1, WB-X-2"),
@@ -31,6 +31,7 @@ const VALUES: [(&str, &str); 15] = [
     ("questions", "/run/watchbill/questions"),
     ("change_comment", "/run/watchbill/change_comment"),
     ("needs_person", "/run/watchbill/needs_person"),
+    ("tests_run", "/run/watchbill/tests_run"),
 ];
 
 fn package() -> PathBuf {

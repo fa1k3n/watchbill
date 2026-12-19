@@ -1435,12 +1435,13 @@ fn test_WB_ROLE_65_how_an_existing_test_changes_goes_under_existing_tests_change
 fn test_WB_ROLE_78_the_planner_s_lists_must_pass_the_check_of_needs() {
     let point = planner_point("## What you produce", "- Your lists must pass the check of `needs`.");
     assert!(
-        point.contains("`wb accept` runs it for each path of `changes` and of the tester's and the coder's `reads`"),
+        point.contains("`wb accept` runs it for each path of `changes` and of the coder's and the fixer's `reads`"),
         "{}",
         point
     );
+    // Replaced, for the tester, by WB-TASK-385 (#827): the lists must hold what it prints, or `wb accept` refuses.
     assert!(
-        point.contains("in neither that role's `reads` nor `changes`"),
+        point.contains("their lists must hold what it prints, or it refuses the plan's file"),
         "{}",
         point
     );

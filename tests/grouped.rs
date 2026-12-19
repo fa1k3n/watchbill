@@ -4215,7 +4215,7 @@ fn test_WB_CMD_410_accept_of_the_plan_s_file_says_one_line_with_its_tag() {
                 bench.tag_of("accept", "fixes")
             )
             .as_str(),
-            ""
+            "wb accept: nothing checks that these lists build: add needs to watchbill.yml\n"
         )
     );
 }
@@ -4238,7 +4238,7 @@ fn test_WB_CMD_410_accept_with_no_remote_says_the_command_that_pushes_the_tag() 
                 tag
             )
             .as_str(),
-            ""
+            "wb accept: nothing checks that these lists build: add needs to watchbill.yml\n"
         )
     );
 }
@@ -4347,7 +4347,6 @@ fn test_WB_CMD_412_accept_v_says_the_tag_s_message_and_that_the_lists_were_not_c
     ok(&said);
     for part in [
         format!("wb accept: accepting the plan's file of {}.\n", &plan[..12]),
-        "watchbill.yml has no `needs`, so the lists were not checked".to_string(),
         format!(
             "will make the signed tag refs/tags/{} on the commit {}, with the message:\n",
             bench.tag_of("accept", "fixes"),
@@ -4358,6 +4357,8 @@ fn test_WB_CMD_412_accept_v_says_the_tag_s_message_and_that_the_lists_were_not_c
     ] {
         assert!(said.out.contains(&part), "{}: {}", part, said.out);
     }
+    // The line on the lists is on standard error, with -v too (WB-TASK-383).
+    assert!(said.err.contains("wb accept: nothing checks that these lists build: add needs to watchbill.yml"), "{}", said.err);
     // The same plan with no -v says none of it.
     let other = self::bench();
     written_plan(&other);

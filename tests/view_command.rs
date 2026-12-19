@@ -60,7 +60,8 @@ questions: []
 ";
 
 /// The list of the build of issue 54, as the stamp hashes it.
-const BUILD_LIST: &str = "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\n";
+/// The same with the files of `build_files` that the view of a role that builds holds beside the lists (#827).
+const BUILD_VIEW: &str = "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\nbuild\n";
 
 /// A repository set up by `wb init --yes`, with stand-ins for the patterns that note each call, `build_files:
 /// [build]`, the level `public`, a `.gitignore` that ignores `*.o`, the code committed, and the accepted file of
@@ -236,12 +237,12 @@ fn test_WB_VIEW_23_view_of_the_build_prints_the_paths_of_changes_and_the_build_s
 
     ok(&run);
     let out = text(&run.stdout);
-    assert_eq!(out, BUILD_LIST);
+    assert_eq!(out, BUILD_VIEW);
     assert!(!out.contains("tests/helper.c"), "{}", out);
     let tester = text(&bench.view(&["54", "tester"]).stdout);
     assert_eq!(
         tester,
-        "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\ntests/helper.c\n"
+        "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\ninclude\ntests/helper.c\nbuild\n"
     );
     let review = text(&bench.view(&["54", "reviewer"]).stdout);
     assert_eq!(review, "src/brake.c\ntests/test_brake.c\nsrc/new.c\nsrc/brake.h\n");
@@ -255,10 +256,10 @@ fn test_WB_VIEW_23_with_no_flag_the_list_is_flat_and_in_is_not_it() {
 
     ok(&plain);
     ok(&before);
-    assert_eq!(text(&plain.stdout), BUILD_LIST);
+    assert_eq!(text(&plain.stdout), BUILD_VIEW);
     // `--in` is by folder: at the root it holds folders with counts, not the paths of the list.
     assert_ne!(text(&before.stdout), text(&plain.stdout));
-    assert_eq!(text(&before.stdout), "2\tinclude/\n2\tsrc/\n1\ttests/\n");
+    assert_eq!(text(&before.stdout), "1\tbuild/\n2\tinclude/\n2\tsrc/\n1\ttests/\n");
 }
 
 // ---- WB-VIEW-24: no level and no line `view:` ----
@@ -268,7 +269,7 @@ fn test_WB_VIEW_24_view_prints_the_paths_only_no_level_no_view_line() {
     let bench = bench();
     for (role, list) in [
         ("tester", None),
-        ("coder", Some(BUILD_LIST)),
+        ("coder", Some(BUILD_VIEW)),
         ("reviewer", None),
         ("fixer", None),
     ] {
@@ -303,7 +304,7 @@ fn test_WB_VIEW_25_out_at_the_root_prints_the_files_and_the_folders_with_a_count
     ok(&run);
     // The files left out directly at the root, then each folder with the count of the files left out under it.
     let wanted = format!(
-        ".gitignore\n{}\t.watchbill/\n1\tbuild/\n2\tdocs/\n1\tsrc/\n1\ttests/\n",
+        ".gitignore\n{}\t.watchbill/\n2\tdocs/\n1\tsrc/\n1\ttests/\n",
         watchbill
     );
     assert_eq!(text(&run.stdout), wanted);
@@ -352,8 +353,8 @@ fn test_WB_VIEW_43_in_at_the_root_prints_the_folders_that_hold_any_of_the_view_w
     let run = bench.view(&["54", "coder", "--in"]);
 
     ok(&run);
-    // `src/new.c` is not in `HEAD`: it is not counted.
-    assert_eq!(text(&run.stdout), "2\tinclude/\n2\tsrc/\n1\ttests/\n");
+    // `src/new.c` is not in `HEAD`: it is not counted. The file of `build_files` is (#827).
+    assert_eq!(text(&run.stdout), "1\tbuild/\n2\tinclude/\n2\tsrc/\n1\ttests/\n");
 }
 
 #[test]
@@ -384,7 +385,7 @@ fn test_WB_VIEW_43_in_a_folder_prints_the_files_of_the_view_in_it_and_a_count_fo
     );
     assert_eq!(
         text(&bench.view(&["54", "coder", "--in"]).stdout),
-        "2\tdocs/\n2\tinclude/\n2\tsrc/\n"
+        "1\tbuild/\n2\tdocs/\n2\tinclude/\n2\tsrc/\n"
     );
 }
 
@@ -595,11 +596,16 @@ fn test_WB_VIEW_27_a_file_under_a_folder_of_reads_names_the_folder() {
             text(&run.stdout)
         );
     }
-    // A role's name is the role; the folder `build` is `./build`.
+    // A role's name is the role; the folder `build` is `./build`. It is in the view of a role that builds by
+    // `build_files` (WB-VIEW-445), and out of the reviewer's.
     let run = bench.view(&["54", "./build"]);
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stdout));
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stdout));
+    assert_eq!(
+        Bench::line_of(&text(&run.stdout), "coder"),
+        "coder: in: build_files of watchbill.yml: build, read-only"
+    );
     assert!(
-        Bench::line_of(&text(&run.stdout), "coder").starts_with("coder: out: "),
+        Bench::line_of(&text(&run.stdout), "reviewer").starts_with("reviewer: out: "),
         "{}",
         text(&run.stdout)
     );
@@ -624,7 +630,6 @@ fn test_WB_VIEW_28_a_path_out_of_every_view_says_why_for_each_role_and_ends_with
     put(&bench.repo.path, "src/brake.o", "an object\n");
     for (path, why) in [
         (".watchbill/watchbill.yml", "under .watchbill/"),
-        ("build/Makefile", "under `build_files` of watchbill.yml (build)"),
         ("src/brake.o", "ignored by the checkout"),
         ("src/other.c", "not in HEAD"),
         ("src/secret.c", "not listed"),
@@ -642,6 +647,20 @@ fn test_WB_VIEW_28_a_path_out_of_every_view_says_why_for_each_role_and_ends_with
             );
         }
     }
+}
+
+#[test]
+fn test_WB_VIEW_28_a_path_of_build_files_is_out_of_the_reviewer_s_view_and_says_why() {
+    // Replaced, for the tester, the coder and the fixer, by WB-VIEW-445 (#827).
+    let bench = bench();
+    let run = bench.view(&["54", "build/Makefile"]);
+    ok(&run);
+    let line = Bench::line_of(&text(&run.stdout), "reviewer");
+    assert!(
+        line.starts_with("reviewer: out: under `build_files` of watchbill.yml (build)"),
+        "{}",
+        line
+    );
 }
 
 #[test]
@@ -697,7 +716,7 @@ fn test_WB_VIEW_30_a_changed_file_of_the_view_is_not_named_by_view() {
         assert!(!out.contains("\n\n"), "{:?}: {}", args, out);
         assert_eq!(text(&run.stderr), "");
     }
-    assert_eq!(text(&bench.view(&["54", "coder"]).stdout), BUILD_LIST);
+    assert_eq!(text(&bench.view(&["54", "coder"]).stdout), BUILD_VIEW);
 }
 
 // ---- WB-PROMPT-60 and 61: the level in the stamp ----

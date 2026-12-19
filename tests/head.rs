@@ -680,10 +680,12 @@ fn test_WB_BUILD_61_wb_view_reads_build_files_from_head_not_the_working_tree_and
     bench.change("build_files", "build_files: [docs]");
     bench.add(&format!("needs: 'touch {l}/marker'"));
     let run = wb(&bench.repo.path, &["view", "54", "build/Makefile"], "");
-    assert_eq!(code(&run), Some(1), "{}", text(&run.stderr));
+    // In the view of the roles that build, by `build_files` alone (WB-VIEW-445, #827); out of the reviewer's.
+    assert_eq!(code(&run), Some(0), "{}", text(&run.stderr));
     assert!(text(&run.stderr).contains(DRIFT), "{}", text(&run.stderr));
     assert!(
-        text(&run.stdout).contains("coder: out: under `build_files` of watchbill.yml (build)"),
+        text(&run.stdout).contains("coder: in: build_files of watchbill.yml: build, read-only")
+            && text(&run.stdout).contains("reviewer: out: under `build_files` of watchbill.yml (build)"),
         "{}",
         text(&run.stdout)
     );

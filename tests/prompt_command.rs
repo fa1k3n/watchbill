@@ -49,7 +49,8 @@ fn filled(role: &str, values: &[(&str, &str)]) -> String {
         .replace("{brought}", "/run/watchbill/in")
         .replace("{questions}", "/run/watchbill/questions")
         .replace("{change_comment}", "/run/watchbill/change_comment")
-        .replace("{needs_person}", "/run/watchbill/needs_person");
+        .replace("{needs_person}", "/run/watchbill/needs_person")
+        .replace("{tests_run}", "/run/watchbill/tests_run");
     // The four roles after the planner get the part of the plan's file after their text (#97).
     if ["tester", "coder", "reviewer", "fixer"].contains(&role) {
         text = format!("{}\n{}", text, BARE_PART);

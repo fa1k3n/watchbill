@@ -1,4 +1,4 @@
-//! `wb accept` checks the lists of a plan's file (#125): each file the tester and the build see has every
+//! `wb accept` checks the lists of a plan's file (#125, #827): each file the coder and the fixer see has every
 //! file it needs to build in that role's view, by the project's own command `needs`, and no path of
 //! `changes` is a file of the build, by `build_files`. Run as a person runs it, in a repository made for the test.
 
@@ -25,7 +25,7 @@ reads:
   tester: [include/brake.h]
   coder: [include/brake.h]
   reviewer: [docs/reviewer.md]
-  fixer: []
+  fixer: [include/brake.h]
 existing_tests_changed: []
 questions: []
 ";
@@ -108,7 +108,7 @@ fn taken(folder: &Folder) -> String {
 /// `wb accept 54` taken, with `needs`: it says that the lists were checked.
 fn checked(folder: &Folder) {
     let out = taken(folder);
-    assert!(out.contains("were checked by `needs`"), "{}", out);
+    assert!(out.contains("were checked by needs"), "{}", out);
     assert!(!out.contains("not checked"), "{}", out);
 }
 
@@ -125,7 +125,10 @@ fn test_WB_TASK_19_a_path_missing_from_the_build_s_reads_is_refused_with_the_rol
     let folder = set_up();
     with_issue(
         &folder,
-        &ISSUE.replace("tester: [include/brake.h]", "tester: [include/brake.h, include/regs.h]"),
+        &ISSUE
+            .replace("coder: [include/brake.h]", "coder: [include/brake.h, include/regs.h]")
+            .replace("fixer: [include/brake.h]", "fixer: [include/brake.h, include/regs.h]")
+            .replace("coder: [include/brake.h, include/regs.h]", "coder: [include/brake.h]"),
     );
     needs(
         &folder,
@@ -139,7 +142,7 @@ fn test_WB_TASK_19_a_path_missing_from_the_build_s_reads_is_refused_with_the_rol
     for what in ["coder", "src/brake.c", "include/regs.h"] {
         assert!(lines[0].contains(what), "{} is not named: {}", what, err);
     }
-    assert!(!lines[0].contains("tester"), "{}", err);
+    assert!(!lines[0].contains("tester") && !lines[0].contains("fixer"), "{}", err);
 }
 
 #[test]
@@ -152,24 +155,21 @@ fn test_WB_TASK_19_a_path_missing_from_both_lists_is_named_for_each_role() {
 
     let lines = misses(&err);
     assert_eq!(lines.len(), 2, "{}", err);
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("tester") && line.contains("src/brake.c") && line.contains("include/regs.h")),
-        "{}",
-        err
-    );
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("coder") && line.contains("src/brake.c") && line.contains("include/regs.h")),
-        "{}",
-        err
-    );
+    for role in ["coder", "fixer"] {
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains(role) && line.contains("src/brake.c") && line.contains("include/regs.h")),
+            "{}: {}",
+            role,
+            err
+        );
+    }
+    assert!(!lines.iter().any(|line| line.contains("tester")), "{}", err);
 }
 
 #[test]
-fn test_WB_TASK_19_a_path_missing_from_the_tester_s_reads_is_refused_for_the_tester_alone() {
+fn test_WB_TASK_19_a_path_missing_from_the_tester_s_reads_is_no_refusal_since_827() {
     let folder = set_up();
     with_issue(
         &folder,
@@ -180,13 +180,8 @@ fn test_WB_TASK_19_a_path_missing_from_the_tester_s_reads_is_refused_for_the_tes
     );
     needs(&folder, "case {file} in tests/fixture.c) echo tests/helpers.h;; esac");
 
-    let err = refused(&folder);
-
-    let lines = misses(&err);
-    assert_eq!(lines.len(), 1, "{}", err);
-    for what in ["tester", "tests/fixture.c", "tests/helpers.h"] {
-        assert!(lines[0].contains(what), "{} is not named: {}", what, err);
-    }
+    // The tester's list is not refused (WB-TASK-381): it writes the tests and runs none.
+    taken(&folder);
 }
 
 #[test]
@@ -212,7 +207,8 @@ fn test_WB_TASK_19_the_same_path_in_the_role_s_reads_is_accepted() {
     let folder = set_up();
     let file = ISSUE
         .replace("tester: [include/brake.h]", "tester: [include/brake.h, include/regs.h]")
-        .replace("coder: [include/brake.h]", "coder: [include/brake.h, include/regs.h]");
+        .replace("coder: [include/brake.h]", "coder: [include/brake.h, include/regs.h]")
+        .replace("fixer: [include/brake.h]", "fixer: [include/brake.h, include/regs.h]");
     with_issue(&folder, &file);
     needs(
         &folder,
@@ -227,7 +223,8 @@ fn test_WB_TASK_19_a_path_under_a_folder_of_the_list_is_in_it() {
     let folder = set_up();
     let file = ISSUE
         .replace("tester: [include/brake.h]", "tester: [include/]")
-        .replace("coder: [include/brake.h]", "coder: [include]");
+        .replace("coder: [include/brake.h]", "coder: [include]")
+        .replace("fixer: [include/brake.h]", "fixer: [include]");
     with_issue(&folder, &file);
     needs(&folder, "case {file} in src/brake.c) echo include/regs.h;; esac");
 
@@ -248,13 +245,10 @@ fn test_WB_TASK_19_a_printed_path_is_read_from_the_root_with_dot_and_dot_dot_wor
 }
 
 #[test]
-fn test_WB_TASK_19_the_reads_of_the_review_and_the_fix_are_not_run() {
+fn test_WB_TASK_19_the_reads_of_the_review_are_not_run() {
     let folder = set_up();
-    with_issue(&folder, &ISSUE.replace("fixer: []", "fixer: [docs/fixer.md]"));
-    needs(
-        &folder,
-        "case {file} in docs/reviewer.md|docs/fixer.md) echo secret/key.h;; esac",
-    );
+    with_issue(&folder, ISSUE);
+    needs(&folder, "case {file} in docs/reviewer.md) echo secret/key.h;; esac");
 
     checked(&folder);
 }
@@ -284,7 +278,7 @@ fn test_WB_TASK_19_needs_is_run_at_the_root_of_the_checkout() {
 
     assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
     assert!(
-        text(&run.stdout).contains("were checked by `needs`"),
+        text(&run.stdout).contains("were checked by needs"),
         "{}",
         text(&run.stdout)
     );
@@ -318,9 +312,15 @@ fn test_WB_TASK_21_with_no_needs_it_is_accepted_and_says_the_lists_were_not_chec
     let folder = set_up();
     with_issue(&folder, ISSUE);
 
-    let out = taken(&folder);
+    let run = wb(&folder.path, &["accept", "54", "--no-commit"], "");
 
-    assert!(out.contains("`needs`") && out.contains("not checked"), "{}", out);
+    // One line on standard error (WB-TASK-383), no longer a line of -v.
+    assert_eq!(code(&run), Some(0), "{}{}", text(&run.stdout), text(&run.stderr));
+    assert!(
+        text(&run.stderr).contains("wb accept: nothing checks that these lists build: add needs to watchbill.yml"),
+        "{}",
+        text(&run.stderr)
+    );
 }
 
 #[test]

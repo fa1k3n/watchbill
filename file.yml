@@ -31,6 +31,21 @@ requirements:
   - id: WB-REVERT-202
     text: '`docs/words.md` has an entry for `plan drop`, with the git word it is taken from, in the same change. Read by the review: no test shows the words.'
     source: 'The answer to q1: 1, its "Why it matters": "what the help, the man page and docs/words.md say"; CLAUDE.md: "A new word of `wb` comes with its entry in docs/words.md".'
+  - id: WB-REVERT-203
+    text: '`wb plan drop` of a tester round that is not on the plan''s ref (no stamp of the tester names that round) ends with 1, writes nothing, and says that the round is not on the plan''s ref.'
+    source: 'The answer to q5: 1 (refused with 1, writing nothing, and saying which of the three it is: a round not on the plan''s ref).'
+  - id: WB-REVERT-204
+    text: '`wb plan drop` of a tester round already taken back, by a `[revert]` or by an earlier `wb plan drop`, ends with 1, writes nothing, and says that the round is taken back already.'
+    source: 'The answer to q5: 1 (refused with 1, writing nothing, and saying which of the three it is: a round already taken back, by a `[revert]` or an earlier `wb plan drop`).'
+  - id: WB-REVERT-205
+    text: '`wb plan drop` of a tester round whose session has not ended (no end of the session names its stamp) ends with 1, writes nothing, and says that the round''s session has not ended.'
+    source: 'The answer to q5: 1 (refused with 1, writing nothing, and saying which of the three it is: a round whose session has not ended).'
+  - id: WB-REVERT-206
+    text: '`wb plan drop` of a round of a plan whose work is accepted (an acceptance of the work that counts on the plan''s ref) ends with 1, writes nothing, and names the acceptance of the work as what closed the plan.'
+    source: 'The answer to q6: 1 (refused with 1, writing nothing, and naming what closed the plan).'
+  - id: WB-REVERT-207
+    text: '`wb plan drop` of a round of a plan removed with `wb plan remove` ends with 1, writes nothing, and names the removal as what closed the plan, as `wb plan edit` refuses a plan removed.'
+    source: 'The answer to q6: 1 (refused with 1, writing nothing, and naming what closed the plan, as `wb plan edit` refuses a plan removed).'
   - id: WB-VIEW-427
     text: 'The commits of a round taken back alone are no longer asked for on the plan''s branch: after the take-back of a tester round whose commit has left the branch, `wb start coder` starts.'
     source: 'What should happen, point 1: "Its commits are no longer asked for on the branch"; Tests, point 2: "After the take-back of that round alone: the coder starts".'
@@ -62,8 +77,10 @@ interface: |
       role and the round as `<role> round <n>` (the form `[drop] <role> round <n>` reads it beside `[revert]`,
       `[edit]` and `[stamp]`; a test holds to the words `tester round <n>` in the first line) and whose message holds
       the text of -m; pushes the ref to origin with no force; says in one line what it wrote; ends with 0.
-      Ends with 1 and writes nothing where it is refused (WB-REVERT-196, WB-REVERT-197); with 2 where used wrongly
-      (WB-REVERT-199).
+      Ends with 1 and writes nothing where it is refused (WB-REVERT-196, WB-REVERT-197): a tester round not on the
+      plan's ref (WB-REVERT-203), one taken back already (WB-REVERT-204), one whose session has not ended
+      (WB-REVERT-205), a plan whose work is accepted (WB-REVERT-206) or a plan removed (WB-REVERT-207), each saying
+      which it is; with 2 where used wrongly (WB-REVERT-199).
 
   wb start coder <plan>
       Ends with 1 and writes nothing on refs/watchbill/plans/<plan> where the end of a tester round names a commit
@@ -96,26 +113,10 @@ interface: |
     crate::stamps::Kind (the kinds of the commits of a plan's ref), crate::stamps::read(root, name) -> Result<Ledger, String>
 changes: [src/stamps.rs, src/starter.rs, src/findings.rs, src/command/start.rs, src/status.rs, src/log.rs, src/session_status.rs, src/lib.rs, src/layout.rs, src/command/plan.rs, src/plan.rs, src/plan/drop.rs, docs/words.md, docs/plans.md, docs/revision.md, docs/map.md, packaging/man/wb-plan.1, packaging/wb.bash, requirements/revert.md, requirements/view.md, requirements/status.md, tests/round_alone.rs]
 reads:
-  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/view.rs, tests/status.rs, tests/revert.rs, tests/plan.rs, tests/jobs.rs]
+  tester: [tests/common/mod.rs, tests/common/golden.rs, tests/common/json.rs, tests/view.rs, tests/status.rs, tests/revert.rs, tests/plan.rs, tests/jobs.rs, tests/finished.rs]
   coder: [src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/prompt.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/command/dry.rs, src/plan/take.rs, src/finished.rs, tests/common/mod.rs, tests/view.rs, tests/plan.rs, tests/jobs.rs, tests/layout.rs, tests/completion.rs, tests/manpages.rs]
-  reviewer: [CLAUDE.md, README.md, src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/prompt.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/command/dry.rs, src/plan/take.rs, src/finished.rs, tests/common/mod.rs, tests/view.rs, tests/status.rs, tests/revert.rs, tests/plan.rs, tests/jobs.rs, tests/layout.rs, tests/completion.rs, tests/manpages.rs]
-  fixer: [src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/prompt.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/command/dry.rs, src/plan/take.rs, src/finished.rs, tests/common/mod.rs, tests/view.rs, tests/status.rs, tests/plan.rs, tests/jobs.rs, tests/layout.rs, tests/completion.rs, tests/manpages.rs]
+  reviewer: [CLAUDE.md, README.md, src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/prompt.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/command/dry.rs, src/plan/take.rs, src/finished.rs, tests/common/mod.rs, tests/view.rs, tests/status.rs, tests/revert.rs, tests/plan.rs, tests/jobs.rs, tests/finished.rs, tests/layout.rs, tests/completion.rs, tests/manpages.rs]
+  fixer: [src/ends.rs, src/signers.rs, src/refusal.rs, src/issue.rs, src/prompt.rs, src/command/take_back.rs, src/command/shared.rs, src/command/answer.rs, src/command/mod.rs, src/command/dry.rs, src/plan/take.rs, src/finished.rs, tests/common/mod.rs, tests/view.rs, tests/status.rs, tests/plan.rs, tests/jobs.rs, tests/finished.rs, tests/layout.rs, tests/completion.rs, tests/manpages.rs]
 existing_tests_changed: []
 tests_in_source: []
-questions:
-  - |
-    99839c16feba49f9f6df09c1d9a14d73699212c8.q5: What `wb plan drop` does with a tester round it cannot take back: one that is not on the plan's ref, one already taken back (by a `[revert]` or an earlier `wb plan drop`), or one whose session has not ended (What should happen, point 1, says nothing of them).
-    Why it matters: Either the person is told at once and nothing is written, or a record is written that takes back nothing, or takes back a round still running, whose work may still come back onto the branch.
-
-    1. (planner) Refused with 1, writing nothing, and saying which of the three it is.
-    2. (planner) Written all the same; a record that names no round that counts takes back nothing.
-
-    Suggested: 1, because a record on the plan's ref is kept for good, and one that takes back nothing only misleads a person who reads it later.
-  - |
-    99839c16feba49f9f6df09c1d9a14d73699212c8.q6: Whether `wb plan drop` takes back a round of a plan whose work is accepted, or of a plan that was removed with `wb plan remove` (the issue says nothing of them).
-    Why it matters: Once the work is accepted, the rounds that counted are what the acceptance holds for; a removed plan takes no more records from `wb plan edit`.
-
-    1. (planner) Refused with 1, writing nothing, and naming what closed the plan, as `wb plan edit` refuses a plan removed.
-    2. (planner) Taken back all the same.
-
-    Suggested: 1, because a closed plan should not change under what was accepted or removed.
+questions: []

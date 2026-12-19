@@ -32,8 +32,8 @@ requirements:
     text: 'A test checks each stop''s hint of this piece by its words, as the acceptance library matches refusals, until #529 gives message IDs, when #529 moves it to the ID. The review reads for it.'
     source: 'What should happen, third point; answer q6: 1.'
   - id: 'a5e76ebd5b83629ac648765abde6e61023ac7eed.11'
-    text: 'Each behaviour of this piece has its row in `requirements/`, written as Draft, its ID in the range that q14 settles, and the name of each new test carries the ID of the row it covers. The review reads for it.'
-    source: 'Answer q1: 1; CLAUDE.md, Requirements.'
+    text: 'Each behaviour of this piece has its row in `requirements/`, written as Draft, its ID in the range that the issue''s text gives on its line `Rows: WB-STATUS-<a> to <b>, WB-TASK-<a> to <b>, WB-ANSWER-<a> to <b>`, and the name of each new test carries the ID of the row it covers. The review reads for it.'
+    source: 'Answers q1: 1 and q14: 1 (the range written into the issue''s text by a person); CLAUDE.md, Requirements.'
 interface: |
   The tests run `wb` as a process, as tests/person.rs, tests/status.rs and tests/issue.rs do, with the helpers of
   tests/common/mod.rs: `wb(folder: &Path, args: &[&str], typed: &str) -> Output`, `code(&Output) -> Option<i32>`,
@@ -69,13 +69,4 @@ reads:
   fixer: [src/stamps.rs, src/starter.rs, src/brought.rs, src/session_status.rs, src/sessions.rs, src/command/shared.rs, src/command/start.rs, src/yamlfile.rs, tests/common/mod.rs, requirements/README.md, requirements/build.md]
 existing_tests_changed: []
 tests_in_source: []
-questions:
-  - |
-    a5e76ebd5b83629ac648765abde6e61023ac7eed.q14: Which row IDs does this piece take? The answer "1" to q13 names a choice that asks for the range in the answer's words, and the answer holds none (q13 asked again)
-    Why it matters: the plan cannot read the milestone's description, where docs/working.md gives each piece its range, and q1, q12 and q13 were each answered with a number alone. The rows today end at WB-STATUS-522, WB-TASK-272 and WB-ANSWER-262.
-
-    1. (person) Write the range into the issue's text, as "Rows: WB-STATUS-<a> to <b>, WB-TASK-<a> to <b>, WB-ANSWER-<a> to <b>"; the plan is then written anew from the issue.
-    2. (planner) Take WB-STATUS-523 to 530, WB-TASK-273 to 276 and WB-ANSWER-263 to 264, numbers no row holds today.
-    3. (planner) Take the next free numbers of each area, as requirements/ holds them when the plan is planned again after #796 and #799 (q4).
-
-    Suggested: 1, because the range is the owner's to give, and the issue's text is a place the plan reads.
+questions: []
